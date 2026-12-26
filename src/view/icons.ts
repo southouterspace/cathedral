@@ -1,22 +1,25 @@
+import { STORY } from '../model/story'
 import { ICON_IDS, paintIcon, type IconContext, type IconId } from './iconArt'
 
 export type { IconContext, IconId } from './iconArt'
-export type IconGroup = 'christ' | 'spirit' | 'evangelists' | 'church' | 'mary' | 'passion' | 'apostles' | 'figures'
+export type IconGroup = 'christ' | 'spirit' | 'evangelists' | 'church' | 'mary' | 'passion' | 'apostles' | 'figures' | 'old' | 'new'
 
 /** One stained-glass medallion. `paint` draws it centred on 0,0 in radius r; it needs no DOM, so it runs in a worker. */
 export interface Icon { id: IconId; group: IconGroup; title: string; meaning: string; source: string; paint(ctx: IconContext, r: number): void }
 
 export const ICON_GROUPS: Record<IconGroup, string> = {
   christ: 'Signs of Christ', spirit: 'The Father and the Holy Ghost', evangelists: 'The four Evangelists', church: 'The Church',
-  mary: 'Our Lady', passion: 'The Passion', apostles: 'The Apostles', figures: 'Figures and scenes',
+  mary: 'Our Lady', passion: 'The Passion', apostles: 'The Apostles', figures: 'Figures and scenes', old: 'The Old Testament', new: 'The life of Christ',
 }
 
 /*
  * Every source was read before it was written down. Scripture is quoted from the Catholic Public Domain Version and named as
  * the Douay Bible names it, Psalms in the Vulgate numbering. Durandus is quoted from Neale and Webb's translation of Rationale I.
  * Where an attribute rests on custom or legend, and not on the text cited, the meaning says so.
+ * The scenes of salvation history are not here: they take their words from model/story.ts.
  */
-const TEXT: Record<IconId, [group: IconGroup, title: string, meaning: string, source: string]> = {
+type Text = [group: IconGroup, title: string, meaning: string, source: string]
+const TEXT: Partial<Record<IconId, Text>> = {
   'chi-rho': ['christ', 'Chi-Rho', 'Chi and rho, the first two letters of “Christ” in Greek. Peter’s confession in two strokes: “You are the Christ, the Son of the living God.”', 'Matthew 16:16'],
   'alpha-omega': ['christ', 'Alpha and Omega', 'The first and last Greek letters: “I am the Alpha and the Omega, the First and the Last, the Beginning and the End.”', 'Apocalypse 22:13'],
   lamb: ['christ', 'Lamb of God', '“Because John Baptist pointed to Him, saying, ‘Behold the Lamb of God,’ therefore some represented Christ under the form of a lamb.” He stands though slain, with the banner of the cross.', 'John 1:29; Apocalypse 5:6; Durandus, Rationale I.3.6'],
@@ -37,20 +40,20 @@ const TEXT: Record<IconId, [group: IconGroup, title: string, meaning: string, so
   lily: ['mary', 'Lily', '“Like a lily among the thorns, so is my loved one among the daughters.” Set here for Our Lady; Durandus says that painted lilies “denote chastity”.', 'Canticle 2:2; Durandus, Rationale I.3.15'],
   garden: ['mary', 'The enclosed garden', '“An enclosed garden is my sister, my spouse: an enclosed garden, a sealed fountain.” Set here for the virginity of Our Lady.', 'Canticle 4:12'],
   'twelve-stars': ['mary', 'Crown of twelve stars', '“A great sign appeared in heaven: a woman clothed with the sun, and the moon was under her feet, and on her head was a crown of twelve stars.”', 'Apocalypse 12:1'],
-  maria: ['mary', 'Crowned M', 'The first letter of Mary, under a crown. “For behold, from this time, all generations shall call me blessed.”', 'Luke 1:48'],
-  thorns: ['passion', 'Crown of thorns', '“And the soldiers, plaiting a crown of thorns, imposed it on his head.” Durandus calls it “the crown of misery”, before the crown of glory.', 'John 19:2; Durandus, Rationale I.3.19'],
-  scourges: ['passion', 'Pillar and scourges', '“Pilate then took Jesus into custody and scourged him.” The pillar is the painters’ addition. “And by his wounds, we are healed.”', 'John 19:1; Isaias 53:5'],
+  maria: ['mary', 'Our Lady, called blessed', 'Mary, crowned, lifts her hands in praise. “For behold, from this time, all generations shall call me blessed.”', 'Luke 1:48'],
+  thorns: ['passion', 'Crown of thorns', '“And the soldiers, plaiting a crown of thorns, imposed it on his head.” Durandus calls it “the crown of misery”, before the crown of glory. An angel carries it here.', 'John 19:2; Durandus, Rationale I.3.19'],
+  scourges: ['passion', 'Pillar and scourges', '“Pilate then took Jesus into custody and scourged him.” The pillar is the painters’ addition, and an angel carries it. “And by his wounds, we are healed.”', 'John 19:1; Isaias 53:5'],
   nails: ['passion', 'The nails', '“Unless I will see in his hands the mark of the nails”, said Thomas. The Gospel gives no number; three is an artists’ custom.', 'John 20:25'],
   'lance-sponge': ['passion', 'Lance and sponge', 'The sponge full of vinegar was held to his mouth, and “one of the soldiers opened his side with a lance, and immediately there went out blood and water”.', 'John 19:29, 34'],
   andrew: ['apostles', 'Saint Andrew', 'A fisherman called to be a fisher of men. The slanting cross that bears his name is the custom of painters, who show martyrs “with the instruments of their torture”.', 'Matthew 4:18–19; Durandus, Rationale I.3.14'],
   'james-great': ['apostles', 'Saint James the Great', 'Son of Zebedee, killed by Herod “with the sword”. The shell and staff are those of the pilgrims to his shrine at Compostela.', 'Acts 12:2; Matthew 4:21'],
   'john-apostle': ['apostles', 'Saint John the Apostle', '“From my chalice, indeed, you shall drink.” The serpent is the poison that a later legend says he drank unhurt, as the Lord had promised: “if they drink anything deadly, it will not harm them”.', 'Matthew 20:23; Mark 16:18'],
   philip: ['apostles', 'Saint Philip', 'The Lord asked him, “From where should we buy bread, so that these may eat?” Five barley loaves fed them all.', 'John 6:5–9'],
-  bartholomew: ['apostles', 'Saint Bartholomew', 'One of the Twelve. The knives recall the tradition that he was flayed; martyrs are painted “with the instruments of their torture”.', 'Matthew 10:3; Durandus, Rationale I.3.14'],
+  bartholomew: ['apostles', 'Saint Bartholomew', 'One of the Twelve. The knife recalls the tradition that he was flayed; martyrs are painted “with the instruments of their torture”.', 'Matthew 10:3; Durandus, Rationale I.3.14'],
   thomas: ['apostles', 'Saint Thomas', 'He doubted, and then confessed: “My Lord and my God.” By tradition he was a builder, so the square, and died by the spear.', 'John 20:28; Durandus, Rationale I.3.14'],
   'matthew-apostle': ['apostles', 'Saint Matthew the Apostle', 'The tax collector’s purse. “He said to him, ‘Follow me.’ And rising up, he followed him.”', 'Matthew 9:9'],
   'james-less': ['apostles', 'Saint James the Less', 'He carries a book because he wrote, as Durandus says of Paul, Peter, James and Jude. The fuller’s club is the weapon by which tradition says he died.', 'James 1:1; Durandus, Rationale I.3.11 and I.3.14'],
-  simon: ['apostles', 'Saint Simon', '“Simon who is called the Zealot.” The saw, for his martyrdom, and the fish are the custom of painters.', 'Luke 6:15; Durandus, Rationale I.3.14'],
+  simon: ['apostles', 'Saint Simon', '“Simon who is called the Zealot.” The saw, for his martyrdom, is the custom of painters.', 'Luke 6:15; Durandus, Rationale I.3.14'],
   jude: ['apostles', 'Saint Jude', 'His book is his letter, which begs us “to contend earnestly for the faith that was handed down once to the saints”. The halberd is the custom of painters for his martyrdom.', 'Jude 1:3; Durandus, Rationale I.3.11 and I.3.14'],
   matthias: ['apostles', 'Saint Matthias', '“The lot fell upon Matthias. And he was numbered with the eleven Apostles.” The axe is the custom of painters for his martyrdom.', 'Acts 1:26; Durandus, Rationale I.3.14'],
   paul: ['apostles', 'Saint Paul', '“Paul with a book and a sword: with a book, as a doctor, or with reference to his conversion: with a sword as a soldier.”', 'Durandus, Rationale I.3.16'],
@@ -63,8 +66,10 @@ const TEXT: Record<IconId, [group: IconGroup, title: string, meaning: string, so
   'censing-angel': ['figures', 'Angel with a censer', '“And the smoke of the incense of the prayers of the saints ascended, in the presence of God, from the hand of the Angel.”', 'Apocalypse 8:3–4'],
 }
 
+const SCENES = new Map(STORY.flatMap(p => ([['old', p.type], ['new', p.fulfilment]] as const).map(([group, s]): [string, Text] => [s.scene, [group, s.title, s.quote ? `${s.text} “${s.quote}”` : s.text, s.source]])))
+
 export const ICONS: readonly Icon[] = ICON_IDS.map(id => {
-  const [group, title, meaning, source] = TEXT[id]
+  const [group, title, meaning, source] = TEXT[id] ?? SCENES.get(id)!
   return { id, group, title, meaning, source, paint: (ctx, r) => paintIcon(ctx, id, r) }
 })
 
