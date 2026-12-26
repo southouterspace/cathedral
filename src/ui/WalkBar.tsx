@@ -7,11 +7,11 @@ import { CREDITS } from '../sound/credits'
 import { iconById } from '../view/icons'
 import type { Reading } from '../view/procession'
 import type { Viewer } from '../view/viewer'
-import type { SkyTime } from '../view/sun'
+import { sunDirection, type SkyTime } from '../view/sun'
 
 const MUSIC: { id: Music; name: string }[] = [{ id: 'bells', name: 'Bells' }, { id: 'organ', name: 'Organ' }, { id: 'chant', name: 'Chant' }]
 const WHY = (Object.keys(OCCASIONS) as Occasion[]).map(value => ({ value, label: OCCASIONS[value].title }))
-const clock = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
+const clock = (h: number) => `${Math.floor(h % 24)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
 /** The picture itself, as clear as if one stood on a ladder. Nothing is shown for a scene that is not drawn yet. */
 function Medallion({ id }: { id: string }) {
@@ -72,7 +72,7 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
           <SelectTrigger aria-label="What the bells ring for"><SelectValue /><span aria-hidden>▾</span></SelectTrigger>
           <SelectContent>{WHY.map(({ value }) => <SelectItem key={value} value={value}><b>{OCCASIONS[value].title}</b><small>{OCCASIONS[value].about} {OCCASIONS[value].source}.</small></SelectItem>)}</SelectContent>
         </Select>}</div>
-      <label>Sun at <b>{clock(time.hour)}</b><input type="range" min={4} max={21} step={0.25} value={time.hour} onChange={e => onTime({ ...time, hour: Number(e.target.value) })} /></label>
+      <label>{sunDirection(time).y < -0.1 ? 'Moon at' : 'Sun at'} <b>{clock(time.hour)}</b><input type="range" min={0} max={24} step={0.25} value={time.hour} onChange={e => onTime({ ...time, hour: Number(e.target.value) })} /></label>
       <button onClick={() => viewer.home()}>Back to the door</button>
       <button onClick={() => setCredits(true)}>Recordings</button>
     </div>

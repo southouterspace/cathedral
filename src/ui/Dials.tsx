@@ -42,7 +42,7 @@ export function SunDials({ time, bays, onTime, onBays }: { time: SkyTime; bays?:
     place: { type: 'select', options: PLACES.map(p => ({ value: p.id, label: p.name })), default: time.place },
     month: { type: 'select', options: MONTHS.map((label, i) => ({ value: String(i + 1), label })), default: String(time.month) },
     day: { type: 'stepper', default: time.day, min: 1, max: 31 },
-    sundialHour: [time.hour, 4, 20, 0.25],
+    sundialHour: [time.hour, 0, 24, 0.25],
     ...(bays ? { baysShown: { type: 'select' as const, options: ['1', '3', '5', '7'], default: String(bays) } } : {}),
   }, { id: 'part-light' })
   const packed = JSON.stringify(v), first = useRef(packed)
