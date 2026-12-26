@@ -6,7 +6,10 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js'
+import { buildBelfry, piecesAtRest } from '../belfry/build'
+import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from '../build/church'
+import { belfryTowers } from '../build/front'
 import { PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
 import type { Part, Piece } from '../build/pieces'
 import type { Rubble, Wreck } from '../build/shatter'
@@ -172,9 +175,12 @@ export class Viewer {
   /** True once the stone has its texture. */
   ready = false
   /** The bay is carved on another thread; the newest design always wins. */
-  private shape = latest((a: { d: BayDesign; scope: Scope; bays: number }) => this.smith.run('shape', a.d, a.scope, a.bays), (s, a) => this.show(s, a.d))
+  private shape = latest((a: { d: BayDesign; scope: Scope; bays: number; belfry: BelfryDesign | null }) => this.smith.run('shape', a.d, a.scope, a.bays, a.belfry), (s, a) => this.show(s, a.d))
   private asked?: BayDesign
-  setDesign(d: BayDesign) { this.asked = d; this.shape({ d, scope: this.scope, bays: this.bays }) }
+  setDesign(d: BayDesign) { this.asked = d; this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry }) }
+  private belfry: BelfryDesign | null = null
+  /** Hangs a belfry in the west towers. */
+  setBelfry(b: BelfryDesign | null) { if (b === this.belfry) return; this.belfry = b; if (this.asked) this.setDesign(this.asked) }
 
   private show(shape: Shape, d: BayDesign) {
     this.reset()
@@ -522,7 +528,8 @@ export class Viewer {
   get currentDesign() { return this.design }
   /** Every piece on its own, for the still renderer. */
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
-    const b = build(this.design, this.scope, this.bays)
+    const hung = this.scope === 'church' ? this.belfry : null, b = build(this.design, this.scope, this.bays, false, !!hung)
+    if (hung) b.groups.belfry = { pieces: piecesAtRest(buildBelfry(hung, belfryTowers(this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
     return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick: p.pane ?? pick })) }))
   }
 

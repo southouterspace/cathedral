@@ -51,11 +51,11 @@ function study(d: BayDesign, n: number, coarse: boolean): Building {
   }
 }
 
-function whole(d: BayDesign, coarse: boolean): Building {
+function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const l = lay(d), g = l.g, common = buildBay(d, coarse), same = Math.abs(g.A - g.L) < 0.01
   const corner: Bay = same ? common : buildBay(d, coarse, { dims: l.cornerBay, pane: 'corner' }), blind = buildBay(d, coarse, { blind: true })
   const narrow = l.side / g.L, apse = buildBay({ ...d, lights: Math.min(2, d.lights), triforiumArches: Math.max(1, Math.round(d.triforiumArches * narrow)), triforiumRise: Math.max(d.triforiumRise, 1.7) }, coarse, { dims: l.apseBay, pane: 'apse', roofless: true })
-  const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [] })
+  const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [], hung })
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
   const make = (name: string, at: Place[], work: (y: Yard) => void) => {
     const y = yard(); work(y); add(name, y.p.build(), at)
@@ -152,4 +152,4 @@ function squareVault(p: Pieces, d: BayDesign, l: Plan, mid: number, half: number
 }
 function cornerPinnacle(p: Pieces, d: BayDesign, c: number, y: number, h: number, coarse: boolean) { pinnacle(p.get('buttress', 'dressed'), c, c, y, h, 0.8, d.crockets, coarse) }
 
-export const build = (d: BayDesign, scope: Scope, bays: number, coarse = false): Building => (scope === 'church' ? whole(d, coarse) : study(d, bays, coarse))
+export const build = (d: BayDesign, scope: Scope, bays: number, coarse = false, hung = false): Building => (scope === 'church' ? whole(d, coarse, hung) : study(d, bays, coarse))

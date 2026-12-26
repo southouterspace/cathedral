@@ -1,7 +1,7 @@
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'rose' | 'crossing' | 'carving' | 'furnish'
+export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'rose' | 'crossing' | 'carving' | 'furnish'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -94,6 +94,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'spireHeight', label: 'Spire height', kind: 'length', range: [0, 260, 1] },
     ],
   },
+  { id: 'belfry', group: 'Outside', church: true, name: 'Belfry', note: 'The bells, the oak frame they hang in, and the louvres.', controls: [] },
   {
     id: 'crossing', group: 'Outside', church: true, name: 'Crossing and flèche', note: 'Four great piers, and a needle of oak and lead over the roofs.', controls: [
       { key: 'crossingPier', label: 'Pier size', kind: 'number', range: [1, 2.2, 0.05] }, { key: 'flecheHeight', label: 'Flèche height', kind: 'length', range: [0, 180, 1] },
@@ -125,12 +126,12 @@ export const SECTIONS: SectionDef[] = [
 ]
 
 export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west' }
-export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', crossing: 'crossing', furnish: 'fitting' }
+export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', belfry: 'tower', crossing: 'crossing', furnish: 'fitting' }
 
 const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] }>> = {
   bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
   window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
-  plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] },
+  plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] }, belfry: { parts: ['tower'], keys: [] },
   crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, furnish: { parts: ['fitting'], keys: [] },
 }
 /** What a name in the parts list stands for in the building. */

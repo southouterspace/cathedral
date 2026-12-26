@@ -48,3 +48,5 @@
 .belfry .sound p { margin-bottom: 7px; } .belfry .sound b { color: var(--ink); }
 .belfry .limits { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .belfry .swings { animation: none; } }
+/* The verdict keeps clear of the wider panel. */
+.app:has(.belfry) .verdict { left: 240px; right: 424px; width: auto; max-width: none; translate: none; }

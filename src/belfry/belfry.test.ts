@@ -1,7 +1,10 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { belfryTowers } from '../build/front'
+import { DEFAULT } from '../model/params'
+import { fromFile, toFile } from '../model/store'
 import { symbolsOf } from '../model/symbols'
 import { analyseBelfry } from './analyse'
-import { atRest, boardsAt, buildBelfry, halfAt } from './build'
+import { atRest, boardsAt, buildBelfry, halfAt, piecesAtRest } from './build'
 import { BELFRY_DEFAULT, readBelfry, typicalTowers, type BelfryDesign, type Tower } from './design'
 import { CHOICES, difference, mend, recommend, ROLES } from './guide'
 import { layout } from './layout'
@@ -9,6 +12,10 @@ import { castOf, castRing, noteOf, ringOf } from './ring'
 import { beats, hang } from './swing'
 import { USES } from './uses'
 import passages from './uses.passages.json'
+
+// The worker listens on `self`, which a test does not have.
+vi.stubGlobal('self', { postMessage() {} })
+const { jobs } = await import('../work/worker')
 
 const towers = typicalTowers(), RAD = Math.PI / 180
 const small: Tower[] = towers.map(t => ({ ...t, x: t.x / 2, inside: 3.4, wall: 0.8, floor: 24, height: 9, base: 22, top: 34, spire: 0, opening: { at: [0], width: 1.4, sill: 25, spring: 31, rise: 1.3 } }))
@@ -89,4 +96,20 @@ test('what bells are for is quoted word for word, and not told twice', () => {
   for (const u of USES) { expect(kept[u.quote], u.title).toContain(u.quote); expect(u.source).toMatch(/^Durandus, Rationale I\.4\.\d+$/); expect(u.text + u.title).not.toMatch(/['"]/) }
   expect(symbolsOf('bells').length).toBeGreaterThan(0)
   expect(ROLES.map(r => r.count)).toEqual([1, 2, 4, 8])
+})
+
+test('the church hangs the chosen belfry in its own towers, in place of the plain one', () => {
+  const t = belfryTowers(DEFAULT), d = recommend(BELFRY_DEFAULT, t), a = analyseBelfry(d, t); expect(a.status, a.worst.why).toBe('stands')
+  const [s] = jobs.shape(DEFAULT, 'church', 5, d), [plain] = jobs.shape(DEFAULT, 'church', 5), b = s.stone.belfry, front = s.stone['west front']
+  expect(plain.stone.belfry).toBeUndefined(); expect(s.places.belfry).toHaveLength(1)
+  expect(front.idx.length).toBeLessThan(plain.stone['west front'].idx.length)
+  // Everything hangs inside the stone of the towers.
+  for (let i = 0; i < b.pos.length; i += 3) { const q = b.pos[i] < 0 ? t[0] : t[1], half = q.inside / 2 + q.wall + 0.01; expect(Math.abs(b.pos[i] - q.x) < half && Math.abs(b.pos[i + 2] - q.z) < half && b.pos[i + 1] > q.floor - 0.01 && b.pos[i + 1] < q.top).toBe(true) }
+  expect(jobs.shape(DEFAULT, 'bay', 5, d)[0].stone.belfry).toBeUndefined()
+  const pieces = piecesAtRest(buildBelfry(d, t)); expect(pieces.map(p => p.finish).sort()).toEqual(['bronze', 'iron', 'lead', 'timber'])
+})
+
+test('a saved file keeps its belfry, and an old one has none', async () => {
+  const d = with_({ count: 7 }); expect(fromFile(await toFile('x', DEFAULT, d).text())).toEqual({ name: 'x', design: DEFAULT, belfry: d })
+  expect(fromFile(await toFile('x', DEFAULT).text())!.belfry).toBeUndefined()
 })

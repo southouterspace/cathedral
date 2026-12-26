@@ -1,3 +1,6 @@
+import { atRest, buildBelfry } from '../belfry/build'
+import type { BelfryDesign } from '../belfry/design'
+import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
 import { analyse, type PartId } from '../structure/analyse'
@@ -11,7 +14,11 @@ import type { SurfaceId } from '../build/stone'
 
 /** Everything slow that needs no screen: carving, statics, painting and breaking. */
 export const jobs = {
-  shape: (d: BayDesign, scope: Scope, bays: number) => { const s = packShape(d, scope, bays); return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const },
+  shape: (d: BayDesign, scope: Scope, bays: number, belfry: BelfryDesign | null = null) => {
+    const s = packShape(d, scope, bays, !!belfry)
+    if (belfry && scope === 'church') { s.stone.belfry = atRest(buildBelfry(belfry, belfryTowers(d, s.plan))); s.places.belfry = [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const
+  },
   double: (d: BayDesign, scope: Scope, bays: number) => { const s = packDouble(d, scope, bays); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
   forces: (d: BayDesign) => [analyse(d), []] as const,
   repair: (d: BayDesign) => [repair(d), []] as const,

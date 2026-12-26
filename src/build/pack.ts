@@ -70,8 +70,9 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.
   }
   return out
 }
-export function packShape(d: BayDesign, scope: Scope, bays: number): Shape {
-  const b = build(d, scope, bays), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
+/** `hung` leaves the towers empty, for a belfry to be hung in them. */
+export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false): Shape {
+  const b = build(d, scope, bays, false, hung), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
   for (const [name, { pieces, at }] of Object.entries(b.groups)) {
     places[name] = at
     const solid = pieces.filter(p => p.finish !== 'glass' && p.finish !== 'flame'), panes = pieces.filter(p => p.finish === 'glass'), fire = pieces.filter(p => p.finish === 'flame')
