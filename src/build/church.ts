@@ -10,6 +10,7 @@ import { furnish, type Fitted } from './fittings'
 import { ends, front, pinnacle, type Niche, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { Pieces, vaultCell, type Piece } from './pieces'
+import { remember } from './remember'
 import { planTracery, ribProfile, type TraceryPlan } from './shapes'
 
 /** One copy of a set: where it stands, how it is turned, and the name by which it can be singled out. */
@@ -60,9 +61,12 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const narrow = l.side / g.L, apse = buildBay({ ...d, lights: Math.min(2, d.lights), triforiumArches: Math.max(1, Math.round(d.triforiumArches * narrow)), triforiumRise: Math.max(d.triforiumRise, 1.7) }, coarse, { dims: l.apseBay, pane: 'apse', roofless: true })
   const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [], hung })
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
-  const make = (name: string, at: Place[], work: (y: Yard) => void) => {
-    const y = yard(); work(y); add(name, y.p.build(), at)
+  /** `alike` names work that reads everything from its yard, so that it need not be done again while nothing it reads has changed. */
+  const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false): T => {
+    const done = ({ d, l }: { d: BayDesign; l: Plan }) => { const y = { ...yard(), d, l }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
+    const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l }, done) : done({ d, l }); add(name, y.pieces, at)
     for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
+    return y.made
   }
 
   // ---- Pier lines and bays along each arm. `t` runs outwards from the crossing.
@@ -92,7 +96,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   add('frame', common.frame, frame); add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
   if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
   add('panel', common.panel, panel); add('aisle', common.aisle, aisle); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
-  add('apse panel', apse.panel, gores); make('apse', gores, wedge)
+  add('apse panel', apse.panel, gores); make('apse', gores, wedge, true)
   // Solid stone between the apse walls, where they turn.
   make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => { const w = g.tw * Math.tan(l.half) + 0.12; p.get('wall', 'wall').box([g.a - 0.1, g.capital + 0.28, -w], [g.a / Math.cos(l.half) + g.tw / 2 + 0.12, g.wallTop + 1, w]) })
 
@@ -108,12 +112,11 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     b.box([c - r, 0, c - r], [c + r, g.buttressTop - 1, c + r], true); e.frustum([c, c], [r + 0.18, r + 0.18], 0, [r, r], 1.1); e.frustum([c, c], [r + 0.12, r + 0.12], g.buttressTop - 1.1, [r * 0.72, r * 0.72], g.buttressTop + 0.3)
     cornerPinnacle(p, d, c, g.buttressTop + 0.2, Math.max(4, g.pinnacle * 1.25), coarse)
   })
-  make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing)
+  make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing, true)
 
   // ---- The three fronts, the furniture and the floor
-  make('west front', [{ x: 0, z: l.west, turn: -H, id: 'west front' }], y => front(y, 'west', new THREE.Matrix4())); make('transept front', [{ x: l.south, z: 0, turn: 0, id: 'south front' }, { x: -l.south, z: 0, turn: Math.PI, id: 'north front' }], y => front(y, 'transept', new THREE.Matrix4()))
-  let fitted: Fitted = { steps: [], lamps: [] }
-  make('fittings', [{ x: 0, z: 0, turn: 0, id: 'fittings' }], y => { fitted = furnish(y) })
+  make('west front', [{ x: 0, z: l.west, turn: -H, id: 'west front' }], y => front(y, 'west', new THREE.Matrix4()), true); make('transept front', [{ x: l.south, z: 0, turn: 0, id: 'south front' }, { x: -l.south, z: 0, turn: Math.PI, id: 'north front' }], y => front(y, 'transept', new THREE.Matrix4()), true)
+  const fitted = make('fittings', [{ x: 0, z: 0, turn: 0, id: 'fittings' }], furnish, true)
 
   const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248)
   const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }
