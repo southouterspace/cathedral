@@ -3,6 +3,7 @@ import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import type { BayDesign, Dims } from '../model/params'
 import { figure, guides, type FigureView } from '../model/figure'
+import { outline, type Drawn, type Paper } from '../model/compass'
 import type { Analysis } from '../structure/analyse'
 import type { Shape } from '../build/pack'
 import type { Plan } from '../model/plan'
@@ -54,6 +55,14 @@ export function geometryLines(d: BayDesign, g: Dims, view: FigureView, z = 0, re
     if (faint.length) group.add(lines(faint.flatMap(l => flat(l.segments)), gold, 1.2, 0.5, 0.5))
   }
   if (hot) group.add(lines(flat(hot.segments), '#ffe2a0', 4))
+  return group
+}
+
+/** What the user has drawn with compass and square, on the sheet it was drawn on. */
+export function drawnLines(all: Drawn[], g: Dims, view: Paper, z: number, fresh?: Drawn | null) {
+  const group = new THREE.Group(), P = ([a, b]: [number, number]): V => (view === 'plan' ? [a, g.H + 60, b] : view === 'elevation' ? [0, b, a] : [a, b, z]), of = (d: Drawn) => run(outline(d).map(P))
+  const old = all.filter(d => d.s === view).flatMap(of); if (old.length) group.add(lines(old, '#8fd3ff', 2, 0.95))
+  if (fresh) { const c = P([fresh.x, fresh.y]), t = fresh.r * 0.04, arm = (i: number): number[] => { const a: V = [...c], b: V = [...c]; a[i] -= t; b[i] += t; return [...a, ...b] }; group.add(lines([...of(fresh), ...[0, 1, 2].flatMap(arm)], '#e2f5ff', 3)) }
   return group
 }
 

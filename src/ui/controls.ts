@@ -155,7 +155,7 @@ export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyo
   key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
 
 /** The vault height is only the player's to set when no figure rules it. */
-export const sectionFor = (id: Section, d: BayDesign) => {
+export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
   return { ...s, controls: s.controls.filter(c => (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

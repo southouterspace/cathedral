@@ -7,7 +7,7 @@ import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from './church'
 import { belfryTowers } from './front'
 import type { Part } from './pieces'
-import { toGeometry, type Shape } from './pack'
+import { baseOf, toGeometry, type Shape } from './pack'
 import { kindOf, partOfKind } from './stone'
 
 /** What loses its support when a part gives way, and how long after the first crack it goes. */
@@ -125,14 +125,15 @@ const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
 export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope = 'bay', belfry: BelfryDesign | null = null): Wreck {
   const { groups } = build(d, scope, 1, false, !!belfry), out: Wreck = { stone: {}, glass: {}, transfer: [] }
   if (belfry && scope === 'church' && FRONTS.includes(cause)) groups.belfry = { pieces: piecesAtRest(buildBelfry(belfry, belfryTowers(d))), at: [] }
-  for (const set of BREAKS) {
+  for (const set of [...BREAKS, ...Object.keys(groups).filter(k => k.startsWith('own '))]) {
+    const base = baseOf(set), mine = groups[set]?.d ?? d
     // What will not move is left as it is.
-    if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, set) !== undefined)) continue
+    if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, base) !== undefined)) continue
     const stone: { b: Broken; kind: number }[] = []
     for (const p of groups[set].pieces) {
-      const at = set === 'belfry' ? 0.2 : falls(cause, p.part, set), glass = p.finish === 'glass'
+      const at = set === 'belfry' ? 0.2 : falls(cause, p.part, base), glass = p.finish === 'glass'
       const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead' && set !== 'belfry', set === 'west front' ? 1.7 : 0.9)
-      if (glass) out.glass[set] = join([{ b: x, kind: codes[p.pane!] ?? 32 }], out); else stone.push({ b: x, kind: kindOf(d, p.part, p.finish) })
+      if (glass) out.glass[set] = join([{ b: x, kind: codes[p.pane!] ?? 32 }], out); else stone.push({ b: x, kind: kindOf(mine, p.part, p.finish) })
     }
     out.stone[set] = join(stone, out)
   }

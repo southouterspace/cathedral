@@ -1,3 +1,4 @@
+import { readOwn } from '../model/own'
 import { analyseBelfry, type BelfryLoad } from '../belfry/analyse'
 import type { BelfryDesign } from '../belfry/design'
 import { belfryTowers } from '../build/front'
@@ -73,6 +74,11 @@ export function analyseChurch(d: BayDesign, bells: BelfryLoad[] = []): Analysis 
   const a = analyse(d), { checks: more, ground } = churchChecks(d, bells), soil = SOILS[d.soil].name
   const checks = [...a.checks.map(c => (c.part !== 'ground' || ground >= c.safety ? c : { ...c, safety: ground, status: statusOf(ground),
     why: ground < 1 ? `${soil} cannot carry the towers and the crossing. They sink deeper than the nave and tear away from it.` : ground < 1.5 ? `Under the towers and the crossing the foundations press on it with ${used(ground)} of what ${soil.toLowerCase()} can carry, so they may sink deeper than the nave.` : c.why })), ...more]
+  // A pier or a wall that was shaped by itself may be weaker than its neighbours, and one is enough.
+  for (const [key, patch] of Object.entries(readOwn(d.own))) {
+    const place = key.split('|')[1], alone = analyse({ ...d, ...patch }).checks.filter(c => c.part === 'pier' || c.part === 'wall')
+    for (const c of alone) { const i = checks.findIndex(x => x.part === c.part); if (c.safety < checks[i].safety - 0.01) checks[i] = { ...c, label: `${c.label} (${place})` } }
+  }
   const worst = checks.reduce((p, c) => (c.safety < p.safety ? c : p))
   return { ...a, checks, worst, safety: worst.safety, status: worst.status }
 }

@@ -28,6 +28,7 @@ export interface Shape {
   traces: Traces
   niches: Niche[]
   story: StoryWindow[]
+  alone: Record<string, { pane: string; turn: number }>
   fitted: Fitted
   box: { min: [number, number, number]; max: [number, number, number] }
   /** How a hall draws in as it rises: its height at x is H (1 − |x / half|^k)^m. Left out, its walls stand straight. */
@@ -90,16 +91,18 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number | Float32Arr
   return out
 }
 /** `hung` leaves the towers empty, for a belfry to be hung in them. */
+/** A part that stands alone is named after the set it was taken from. */
+export const baseOf = (set: string) => (set.startsWith('own ') ? set.slice(4).split('|')[0] : set)
 export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false): Shape {
   const b = build(d, scope, bays, false, hung), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
-  for (const [name, { pieces, at }] of Object.entries(b.groups)) {
+  for (const [name, { pieces, at, d: mine = d }] of Object.entries(b.groups)) {
     places[name] = at
     const solid = pieces.filter(p => p.finish !== 'glass' && p.finish !== 'flame'), panes = pieces.filter(p => p.finish === 'glass'), fire = pieces.filter(p => p.finish === 'flame')
-    if (solid.length) stone[name] = merge(solid.map(p => ({ g: p.geometry, kind: kindOf(d, p.part, p.finish) })))
+    if (solid.length) stone[name] = merge(solid.map(p => ({ g: p.geometry, kind: kindOf(mine, p.part, p.finish) })))
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, box: b.box }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)
@@ -110,15 +113,16 @@ export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
   type List = Parameters<typeof merge>[0]
   const stone = new Map<string, List>(), glass = new Map<string, List>(), all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[] = []
   const into = (m: Map<string, List>, off: THREE.Matrix4, x: List[number]) => { const e = off.elements, k = `${Math.round(e[12] / CELL)},${Math.round(e[14] / CELL)}`; (m.get(k) ?? m.set(k, []).get(k)!).push(x) }
-  for (const [name, { pieces, at }] of Object.entries(b.groups)) at.forEach((p, i) => {
+  for (const [set, { pieces, at, d: mine = d }] of Object.entries(b.groups)) at.forEach((p, i) => {
+    const name = baseOf(set)
     const place = placeMatrix(p), here = placeMatrix(p).multiply(new THREE.Matrix4().makeTranslation(g.a, 0, 0))
     for (const q of pieces) {
       if (q.finish === 'flame') continue
       if (q.finish !== 'glass') all.push({ g: q.geometry, at: place })
       if (q.finish === 'glass') { const s = sheets[q.pane!], code = paneCode(s, 0), turn = ((q.turn ?? 0) + (p.pane ?? i)) % s.count; into(glass, here, { g: q.geometry, kind: code + turn, at: place }) }
-      else if (!(q.finish === 'dressed' && name in { frame: 1, panel: 1, aisle: 1, 'corner panel': 1, 'apse panel': 1, 'tower panel': 1, centre: 1, 'corner centre': 1 }) && q.part !== 'buttress' && q.part !== 'flyer' && q.part !== 'spire') into(stone, here, { g: q.geometry, kind: kindOf(d, q.part, q.finish), at: place })
+      else if (!(q.finish === 'dressed' && name in { frame: 1, panel: 1, aisle: 1, 'corner panel': 1, 'apse panel': 1, 'tower panel': 1, centre: 1, 'corner centre': 1 }) && q.part !== 'buttress' && q.part !== 'flyer' && q.part !== 'spire') into(stone, here, { g: q.geometry, kind: kindOf(mine, q.part, q.finish), at: place })
     }
-    if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(d, 'pier', 'dressed'), at: place }) }
+    if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(mine, 'pier', 'dressed'), at: place }) }
   })
   return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: feel(all, b.box) }
 }

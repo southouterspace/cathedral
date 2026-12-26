@@ -1,4 +1,5 @@
 import { derive, PIED, type BayDesign, type Dims } from './params'
+import { withDrawn } from './compass'
 import { clamp } from './store'
 
 /** The three heights of the figure, as shares of the vault height. */
@@ -65,7 +66,9 @@ export function figure(d: BayDesign, g: Dims) {
   return { T, low: y(k.low), mid: y(k.mid), high: y(k.high), xl: (T * k.low) / k.mid, xh: (T * (1 - k.high)) / (1 - k.mid), xm: T * (1 - k.mid) }
 }
 
-export function guides(d: BayDesign, g: Dims, view: FigureView, z: number, reach = g.L): Guide[] {
+/** The lines that can be moved, each with the places it likes to rest. */
+export const guides = (d: BayDesign, g: Dims, view: FigureView, z: number, reach = g.L): Guide[] => { const l = own(d, g, view, z, reach); return view === 'other' ? l : withDrawn(l, d.drawn, view) }
+function own(d: BayDesign, g: Dims, view: FigureView, z: number, reach = g.L): Guide[] {
   const f = figure(d, g), T = f.T, out: Guide[] = []
   const share = (v: number) => `${((v / g.H) * 100).toFixed(0)}% of the height`
   if (view === 'plan') {

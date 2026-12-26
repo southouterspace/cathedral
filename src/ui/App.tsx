@@ -18,6 +18,8 @@ import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import type { Built } from '../build/modern'
 import { moveKnot, type Knot } from '../model/figure'
+import { KINDS, readDrawn, writeDrawn, type Drawn, type Kind } from '../model/compass'
+import { ownOf, patchOf, withPatch, type Own } from '../model/own'
 import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Extras, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
@@ -28,6 +30,7 @@ import type { Repair } from '../structure/repair'
 import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
 import { partOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
+import { Alone, aloneDef, concerns, Standing } from './Alone'
 import { Dials, metres, SunDials } from './Dials'
 import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
@@ -78,6 +81,9 @@ export default function App() {
   const [comparing, setComparing] = useState(false)
   const [notice, setNotice] = useState('')
   const [guide, setGuide] = useState<Parameters<NonNullable<Viewer['onGuide']>>[0]>(null)
+  // The pier or bay last clicked, and whether the controls shape it alone.
+  const [part, setPart] = useState<Own | null>(null), [single, setSingle] = useState(false)
+  const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
   const isModern = scope === 'modern', modern = useModern(isModern, saved.modern, viewer, ready === 'yes', setNotice, toModel)
@@ -87,7 +93,7 @@ export default function App() {
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = p => { if (p) { setSection(sectionOf[p]); pickModern.current(p) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : sectionOf[p])); pickModern.current(p) } }
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
@@ -124,6 +130,12 @@ export default function App() {
   /** For changes that do not come from the dials, which must then be redrawn. */
   const replace = useCallback((p: Partial<BayDesign>) => { change(p); setRevision(r => r + 1) }, [change])
 
+  /** Choices for the one part that was singled out. */
+  const drawn = useMemo(() => readDrawn(design.drawn), [design.drawn]), draws = isDrawing(view) && !isModern
+  const redraw = (list: Drawn[]) => change({ drawn: writeDrawn(list) })
+  useEffect(() => { if (ready === 'yes') { viewer.current!.setTool(draws ? tool : null); viewer.current!.onDrawn = d => change({ drawn: writeDrawn([...readDrawn(latestDesign.current.drawn), d]) }) } }, [tool, draws, ready, change])
+  const shapeOne = (p: Partial<BayDesign>) => { if (part) change({ own: withPatch(latestDesign.current, part, p) }) }
+
   /** A line of the figure carries the storeys with it, however it is moved. */
   const type = (p: Partial<BayDesign>) => { const [k, v] = Object.entries(p)[0]; replace(k.startsWith('figure') ? moveKnot(design, k as Knot, v as number) : p) }
   const bent = (['figureLow', 'figureMid', 'figureHigh'] as const).some(k => Math.abs(design[k] - DEFAULT[k]) > 1e-3)
@@ -138,11 +150,14 @@ export default function App() {
     const row = (e.target as Element).closest?.('.dialkit-lock-row, .exact [data-slot="field"], .numbers')
     const label = (row?.querySelector('.dialkit-pin')?.getAttribute('aria-label')?.replace(/^\w+ /, '') ?? row?.querySelector('label, .for')?.textContent ?? '').toLowerCase()
     const c = label ? def.controls.find(c => c.label.toLowerCase() === label) : undefined
-    hint(c?.key ?? '', c ? showsControl(c.key) : null)
+    hint(c?.key ?? '', c && !one ? showsControl(c.key) : null)
   }
   const unpoint = () => hint('', null)
 
-  const def = useMemo(() => sectionFor(section, design), [section, design]), dims = useMemo(() => derive(design), [design])
+  const one = single && scope === 'church' && concerns(part, section) ? part : null
+  useEffect(() => { if (ready === 'yes') viewer.current?.single(one) }, [one, ready])
+  const shaped = useMemo(() => (one ? { ...design, ...patchOf(design, one) } : design), [design, one])
+  const def = useMemo(() => { const s = sectionFor(section, design); return one ? aloneDef(s, one) : s }, [section, design, one]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
 
   const judge = useCallback((d: BayDesign) => (scope === 'church' ? analyseChurch(d, bellsIn(d, flag('belfry') ? belfry : null)) : analyse(d)), [scope, belfry])
@@ -159,7 +174,7 @@ export default function App() {
     try {
       const r: Repair = await mason.current.run('repair', before, scope, flag('belfry') ? belfry : null)
       if (latestDesign.current !== before) return
-      const text = r.changed.map(k => { const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; return `${c.part}: ${c.label.toLowerCase()} ${before[k]} to ${r.design[k]}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
+      const text = r.changed.map(k => { if (k === 'own') return 'A part that was weaker than its neighbours is like them again'; const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; return `${c.part}: ${c.label.toLowerCase()} ${before[k]} to ${r.design[k]}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
       viewer.current?.reset(); replace(r.design); setMended({ before, after: r.design, text, sound: r.sound })
     } catch (e) { console.error(e); setNotice('The fix could not be worked out.') } finally { setMending(false) }
   }
@@ -217,6 +232,9 @@ export default function App() {
         </nav>
         <div className="switches">
           <label><Switch checked={overlays.geometry} onCheckedChange={geometry => setOverlays(o => ({ ...o, geometry }))} />Governing geometry</label>
+          {draws && <div className="compass" role="group" aria-label="Draw your own figure">{KINDS.map(k => <button key={k.id} aria-pressed={tool === k.id} title={`Draw a ${k.name.toLowerCase()}`} aria-label={`Draw a ${k.name.toLowerCase()}`} onClick={() => setTool(t => (t === k.id ? null : k.id))}><svg viewBox="0 0 20 20" aria-hidden>{k.id === 'circle' ? <circle cx="10" cy="10" r="7" /> : k.id === 'square' ? <rect x="3.5" y="3.5" width="13" height="13" /> : <path d="M10 3 17.5 16.5h-15z" />}</svg></button>)}
+            {drawn.length > 0 && <><button onClick={() => redraw(drawn.slice(0, -1))}>Undo</button><button onClick={() => redraw([])}>Clear</button></>}
+            {tool ? <p className="fact">Press for the middle and draw outwards. It settles on the lines of the church.</p> : drawn.length > 0 && <p className="fact">Drag any gold line onto your figure and it will hold there.</p>}</div>}
           <label><Switch checked={overlays.forces} onCheckedChange={forces => setOverlays(o => ({ ...o, forces }))} />Lines of thrust</label>
         </div>
         </>}
@@ -232,15 +250,17 @@ export default function App() {
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
         {isModern ? <ModernSide m={modern} time={time} onTime={setTime} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
+        {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
-          : <Dials key={`${section}-${revision}-${design.scheme === 'free'}`} section={def} design={design} onChange={change} />}
+          : <Dials key={`${section}-${revision}-${design.scheme === 'free'}-${one ? one.set + one.place : ''}`} section={def} design={shaped} onChange={one ? shapeOne : change} />}
         <DialRoot mode="inline" theme="dark" productionEnabled />
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
         {section === 'saints' && viewer.current && <SaintsPanel viewer={viewer.current} chosen={saint} onChoose={setSaint} design={design} onChange={change} />}
-        <Exact def={def} design={design} onChange={type} />
-        <Meanings key={section} def={def} design={design} onChange={replace} />
+        <Exact def={def} design={shaped} onChange={one ? p => { shapeOne(p); setRevision(r => r + 1) } : type} />
+        {scope === 'church' && !one && <Standing design={design} onOwn={own => replace({ own })} />}
+        <Meanings key={`${section}${one ? one.place : ''}`} def={def} design={shaped} onChange={one ? p => { shapeOne(p); setRevision(r => r + 1) } : replace} />
         </>}
       </aside>
 

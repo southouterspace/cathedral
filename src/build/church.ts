@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { archY, m, vaultY, type BayDesign, type Dims } from '../model/params'
+import { coreOf, readOwn, type OwnSet } from '../model/own'
 import { lay, type Plan } from '../model/plan'
 import { storyWindows, type StoryWindow } from '../model/windows'
 import { buildBay, type Bay, type Traces } from './bay'
@@ -15,7 +16,7 @@ import { planTracery, ribProfile, type TraceryPlan } from './shapes'
 export interface Place { x: number; z: number; turn: number; id: string
   /** Which picture its window shows. Left out, windows take turns. */
   pane?: number }
-export interface Group { pieces: Piece[]; at: Place[] }
+export interface Group { pieces: Piece[]; at: Place[]; /** The design that gives it its stone, where that is not everyone's. */ d?: BayDesign }
 export type Scope = 'bay' | 'church' | 'modern'
 export interface Building {
   scope: Scope
@@ -29,6 +30,8 @@ export interface Building {
   story: StoryWindow[]
   /** How many pictures each kind of window has, where the plan decides it. */
   shows: Record<string, number>
+  /** Windows shaped by themselves, and which picture of which kind each shows. */
+  alone: Record<string, { pane: string; turn: number }>
   /** Half sizes and centre of everything, for framing it and for the shadow of the sun. */
   box: { min: [number, number, number]; max: [number, number, number] }
 }
@@ -40,7 +43,7 @@ function study(d: BayDesign, n: number, coarse: boolean): Building {
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const half = (n * g.L) / 2, far = g.outer + g.bd
   return {
-    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], story: [], shows: {}, fitted: { steps: [], lamps: [] },
+    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], story: [], shows: {}, alone: {}, fitted: { steps: [], lamps: [] },
     windows: { window: b.window, aisle: b.aisleWindow, wall: b.endWindow },
     groups: {
       frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: sides }, floor: { pieces: b.floor, at: sides },
@@ -116,8 +119,21 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }
   if (!same) windows.corner = corner.window
   if (te.lancet) windows.lancet = te.lancet
+
+  // Every high window keeps its own picture, whoever is taken out of the row.
+  panel.forEach((p, i) => { p.pane = i })
+  // ---- Parts that stand alone are taken out of their set and built from their own design.
+  const alone: Building['alone'] = {}
+  Object.entries(readOwn(d.own)).forEach(([key, patch], i) => {
+    const [set, id] = key.split('|') as [OwnSet, string], from = groups[set], n = from?.at.findIndex(p => p.id === id) ?? -1; if (n < 0) return
+    const mine = { ...d, ...patch }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) } }), [place] = from.at.splice(n, 1), pane = `own ${i}`
+    const pieces = bay[set].map(p => (p.finish === 'glass' ? { ...p, pane } : p))
+    if (pieces.some(p => p.pane === pane)) { windows[pane] = set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: place.pane ?? n } }
+    groups[`own ${key}`] = { pieces, at: [{ ...place, pane: 0 }], d: mine }
+    if (!from.at.length) delete groups[set]
+  })
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, apse: l.sides }, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
 }
 
 /** Outlines of the arms, at the foot of the walls and at their head. */

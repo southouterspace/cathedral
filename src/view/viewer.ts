@@ -10,11 +10,13 @@ import { buildBelfry, piecesAtRest } from '../belfry/build'
 import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from '../build/church'
 import { belfryTowers } from '../build/front'
-import { PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
+import { baseOf, PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
 import type { Part, Piece } from '../build/pieces'
 import { REACH, type Rubble, type Wreck } from '../build/shatter'
 import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
+import { readDrawn, settle, type Drawn, type Kind, type Paper } from '../model/compass'
+import type { Own } from '../model/own'
 import type { Built } from '../build/modern'
 import type { TraceryPlan } from '../build/shapes'
 import type { ModernAnalysis, ModernPart } from '../modern/analyse'
@@ -24,7 +26,7 @@ import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
-import { disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
+import { drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
 import { standing } from '../model/saints'
 import { Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
@@ -41,7 +43,7 @@ type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
 /** Choices that change who stands in the niches and nothing else. */
-const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge'])
+const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge', 'drawn'])
 const FAINT = 0.26
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
@@ -165,7 +167,7 @@ export class Viewer {
     this.drawOrbit.enableRotate = false; this.drawOrbit.screenSpacePanning = true; this.drawOrbit.enabled = false
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
     for (const c of [this.orbit, this.drawOrbit]) c.addEventListener('change', () => this.move())
-    this.listen(r.domElement); this.grasp(r.domElement)
+    this.listen(r.domElement); this.compass(this.renderer.domElement); this.grasp(r.domElement)
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(this.host)
     this.resize()
     this.setTime(this.time)
@@ -191,7 +193,7 @@ export class Viewer {
   setDesign(d: Built, whole = false) {
     this.asked = d
     // A change of saints needs no new stone.
-    if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); return }
+    if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); this.lines(); this.invalidate(); return }
     this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry })
   }
   private people() { this.saints.set(this.bay!.scope !== 'bay' ? standing(this.bay!.niches, this.design) : [], this.design.statueAge) }
@@ -351,6 +353,19 @@ export class Viewer {
   /** Points out some parts, and the outlines that the given choices shape. */
   setHint(h: { parts: Part[]; keys: (keyof BayDesign)[] } | null) { this.hint = h; this.lines(); this.paint(); this.invalidate() }
   private hint: { parts: Part[]; keys: (keyof BayDesign)[] } | null = null
+  /** Frames the one part that the controls are shaping. */
+  single(o: Own | null) { this.sole = o; this.lines(); this.invalidate() }
+  private sole: Own | null = null
+  private frameSole() {
+    const o = this.sole, s = this.bay!; if (!o) return
+    for (const [name, at] of Object.entries(s.places)) {
+      const place = baseOf(name) === o.set ? at.find(p => p.id === o.place) : undefined, g = this.sets.get(name)?.stone?.geometry; if (!place || !g) continue
+      if (!g.boundingBox) g.computeBoundingBox()
+      const b = g.boundingBox!, size = b.getSize(new THREE.Vector3()).addScalar(0.15), box = new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)), mid = b.getCenter(new THREE.Vector3()); box.translate(mid.x, mid.y, mid.z)
+      const line = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.8, depthTest: false })); line.applyMatrix4(placeMatrix(place)); line.renderOrder = 9
+      const group = new THREE.Group(); group.add(line); this.overlay.add(group); return
+    }
+  }
   select(p: Part | null) { this.selected = p; this.paint(); this.invalidate() }
   setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
 
@@ -368,10 +383,12 @@ export class Viewer {
     if (!this.bay || this.crash) return
     if (this.hint?.keys.length && this.bay.scope !== 'modern') { const t = traceLines(this.bay, this.hint.keys, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
     if (this.view === 'walk') return
+    this.frameSole()
     const g = this.bay.dims, plan = this.view === 'plan', z = this.front, church = this.bay.scope !== 'bay'
     if (this.scope === 'modern' || this.bay.scope === 'modern') return
     if (this.showGeometry && church && plan) this.overlay.add(planLines(this.bay.plan))
     if (this.showGeometry) this.overlay.add(geometryLines(this.design, g, this.sheet, z, this.reach, this.held?.guide.id ?? this.under ?? this.hint?.keys.find(k => k.startsWith('figure'))))
+    if (isDrawing(this.view)) this.overlay.add(drawnLines(readDrawn(this.design.drawn), g, this.sheet as Paper, z, this.draft))
     if (plan) this.overlay.add(ribLines(this.bay))
     if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis as Analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
@@ -552,7 +569,7 @@ export class Viewer {
     const roof = g.wallTop + g.roofRise, w = church ? max[0] : g.outer + g.bd, long = (max[2] - min[2]) / 2, mid = (max[2] + min[2]) / 2
     if (!this.square) {
       const h = roof
-      if (church) { const tall = Math.max(0, max[1] / (2 * long) - 0.62), R = Math.hypot(long, w, max[1] / 2) * (1 + tall * 0.3), to = new THREE.Vector3(0.78, 0.36, 1).normalize().multiplyScalar(R / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 0.8); this.orbit.target.set(0, max[1] * (0.34 + Math.min(0.12, tall * 0.2)), mid); this.persp.position.copy(this.orbit.target).add(to) }
+      if (church) { const tall = Math.max(0, max[1] / (2 * long) - 0.62), R = Math.hypot(long, w, max[1] / 2) * (1 + tall * 0.3), to = new THREE.Vector3(0.78, 0.36, 1).normalize().multiplyScalar(R / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 0.8); this.orbit.maxDistance = Math.max(420, to.length() * 1.5); this.persp.far = Math.max(900, to.length() * 3); this.persp.updateProjectionMatrix(); this.orbit.target.set(0, max[1] * (0.34 + Math.min(0.12, tall * 0.2)), mid); this.persp.position.copy(this.orbit.target).add(to) }
       else { this.orbit.target.set(0, h * 0.46, 0); this.persp.position.set(w * 1.3 + this.bays * 1.5, h * 0.62, (this.bays * g.L) / 2 + h * 1.55) }
       this.orbit.update(); return
     }
@@ -714,6 +731,32 @@ export class Viewer {
     this.onGuide?.({ x: e.clientX, y: e.clientY, name: guide.name, ratio: snap ?? guide.say(at), size: `${(size / PIED).toFixed(1)} pieds, ${size.toFixed(2)} m`, snapped: !!snap, held: !!this.held })
   }
 
+  /** The compass: press for the middle and draw outwards. It settles on the lines of the building and on what was drawn before. */
+  onDrawn?: (d: Drawn) => void
+  private tool: Kind | null = null
+  private draft: Drawn | null = null
+  setTool(k: Kind | null) { this.tool = k; this.draft = null; this.renderer.domElement.style.cursor = k ? 'crosshair' : ''; this.lines(); this.invalidate() }
+  private compass(el: HTMLCanvasElement) {
+    let from: [number, number] | null = null
+    const at = (e: PointerEvent): [number, number] | null => { const p = this.touch(e.clientX, e.clientY); return p && (this.sheet === 'plan' ? [p.x, p.z] : this.sheet === 'elevation' ? [p.z, p.y] : [p.x, p.y]) }
+    const move = (e: PointerEvent) => {
+      const to = at(e), q = this.touch(e.clientX + 1, e.clientY), p = this.touch(e.clientX, e.clientY); if (!from || !to || !p || !q || !this.tool) return
+      const s = this.sheet as Paper, g = this.bay!.dims, list = guides({ ...this.design, drawn: '' }, g, this.sheet, 0), on = (a: string) => list.filter(l => l.axis === a).map(l => l.at), both = (l: number[]) => [0, ...l, ...l.map(v => -v)]
+      const xs = s === 'elevation' ? [0, g.L / 2, -g.L / 2] : both([g.a, g.outer]), ys = s === 'plan' ? both(on('z')) : [0, ...on('y')]
+      const d = settle(this.tool, s, from, to, xs, ys, readDrawn(this.design.drawn), e.altKey ? 0 : p.distanceTo(q) * 9); if (d.r < p.distanceTo(q) * 4) return
+      this.draft = d; const whole = d.k === 'square' ? d.r * 2 : d.r
+      this.onGuide?.({ x: e.clientX, y: e.clientY, name: d.k === 'square' ? 'Side of the square' : d.k === 'circle' ? 'Radius' : 'Radius around the triangle', ratio: `${(whole / g.N).toFixed(2)} of the nave`, size: `${(whole / PIED).toFixed(1)} pieds, ${whole.toFixed(2)} m`, snapped: Math.abs(d.r - (d.k === 'square' ? Math.max(Math.abs(to[0] - d.x), Math.abs(to[1] - d.y)) : Math.hypot(to[0] - d.x, to[1] - d.y))) > 1e-6, held: true })
+      this.lines(); this.invalidate()
+    }
+    const done = (keep: boolean) => { const d = this.draft; from = null; this.draft = null; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('keydown', key, true); this.onGuide?.(null); this.lines(); this.invalidate(); if (keep && d) this.onDrawn?.(d) }
+    const up = () => done(true), key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); done(false) } }
+    this.host.addEventListener('pointerdown', e => {
+      if (!this.tool || e.target !== el || e.button !== 0 || !isDrawing(this.view) || this.crash || from) return
+      from = at(e); if (!from) return
+      e.stopImmediatePropagation(); e.preventDefault(); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('keydown', key, true)
+    }, true)
+  }
+
   /** Lines of the figure are taken hold of before the view can be turned. */
   private grasp(el: HTMLCanvasElement) {
     let start: BayDesign | null = null
@@ -741,7 +784,7 @@ export class Viewer {
       hover(null); this.onGuide?.(null); this.lines(); this.invalidate()
     }
     const up = () => drop(true), cancel = () => drop(false), key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); drop(false) } }
-    el.addEventListener('pointermove', e => { if (this.held || e.buttons) return; const g = this.guideAt(e); hover(g); this.tell(e, g) })
+    el.addEventListener('pointermove', e => { if (this.held || e.buttons || this.tool) return; const g = this.guideAt(e); hover(g); this.tell(e, g) })
     el.addEventListener('pointerleave', () => { if (!this.held) { hover(null); this.onGuide?.(null) } })
     this.host.addEventListener('pointerdown', e => {
       if (e.target !== el || e.button !== 0 || this.held) return

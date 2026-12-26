@@ -1,3 +1,4 @@
+import { readOwn, writeOwn } from '../model/own'
 import type { BayDesign } from '../model/params'
 import { clamp } from '../model/store'
 import { analyse, type Analysis, type PartId } from './analyse'
@@ -40,6 +41,8 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
   let design = from, analysis = judge(from), left = need(analysis)
   const take = (d: BayDesign) => { design = d; analysis = judge(d); left = need(analysis) }
   const status = (p: PartId) => analysis.checks.find(c => c.part === p)?.status ?? 'fails'
+  // A part that was made weaker than its neighbours goes back to being like them before anything else is touched.
+  if (left > 0 && design.own) for (const key of Object.keys(readOwn(design.own))) { const all = readOwn(design.own); delete all[key]; const own = writeOwn(all); if (need(judge({ ...design, own })) < left - 1e-3) take({ ...design, own }) }
   if (left > 0) {
     // Some faults cannot be cured by thickness.
     if (design.buttressStone === 'oak' && status('buttress') !== 'stands') take({ ...design, buttressStone: 'limestone' })
