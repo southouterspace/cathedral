@@ -30,11 +30,30 @@ export interface Shape {
   story: StoryWindow[]
   fitted: Fitted
   box: { min: [number, number, number]; max: [number, number, number] }
+  /** How a hall draws in as it rises: its height at x is H (1 − |x / half|^k)^m. Left out, its walls stand straight. */
+  bow?: [number, number]
 }
 /** Where a walker may stand: 1 marks stone. Rows run along z. */
 export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array }
 /** A plain double of the whole building, already placed, for gathering bounced light and for feeling one's way about. */
 export interface Double { stone: Packed[]; glass: Packed[]; ground: Ground }
+
+/** The double of a building that is already packed, sorted into tracts so that a probe need draw only what it sees. */
+export function doubleOf(s: Shape): Double {
+  type List = Parameters<typeof merge>[0]
+  const CELL = 24, stone = new Map<string, List>(), glass = new Map<string, List>(), all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[] = []
+  for (const [name, at] of Object.entries(s.places)) for (const [from, to] of [[s.stone, stone], [s.glass, glass]] as const) {
+    if (!from[name] || name === 'tower') continue
+    const g = toGeometry(from[name])
+    at.forEach((p, i) => {
+      const m = placeMatrix(p), k = `${Math.round(p.x / CELL)},${Math.round(p.z / CELL)}`, kind = from[name].kind[0]
+      // The kinds of the stone are kept corner by corner; the glass all shares one.
+      ;(to.get(k) ?? to.set(k, []).get(k)!).push({ g, kind: to === glass ? kind + (i % HUES_IN(kind)) : from[name].kind, at: m }); if (to === stone) all.push({ g, at: m })
+    })
+  }
+  return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: feel(all, s.box) }
+}
+const HUES_IN = (kind: number) => Math.max(1, Math.floor((kind % PANE) / PICK))
 
 /** How many different pictures are painted for each kind of window, before they repeat. */
 const PICTURES: Record<string, number> = { window: 5, aisle: 5, corner: 1, apse: 3, chapel: 5, rose: 1, rose2: 1, lancet: 3, side: 1, wall: 1 }
@@ -49,7 +68,7 @@ export const PICK = 128, PANE = PICK * PICK
 const paneCode = (s: Sheet | undefined, turn: number) => (s ? s.base * PANE + s.count * PICK + (turn % s.count) : PICK)
 export const layerOf = (code: number, pick: number) => { const base = Math.floor(code / PANE), rest = code - base * PANE, count = Math.max(1, Math.floor(rest / PICK)); return base + (((rest % PICK) + pick) % count) }
 
-export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.Matrix4 }[]): Packed {
+export function merge(list: { g: THREE.BufferGeometry; kind: number | Float32Array; at?: THREE.Matrix4 }[]): Packed {
   let n = 0, m = 0
   for (const { g } of list) { n += g.attributes.position.count; m += g.index!.count }
   const out: Packed = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), kind: new Float32Array(n), idx: new Uint32Array(m) }
@@ -64,7 +83,7 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.
         out.nor[o] = e[0] * a + e[4] * b + e[8] * d; out.nor[o + 1] = e[1] * a + e[5] * b + e[9] * d; out.nor[o + 2] = e[2] * a + e[6] * b + e[10] * d
       }
     } else { out.pos.set(P, v * 3); out.nor.set(N, v * 3) }
-    out.uv.set(g.attributes.uv.array, v * 2); out.kind.fill(kind, v, v + c)
+    out.uv.set(g.attributes.uv.array, v * 2); if (typeof kind === 'number') out.kind.fill(kind, v, v + c); else out.kind.set(kind, v)
     for (let k = 0; k < I.length; k++) out.idx[i + k] = I[k] + v
     v += c; i += I.length
   }

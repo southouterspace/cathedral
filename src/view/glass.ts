@@ -143,3 +143,28 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: s
   for (let y = 0; y < GH; y++) out.set(a.subarray(y * row, (y + 1) * row), (GH - 1 - y) * row)
   return out
 }
+
+/**
+ * A sheet of glass without a picture, for a modern church: broken pieces of every size in lead, some clear and some dense,
+ * laid out so that it meets itself at the edges. Its colour comes from where the window stands, so it is nearly white here.
+ */
+export function paintHue(seed: number) {
+  const c = new OffscreenCanvas(GW, GH), g = c.getContext('2d', { willReadFrequently: true })!
+  let s = seed * 7919 + 131
+  const rnd = () => ((s = (Math.imul(s, 48271) >>> 0) % 2147483647) / 2147483647)
+  const nx = 7, ny = Math.round((7 * GH) / GW), dx = GW / nx, dy = GH / ny
+  const at = Array.from({ length: ny }, () => Array.from({ length: nx }, () => [(rnd() - 0.5) * 0.72, (rnd() - 0.5) * 0.72] as const))
+  const P = (i: number, j: number) => { const [a, b] = at[((j % ny) + ny) % ny][((i % nx) + nx) % nx]; return [(i + a) * dx, (j + b) * dy] as const }
+  const look = Array.from({ length: ny }, () => Array.from({ length: nx }, () => [rnd(), rnd(), rnd()] as const))
+  g.lineJoin = 'round'
+  for (let j = -1; j <= ny; j++) for (let i = -1; i <= nx; i++) {
+    const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [a, b, e] = look[((j % ny) + ny) % ny][((i % nx) + nx) % nx]
+    for (const half of a < 0.55 ? [0, 1] : [2]) {
+      const k = half === 2 ? q : half ? [q[0], q[2], q[3]] : [q[0], q[1], q[2]], v = 0.52 + 0.48 * (half ? b : e), t = (half ? e : b) * 0.2
+      g.beginPath(); k.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath()
+      g.fillStyle = `rgb(${255 * v * (1 - t)},${255 * v * (1 - t * 0.4)},${255 * v * (0.86 + t * 0.7)})`; g.fill(); g.strokeStyle = '#0b0b0d'; g.lineWidth = Math.max(2.5, GW * 0.009); g.stroke()
+    }
+  }
+  const d = g.getImageData(0, 0, GW, GH).data
+  return new Uint8Array(d.buffer, 0, d.length).slice()
+}

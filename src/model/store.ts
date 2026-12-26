@@ -1,11 +1,13 @@
 import { FINISHES } from './finishes'
 import { readBelfry, type BelfryDesign } from '../belfry/design'
+import type { ModernDesign } from '../modern/design'
+import { readModern } from '../modern/read'
 import type { Placement } from '../mosaic/library'
 import { DEFAULT, type BayDesign } from './params'
 import { readSaints, writeSaints } from './saints'
 
 /** What a design holds besides its own figures. */
-export interface Extras { belfry?: BelfryDesign; mosaic?: Placement[] }
+export interface Extras { belfry?: BelfryDesign; mosaic?: Placement[]; modern?: ModernDesign }
 export interface Version extends Extras { id: string; name: string; at: number; design: BayDesign }
 const KEY = 'cathedral.bay.v1'
 interface Saved extends Extras { design: BayDesign; versions: Version[] }
@@ -13,7 +15,7 @@ interface Saved extends Extras { design: BayDesign; versions: Version[] }
 const LAID = { tessera: [4, 60, 10], scale: [0.1, 5, 1], x: [-50, 50, 0], y: [-50, 50, 0], borderWidth: [0, 3, 0.3], variety: [0, 1, 0.5], joint: [0, 0.4, 0.06], tilt: [0, 45, 8] } as const
 const readMosaic = (x: unknown): Placement[] => (Array.isArray(x) ? x : []).slice(0, 2000).flatMap(p => (p && typeof p.surface === 'string' && typeof p.design === 'string'
   ? [{ surface: p.surface, design: p.design, border: String(p.border ?? 'gems'), ground: String(p.ground ?? 'gold'), ...Object.fromEntries(Object.entries(LAID).map(([k, [a, b, c]]) => [k, Number.isFinite(p[k]) ? Math.min(b, Math.max(a, p[k])) : c])) } as unknown as Placement] : []))
-const extrasIn = (x: { belfry?: unknown; mosaic?: unknown } | null | undefined): Extras => ({ ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}) })
+const extrasIn = (x: { belfry?: unknown; mosaic?: unknown; modern?: unknown } | null | undefined): Extras => ({ ...(x?.modern ? { modern: readModern(x.modern) } : {}), ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}) })
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],

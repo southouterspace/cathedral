@@ -278,7 +278,7 @@ export function buildModern(d: ModernDesign): ModernShape {
   const gable = dressed ? L * 0.55 : 0, spike = L * 0.75, crowned = (w: number, h: number, g: number): Hole[] => [...(gothic ? lancets : eyes)(w, h), ...(g ? [{ x: 0, y: h + g * 0.42, rx: g * 0.24, ry: g * 0.24 }] : [])]
   const side = (y0: number) => (piece: Parameters<Parameters<typeof add>[2]>[0], glass: MeshBuilder) => {
     wall(piece('window', 'dressed', 'limestone'), glass, L, y0, naveTop, thick, (s, y, t) => [over + t, y, s], crowned(L, naveTop - y0, gable), gable)
-    if (dressed) pinnacle(piece('buttress', 'dressed', 'limestone'), over + thick, L / 2, y0, naveTop, thick * 1.1, spike)
+    if (dressed) pinnacle(piece('buttress', 'dressed', 'limestone'), over + thick * 1.35, L / 2, y0, naveTop, thick * 1.1, spike)
   }
   add('clerestory', both(p.rows.filter(r => !r.open)), side(d.aisleHeight))
   add('tall walls', both(p.rows.filter(r => r.open)), side(0))
@@ -292,7 +292,7 @@ export function buildModern(d: ModernDesign): ModernShape {
       const h = d.aisleHeight + d.vaultBow * L * 0.5 + cap
       wall(piece('wall', 'dressed', 'limestone'), glass, L, 0, h, thick, (s, y, q) => [edge + q, y, s], crowned(L, h, gable * 0.8), gable * 0.8)
       if (gothic) buttress(piece('buttress', 'dressed', 'limestone'), d, over + thick, edge + thick, h, L / 2)
-      else if (dressed) pinnacle(piece('buttress', 'dressed', 'limestone'), edge + thick, L / 2, 0, h, thick * 1.1, spike * 0.8)
+      else if (dressed) pinnacle(piece('buttress', 'dressed', 'limestone'), edge + thick * 1.35, L / 2, 0, h, thick * 1.1, spike * 0.8)
     })
     // Close the gap beside the transept, and the aisles' ends.
     add('aisle ends', [{ x: 0, z: p.west, turn: 0 }, { x: 0, z: p.east, turn: Math.PI }], (piece, glass) => { for (const s of [1, -1]) wall(piece('wall', 'dressed', 'limestone'), glass, edge - over, 0, d.aisleHeight + d.vaultBow * L * 0.5 + cap, thick, (x, y, t) => [s * (over + edge) / 2 + x, y, t], (gothic ? lancets : eyes)(edge - over, d.aisleHeight + d.vaultBow * L * 0.5 + cap)) })
@@ -311,7 +311,7 @@ export function buildModern(d: ModernDesign): ModernShape {
     wall(piece('wall', 'dressed', 'limestone'), glass, w, 0, naveTop, thick * 1.5, (x, y, t) => [x, y, t], dressed ? [...rose, { x: 0, y: naveTop + w * 0.17, rx: w * 0.08, ry: w * 0.08 }] : rose, dressed ? w * 0.42 : 0)
     if (!dressed) return
     const m = piece('buttress', 'dressed', 'limestone')
-    for (const s of [1, -1]) pinnacle(m, s * over, thick, 0, naveTop, thick * 2.2, w * 0.7)
+    for (const s of [1, -1]) pinnacle(m, s * over, thick * 2.4, 0, naveTop, thick * 2.2, w * 0.7)
   }
   add('west front', [{ x: 0, z: p.west, turn: 0 }], (piece, glass) => front(piece, glass, true))
   if (p.reach > p.c) add('transept fronts', [{ x: p.reach, z: 0, turn: Math.PI / 2 }, { x: -p.reach, z: 0, turn: -Math.PI / 2 }], (piece, glass) => front(piece, glass, false))

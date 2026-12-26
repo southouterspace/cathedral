@@ -16,7 +16,7 @@ export interface Place { x: number; z: number; turn: number; id: string
   /** Which picture its window shows. Left out, windows take turns. */
   pane?: number }
 export interface Group { pieces: Piece[]; at: Place[] }
-export type Scope = 'bay' | 'church'
+export type Scope = 'bay' | 'church' | 'modern'
 export interface Building {
   scope: Scope
   dims: Dims
