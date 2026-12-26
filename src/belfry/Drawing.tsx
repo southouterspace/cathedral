@@ -56,7 +56,7 @@ export function Section({ design, now, room = [], towers, label }: { design: Bel
   // The empty height above the bells is cut away.
   const spare = useMemo(() => Math.max(0, ...room.flatMap(d => layout(d, towers).map(f => f.head - f.tower.floor))), [room, towers]), high = Math.min(chamber, Math.max(6.5, spare + 1.6, ...[...frames, ...was].map(f => f.head - f.tower.floor + 1.6))), torn = high < chamber - 0.1, sy = (y: number) => high - (y - base)
   const look: Look = { way, sy, sx: (t, v) => left.get(t.id)! + (way === 'x' ? 1 : -1) * (v - t[way]) }, man = (list.length > 1 ? wide(list[0]) + gap / 2 : w + 0.8)
-  return <svg className="section" viewBox={`-0.1 -0.3 ${n((list.length > 1 ? w : w + 1.6) + 0.2)} ${n(high + 1.7)}`} role="img" aria-label={label}>
+  return <svg className="section" preserveAspectRatio="xMidYMax meet" viewBox={`-0.1 -0.3 ${n((list.length > 1 ? w : w + 1.6) + 0.2)} ${n(high + 1.7)}`} role="img" aria-label={label}>
     {list.map(t => { const x = left.get(t.id)!, o = t.opening, top = o.spring + o.rise, a = (design.slope * Math.PI) / 180, deep = board(t)
       return <g key={t.id}>
         {[-1, 1].map(k => <g key={k}>
