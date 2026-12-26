@@ -4,7 +4,8 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import type { BayDesign, Dims } from '../model/params'
 import { figure, guides, type FigureView } from '../model/figure'
 import type { Analysis } from '../structure/analyse'
-import { places, type Shape } from '../build/pack'
+import type { Shape } from '../build/pack'
+import type { Plan } from '../model/plan'
 import { STATUS_COLOR } from './materials'
 
 type V = [number, number, number]
@@ -57,11 +58,11 @@ export function geometryLines(d: BayDesign, g: Dims, view: FigureView, z = 0, re
 }
 
 /** Outlines whatever a choice shapes, in every bay at once. */
-export function traceLines(shape: Shape, keys: (keyof BayDesign)[], bays: number, inked: boolean) {
+export function traceLines(shape: Shape, keys: (keyof BayDesign)[], inked: boolean) {
   const pos: number[] = []
-  for (const { set, path } of keys.flatMap(k => shape.traces[k] ?? [])) for (const p of places(set, shape.dims.L, bays)) {
+  for (const { set, path } of keys.flatMap(k => shape.traces[k] ?? [])) for (const p of set === 'whole' ? [{ x: 0, z: 0, turn: 0 }] : shape.places[set] ?? []) {
     const c = Math.cos(p.turn), s = Math.sin(p.turn)
-    pos.push(...run(path.map(([x, y, z]) => [x * c + z * s, y, z * c - x * s + p.z] as V)))
+    pos.push(...run(path.map(([x, y, z]) => [x * c + z * s + p.x, y, z * c - x * s + p.z] as V)))
   }
   return pos.length ? lines(pos, inked ? '#1f93ff' : '#9fd0ff', inked ? 3.6 : 2.6) : null
 }
@@ -78,10 +79,35 @@ export function thrustLines(a: Analysis, z = 0, width = 3) {
 }
 
 /** Vault ribs seen from below, dashed on the plan as a mason would draw them. */
-export function ribLines(g: Dims) {
-  const y = g.H + 59, h = g.L / 2, xo = g.a + g.tw / 2, x1 = xo + 2 * g.aisleHalf, pos: number[] = []
-  for (const [a, b] of [[-g.va, g.va], [xo, x1], [-x1, -xo]]) pos.push(...run([[a, y, -h], [b, y, h]]), ...run([[a, y, h], [b, y, -h]]), ...run([[a, y, -h], [b, y, -h]]), ...run([[a, y, h], [b, y, h]]))
+export function ribLines(shape: Shape) {
+  const g = shape.dims, l = shape.plan, y = g.H + 59, h = g.L / 2, xo = g.a + g.tw / 2, x1 = xo + 2 * g.aisleHalf, pos: number[] = []
+  const cross = (at: (x: number, z: number) => V, x0: number, xb: number, q: number) => pos.push(...run([at(x0, -q), at(xb, q)]), ...run([at(x0, q), at(xb, -q)]), ...run([at(x0, -q), at(xb, -q)]), ...run([at(x0, q), at(xb, q)]))
+  const from = (p: { x: number; z: number; turn: number }) => { const c = Math.cos(p.turn), s = Math.sin(p.turn); return (x: number, z: number): V => [x * c + z * s + p.x, y, z * c - x * s + p.z] }
+  for (const p of shape.places.centre ?? []) cross(from(p), -g.va, g.va, h)
+  for (const p of shape.places.aisle ?? []) cross(from(p), xo, x1, h)
+  if (shape.scope === 'church') {
+    for (const p of shape.places['corner centre'] ?? []) cross(from(p), -g.va, g.va, g.A / 2)
+    cross((x, z) => [x, y, z], -g.a, g.a, g.a)
+    for (const x of [1, -1]) for (const z of [1, -1]) cross((a, b) => [x * a, y, z * (g.a + g.A / 2) + b], xo, l.corner, g.A / 2)
+    for (let i = 0; i <= l.sides; i++) { const a = i * 2 * l.half, P = (r: number, t: number): V => [Math.cos(t) * r, y, -l.east - Math.sin(t) * r]; pos.push(...run([P(0, 0), P(g.va, a)]), ...run([P(xo, a), P(l.corner, a)])); if (i < l.sides) { const b = a + 2 * l.half; pos.push(...run([P(xo, a), P(l.corner, b)]), ...run([P(xo, b), P(l.corner, a)])) } }
+  }
   return lines(pos, '#c9d8e6', 1.2, 0.7, 0.25)
+}
+
+/** The square of the crossing, and the circles and squares that the whole plan grows from. */
+export function planLines(l: Plan) {
+  const g = l.g, y = g.H + 60, group = new THREE.Group(), gold = '#d6a84c', P = (x: number, z: number): V => [x, y, z], box = (x0: number, x1: number, z0: number, z1: number) => run([P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1), P(x0, z0)])
+  const arc = (r: number) => run(Array.from({ length: 65 }, (_, i) => P(Math.cos((i / 64) * Math.PI) * r, -l.east - Math.sin((i / 64) * Math.PI) * r))), c = l.corner
+  // Axes, the crossing square turned within its circle, and the round of the east end.
+  group.add(lines([...run([P(0, l.west), P(0, -l.far)]), ...run([P(-l.south, 0), P(l.south, 0)]), ...box(-c, c, -c, c), ...run([P(c, 0), P(0, c), P(-c, 0), P(0, -c), P(c, 0)]), ...arc(g.a), ...arc(c)], gold, 1.4, 0.75))
+  group.add(lines([...circle(c, P), ...circle(Math.hypot(c, c), P), ...circle(g.a * Math.SQRT2, P)], gold, 1.2, 0.5))
+  const beats: number[] = []
+  for (let z = c; z <= l.west + 0.01; z += g.L) beats.push(...run([P(-c, z), P(c, z)]))
+  for (let z = c; z <= l.east + 0.01; z += g.L) beats.push(...run([P(-c, -z), P(c, -z)]))
+  for (let x = c; x <= l.south + 0.01; x += g.L) for (const s of [1, -1]) beats.push(...run([P(s * x, -c), P(s * x, c)]))
+  for (const s of [1, -1]) beats.push(...run([P(s * g.a, -l.east), P(s * g.a, l.west)]), ...run([P(s * c, -l.east), P(s * c, l.west)]), ...run([P(-l.south, s * g.a), P(l.south, s * g.a)]))
+  group.add(lines(beats, gold, 1.1, 0.42))
+  return group
 }
 
 export function disposeGroup(o: THREE.Object3D) {

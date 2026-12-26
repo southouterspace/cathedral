@@ -28,7 +28,8 @@ export interface Bay {
   traces: Traces
 }
 /** Paths in the space of one set of pieces. */
-export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle' | 'centre'; path: Vec3[] }
+/** A line that shows what a choice shapes. `whole` lines are drawn once, about the crossing. */
+export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle' | 'centre' | 'whole'; path: Vec3[] }
 export type Traces = Partial<Record<keyof BayDesign, Trace[]>>
 
 /** A bay that differs from its neighbours: other sizes, no glass in its high window, or no roof of its own. */

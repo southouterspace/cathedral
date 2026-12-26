@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { archY, vaultY, type BayDesign, type Dims } from '../model/params'
+import { archY, m, vaultY, type BayDesign, type Dims } from '../model/params'
 import { lay, type Plan } from '../model/plan'
 import { buildBay, type Bay, type Traces } from './bay'
 import { wedge } from './chevet'
@@ -108,7 +108,21 @@ function whole(d: BayDesign, coarse: boolean): Building {
   if (!same) windows.corner = corner.window
   if (te.lancet) windows.lancet = te.lancet
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, groups, windows, traces: common.traces, niches, fitted, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+}
+
+/** Outlines of the arms, at the foot of the walls and at their head. */
+function armTraces(d: BayDesign, l: Plan): Traces {
+  const c = l.corner, g = l.g, both = [0.05, g.wallTop], path = (p: Vec3[]) => ({ set: 'whole' as const, path: p })
+  const box = (x0: number, x1: number, z0: number, z1: number) => both.map(y => path([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]]))
+  const bays = (n: number, at: (t: number) => Vec3[]) => Array.from({ length: n + 1 }, (_, i) => path(at(c + i * g.L)))
+  const f = g.wallTop + g.roofRise, tip = f + m(d.flecheHeight)
+  return {
+    naveBays: [...box(-c, c, c, l.west), ...bays(l.nave, t => [[-c, 0.05, t], [c, 0.05, t]])], choirBays: [...box(-c, c, -l.east, -c), ...bays(l.choir, t => [[-c, 0.05, -t], [c, 0.05, -t]])],
+    transeptBays: [1, -1].flatMap(s => [...box(s * c, s * l.south, -c, c), ...bays(l.transept, t => [[s * t, 0.05, -c], [s * t, 0.05, c]])]),
+    apseSides: both.map(y => path(Array.from({ length: l.sides + 1 }, (_, i) => { const a = i * 2 * l.half; return [Math.cos(a) * c, y, -l.east - Math.sin(a) * c] as Vec3 }))),
+    flecheHeight: [path([[0, f - 1, 0], [0, tip, 0]]), path([[-2, f - 1, 0], [0, tip, 0], [2, f - 1, 0]]), path([[0, f - 1, -2], [0, tip, 0], [0, f - 1, 2]])],
+  }
 }
 
 /** The same proportions as the windows cut in front.ts and chevet.ts, for painting their glass. */

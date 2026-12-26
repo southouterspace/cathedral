@@ -20,30 +20,24 @@ export interface StillState { stage: 'building' | 'compiling' | 'rendering' | 'd
  * tracer version, so check a still when upgrading it.
  */
 function stain(tracer: WebGPUPathTracer, g: GlassLight) {
-  const info = (tracer as N)._lightsInfo, sample = info.sampleLight
-  const pane = (node: N) => { const t = texture(node.value); return { t, s: sampler(t) } }
-  const hi = pane(g.highTex), lo = pane(g.lowTex), en = pane(g.endTex)
-  const u = { sun: uniform(g.sun.value.clone()), hi: uniform(g.high.value.clone()), lo: uniform(g.low.value.clone()), en: uniform(g.end.value.clone()), bay: uniform(g.bay.value.clone()) }
+  const info = (tracer as N)._lightsInfo, sample = info.sampleLight, m = g.stain.maps
+  const c = texture(m.colour), s = sampler(c), r = texture(m.range), u = { sun: uniform(m.matrix.clone()), scale: uniform(m.scale.clone()) }
   const tag = wgslTagFn as unknown as (s: TemplateStringsArray, ...a: N[]) => N
-  const through = (name: string, p: { t: N; s: N }, axis: 'x' | 'z', win: N) => tag`
-    fn ${name}( p: vec3f ) -> vec3f {
-      let s = ${u.sun}; let win = ${win}; let bay = ${u.bay};
-      let side = sign( s.${axis} );
-      let t = ( side * win.w - p.${axis} ) / ( max( abs( s.${axis} ), 1e-4 ) * side );
-      if ( t < 0.02 ) { return vec3f( 1.0 ); }
-      let h = p + s * t;
-      let along = ${axis === 'x' ? '( fract( ( h.z - bay.y ) / bay.x + 0.5 ) - 0.5 ) * bay.x * side' : 'h.x'};
-      let uv = vec2f( ( along + win.x ) / ( win.x * 2.0 ), ( h.y - win.y ) / win.z );
-      if ( any( uv < vec2f( 0.0 ) ) || any( uv > vec2f( 1.0 ) ) || ( ${axis === 'x' ? 'abs( h.z ) > bay.w' : 'bay.z < 0.5'} ) ) { return vec3f( 1.0 ); }
-      let lod = log2( max( 1.0, t * 0.012 / ( win.x * 2.0 / 512.0 ) ) );
-      let c = textureSampleLevel( ${p.t}, ${p.s}, uv, lod ).rgb;
-      return mix( c, vec3f( dot( c, vec3f( 0.2126, 0.7152, 0.0722 ) ) ), 0.25 ) * 0.95 + 0.012;
+  const through = tag`
+    fn stainAt( p: vec3f ) -> vec3f {
+      let h = ${u.sun} * vec4f( p, 1.0 ); let q = h.xyz / h.w; let at = vec2f( q.x, 1.0 - q.y );
+      if ( any( at < vec2f( 0.0 ) ) || any( at > vec2f( 1.0 ) ) ) { return vec3f( 1.0 ); }
+      let size = vec2f( textureDimensions( ${r} ) );
+      let d = textureLoad( ${r}, vec2i( min( at * size, size - 1.0 ) ), 0 ).r;
+      if ( d <= 0.0 || d >= q.z - 0.0004 ) { return vec3f( 1.0 ); }
+      let lod = log2( max( 1.0, ( q.z - d ) * ${u.scale}.x * 0.0093 / ${u.scale}.y ) ) + 1.0;
+      let c = textureSampleLevel( ${c}, ${s}, at, lod );
+      return c.rgb / max( c.a, 0.04 ) * 0.95 + 0.012;
     }`
-  const a = through('stainHigh', hi, 'x', u.hi), b = through('stainLow', lo, 'x', u.lo), c = through('stainEnd', en, 'z', u.en)
   info.sampleLight = tag`
     fn sampleStainedLight( position: vec3f, random: vec4f ) -> ${lightRecordStruct} {
       var rec = ${sample}( position, random );
-      if ( rec.lightType == 3 ) { rec.emission *= ${a}( position ) * ${b}( position ) * ${c}( position ); }
+      if ( rec.lightType == 3 ) { rec.emission *= ${through}( position ); }
       return rec;
     }`
 }
@@ -74,20 +68,21 @@ export class Still {
     const { v, tracer, scene } = this, inside = v.view === 'walk', G = v.materials.glass
     v.suspended = true
     v.renderer.toneMapping = THREE.AgXToneMapping; v.renderer.toneMappingExposure = v.exposureNow * 1.05
-    const panes = new Map<THREE.Texture, THREE.MeshStandardMaterial>()
-    for (const { matrix, piece } of v.stones()) {
+    const panes = new Map<number, THREE.MeshStandardMaterial>()
+    for (const { matrix, piece, pick } of v.stones()) {
       let material = await v.materials.still(v.currentDesign, piece.part, piece.finish)
       if (this.stopped) return
       if (piece.finish === 'glass' && inside) {
-        const map = v.materials.paneMap(piece.part)
-        if (!panes.has(map)) { const m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: BALANCE, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(map, m); this.own.push(m) }
-        material = panes.get(map)!
+        const layer = v.layer(piece.pane ?? 'window', (piece.turn ?? 0) + pick)
+        if (!panes.has(layer)) { const map = G.picture(layer), m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: BALANCE, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(layer, m); this.own.push(m, map) }
+        material = panes.get(layer)!
       }
       const m = new THREE.Mesh(piece.geometry, material)
       m.matrixAutoUpdate = false; m.matrix.copy(matrix); m.matrixWorld.copy(matrix)
       ;(m as N).visibleToShadowRays = piece.finish !== 'glass'
       scene.add(m)
     }
+    if (inside) for (const l of v.bay!.fitted.lamps.slice(0, 4)) { const p = new THREE.PointLight('#ffb066', l.power * 26, 0, 2); p.position.set(l.x, l.y, l.z); scene.add(p) }
     if (!inside) {
       const soil = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2).translate(0, -0.04, 0), new THREE.MeshStandardMaterial({ color: '#8b8a6c', roughness: 1 }))
       this.own.push(soil.geometry, soil.material); scene.add(soil)

@@ -6,7 +6,8 @@ interface Saved { design: BayDesign; versions: Version[] }
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
-  vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'],
+  vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'], ribShape: ['roll', 'keel', 'chamfer'],
+  choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
 }
 /** Beyond these the shapes themselves stop making sense, however free the design. */
 const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
@@ -14,6 +15,9 @@ const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
   shaftDiameter: [0.2, 6], arcadeRise: [1, 4], wallThickness: [0.5, 30], mouldings: [1, 8], triforiumArches: [1, 16], triforiumRise: [1, 4], lights: [1, 12], foils: [3, 24], windowWidth: [0.1, 0.96],
   windowRise: [1, 4], tracery: [0.05, 3], vaultRise: [1, 4], webThickness: [0.1, 8], ribDepth: [0.2, 8], flyerTiers: [0, 5], flyerDepth: [0.3, 20], flyerWidth: [0.3, 20], flyerSlope: [5, 70], flyerReach: [0, 1],
   buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], wind: [0, 400],
+  naveBays: [1, 24], choirBays: [0, 12], transeptBays: [0, 8], apseSides: [3, 17], chapelDepth: [0, 4], portalDepth: [1, 30], portalOrders: [1, 12], portalGable: [0, 3], roseSize: [0.2, 1], rosePetals: [3, 48], roseRings: [0, 2], kings: [0, 60],
+  towerHeight: [60, 700], belfryLights: [1, 6], spireHeight: [0, 700], crossingPier: [0.6, 4], flecheHeight: [0, 500], leafRows: [0, 6], leafCount: [3, 48], leafCurl: [0, 4], capitalSize: [0.2, 3], baseSize: [0.1, 4], ringSize: [0, 4], stringSize: [0, 4],
+  crockets: [0, 3], barRoll: [0, 4], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],
 }
 export const clamp = (key: keyof BayDesign, v: number) => { const h = HARD[key]; return h ? Math.min(h[1], Math.max(h[0], v)) : v }
 

@@ -18,7 +18,7 @@ export const jobs = {
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   surface: (id: SurfaceId) => { const s = paintSurface(id); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
-  shatter: (d: BayDesign, cause: PartId) => { const s = shatterPacked(d, cause); return [s, s.transfer] as const },
+  shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>) => { const s = shatterPacked(d, cause, codes); return [s, s.transfer] as const },
 }
 export type Jobs = typeof jobs
 

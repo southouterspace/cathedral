@@ -1,7 +1,8 @@
 import type { BayDesign } from '../model/params'
 import type { TraceryPlan } from '../build/shapes'
+import { iconById } from './icons'
 
-export const GW = 512, GH = 1024
+export const GW = 1024, GH = 1024
 type Kind = BayDesign['glass']
 
 const PALETTE: Record<Kind, { ground: string[]; field: string[]; accent: string[]; border: string[]; lead: string }> = {
@@ -11,7 +12,8 @@ const PALETTE: Record<Kind, { ground: string[]; field: string[]; accent: string[
 }
 
 /** Paints one window as leaded pot-metal glass: a mosaic ground, stacked medallions, a border, and petalled roses. */
-export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
+/** `pictures` names the medallions that climb the window, from the ground up. The rows come back from the bottom up, as a texture wants them. */
+export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: string[] = []) {
   const c = new OffscreenCanvas(GW, GH)
   const g = c.getContext('2d', { willReadFrequently: true })!, P = PALETTE[kind]
   let s = seed * 7919 + 17
@@ -20,7 +22,15 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
   const W = plan.half * 2, H = plan.spring + plan.rise - plan.sill
   const X = (z: number) => ((z + plan.half) / W) * GW, Y = (y: number) => GH - ((y - plan.sill) / H) * GH
   const sx = GW / W, sy = GH / H
-  const lead = Math.max(1.3, 0.02 * sx)
+  const lead = Math.max(1.3, 0.02 * Math.sqrt(sx * sy))
+  let shown = 0
+  /** The next picture, in a round panel. */
+  const picture = (x: number, y: number, r: number) => {
+    const icon = pictures.length ? iconById(pictures[shown++ % pictures.length]) : undefined
+    if (!icon || r * Math.min(sx, sy) < 16) return false
+    g.save(); g.translate(X(x), Y(y)); g.scale(sx, sy); icon.paint(g, r); g.restore()
+    return true
+  }
   g.lineJoin = 'round'
   const cell = (path: () => void, fill: string, w = lead) => {
     g.beginPath(); path(); g.fillStyle = fill; g.fill(); g.strokeStyle = P.lead; g.lineWidth = w; g.stroke()
@@ -43,7 +53,7 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
     }
     cell(() => ell(x, y, r * 0.27), pick(P.field)); cell(() => ell(x, y, r * 0.15), P.accent[0])
   }
-  mosaic(-plan.half, plan.half, plan.sill, plan.sill + H, 0.32)
+  mosaic(-plan.half, plan.half, plan.sill, plan.sill + H, Math.max(0.32, plan.half * 0.09))
   for (const l of plan.lancets) {
     const x0 = l.c - l.half, x1 = l.c + l.half, top = l.spring + l.rise
     g.save()
@@ -54,7 +64,7 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
     for (let k = 0; k < n; k++) {
       const y = plan.sill + off + gap * (k + 0.5)
       if (k % 2) for (let q = 0; q < 4; q++) { const a = (q * Math.PI) / 2; cell(() => ell(l.c + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, r * 0.5), P.accent[1]) }
-      rosette(l.c, y, r * (k % 2 ? 0.72 : 1), k % 2 ? 6 : 8)
+      if (k % 2 || !picture(l.c, y, r)) rosette(l.c, y, r * (k % 2 ? 0.72 : 1), k % 2 ? 6 : 8)
       if (k < n - 1) for (const q of [-1, 1]) cell(() => ell(l.c + q * l.half * 0.62, y + gap / 2, l.half * 0.2), pick(P.field))
     }
     // Beaded border
@@ -68,7 +78,18 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
     for (let y = plan.sill + gap / 2 + off; y < top; y += gap) g.fillRect(X(x0), Y(y) - 2.2, X(x1) - X(x0), 4.4)
     g.restore()
   }
-  for (const r of plan.roses) { rosette(r.x, r.y, r.r, 8); if (r.r > 0.5) rosette(r.x, r.y, r.r * 0.45, 6, 1) }
+  // The petals of a wheel: a border, medallions growing outwards, and leaves between them.
+  for (const [i, p] of (plan.petals ?? []).entries()) {
+    const at = (r: number, t: number): [number, number] => [X(Math.sin(p.a) * r + Math.cos(p.a) * t), Y(plan.spring + Math.cos(p.a) * r - Math.sin(p.a) * t)], wide = (r: number) => p.w0 + ((p.w1 - p.w0) * (r - p.r0)) / (p.r1 - p.r0)
+    cell(() => { g.moveTo(...at(p.r0, -p.w0)); g.lineTo(...at(p.r1, -p.w1)); g.lineTo(...at(p.r1, p.w1)); g.lineTo(...at(p.r0, p.w0)); g.closePath() }, P.ground[i % P.ground.length], lead)
+    for (let r = p.r0 + wide(p.r0), k = 0; r < p.r1; k++) {
+      const q = wide(r) * 0.86, [x, y] = [Math.sin(p.a) * r, plan.spring + Math.cos(p.a) * r]
+      if (r + q > p.r1 + 0.1) break
+      if (q < 0.34 || !picture(x, y, q)) rosette(x, y, q, 6, (i + k) % 2)
+      r += q + wide(r + q) * 0.95
+    }
+  }
+  for (const r of plan.roses) if (!plan.petals || r.r < 0.3 || !picture(r.x, r.y, r.r)) { rosette(r.x, r.y, r.r, 8); if (r.r > 0.5) rosette(r.x, r.y, r.r * 0.45, 6, 1) }
   // Streaks, bubbles and eight centuries of weather.
   const img = g.getImageData(0, 0, GW, GH), a = img.data
   const cells = Array.from({ length: 64 * 128 }, rnd)
@@ -79,6 +100,7 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
     const k = 0.72 + n * 0.45
     a[i] = Math.min(255, a[i] * k); a[i + 1] = Math.min(255, a[i + 1] * k); a[i + 2] = Math.min(255, a[i + 2] * k)
   }
-  g.putImageData(img, 0, 0)
-  return c
+  const out = new Uint8Array(a.length), row = GW * 4
+  for (let y = 0; y < GH; y++) out.set(a.subarray(y * row, (y + 1) * row), (GH - 1 - y) * row)
+  return out
 }

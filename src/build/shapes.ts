@@ -112,15 +112,28 @@ export function planRose(cy: number, R: number, petals: number, rings: number, b
   const two = rings > 1, outer = R - bar * 0.7
   // The outermost circles touch the rim and one another; petals reach up between them.
   const q = Math.min(R * 0.17, (outer * Math.sin(step)) / (1 + Math.sin(step)) - bar * 0.35), d = outer - q
-  const reach = rings > 0 ? d * Math.cos(step) + q * (two ? -0.2 : 0.35) : outer - bar * 0.3
+  // Each petal is as long as the bars about it allow, clear of its neighbours and of the circles outside it.
+  const wide = (r: number) => r * Math.tan(step) - (bar * 0.5) / Math.cos(step), r0 = Math.max(eye + bar * 0.7, (0.05 + (bar * 0.5) / Math.cos(step)) / Math.tan(step)), px = d * Math.cos(step), pz = d * Math.sin(step)
+  const spare = two ? q * 1.1 + bar * 0.6 : 0
+  let r1 = outer - bar * 0.3 - spare, w1 = 0
+  const clear = () => {
+    w1 = Math.max(0.05, Math.min(wide(r1), R * 0.2))
+    if (r1 + w1 * 1.15 > outer - bar * 0.3 - spare) return false
+    if (rings < 1) return true
+    for (let i = 0; i <= 8; i++) { const t = (i / 8) * Math.PI * 0.5; if (Math.hypot(r1 + Math.sin(t) * w1 * 1.15 - px, Math.cos(t) * w1 - pz) < q + bar * 0.45) return false }
+    for (let i = 0; i < 8; i++) { const r = r0 + ((r1 - r0) * i) / 8, w = wide(r0) + ((w1 - wide(r0)) * i) / 8; if (Math.hypot(r - px, w - pz) < q + bar * 0.45) return false }
+    return true
+  }
+  while (r1 > r0 + 0.2 && !clear()) r1 -= R * 0.01
+  const w0 = Math.max(0.05, wide(r0)), reach = r1 + w1 * 1.15
   for (let k = 0; k < n; k++) {
-    const a = 2 * k * step, wide = (r: number) => Math.max(0.05, r * Math.tan(step) - bar * 0.5), r0 = eye + bar * 0.7, r1 = reach - wide(reach) * 0.9, w0 = wide(r0), w1 = Math.min(wide(r1), R * 0.2)
+    const a = 2 * k * step
     const c = Math.cos(a), s = Math.sin(a), put = (r: number, t: number): P2 => [s * r + c * t, cy + c * r - s * t]
     const path = [put(r0, -w0), put(r1, -w1), ...Array.from({ length: 9 }, (_, i) => { const t = Math.PI - ((i + 1) / 10) * Math.PI; return put(r1 + Math.sin(t) * w1 * 1.15, Math.cos(t) * w1) }), put(r1, w1), put(r0, w0)]
     plan.holes.push(ccw(path)); plan.rims.push({ path, closed: true }); plan.petals!.push({ a, r0, r1: r1 + w1 * 1.15, w0, w1 })
     if (rings > 0) round(d, a + step, q, 8)
     // Small quatrefoils fill what is left against the rim.
-    if (two) { const space = outer - reach - bar * 0.6; round(outer - space / 2, a, Math.min(space / 2, d * Math.sin(step) * 2 - q * 2 > 0 ? (d * Math.sin(step) * 2 - q) * 0.42 : space / 2) - bar * 0.12, 4) }
+    if (two) { const space = outer - reach - bar * 0.6, r = outer - space / 2; round(r, a, Math.min(space / 2, Math.hypot(r - px, pz) - q - bar * 0.4), 4) }
   }
   return plan
 }

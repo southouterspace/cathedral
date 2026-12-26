@@ -6,8 +6,9 @@ import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Switch } from '@ui-sdk/react/switch'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MEANINGS, PART_READINGS } from '../model/meaning'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flag } from '../flags'
+import type { Scope } from '../build/church'
 import { moveKnot, type Knot } from '../model/figure'
 import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Version } from '../model/store'
@@ -19,9 +20,11 @@ import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
 import { partOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Dials, metres, SunDials } from './Dials'
+import { WalkBar } from './WalkBar'
+import { Meanings } from './Meanings'
 
 const VIEWS: { id: View; name: string }[] = [
-  { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk inside' },
+  { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk' },
 ]
 const FACES: Partial<Record<View, { id: Face; name: string }[]>> = {
   elevation: [{ id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }, { id: 'nave', name: 'Nave wall, inside' }],
@@ -39,15 +42,17 @@ export default function App() {
   const [design, setDesign] = useState(saved.design)
   const [versions, setVersions] = useState<Version[]>(saved.versions)
   const [revision, setRevision] = useState(0)
-  const [section, setSection] = useState<Section>('bay')
+  const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
   const [view, setView] = useState<View>('model')
   const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })
   const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean } | null>(null)
   const [mending, setMending] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis>(() => analyse(saved.design))
-  const [overlays, setOverlays] = useState({ forces: true, geometry: true })
-  const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: 15 })
+  const [shown, setShown] = useState({ drawn: { forces: true, geometry: true }, solid: { forces: !flag('church'), geometry: !flag('church') } })
+  const sort = view === 'model' ? 'solid' : 'drawn', overlays = shown[sort], setOverlays = (f: (o: typeof overlays) => typeof overlays) => setShown(s => ({ ...s, [sort]: f(s[sort]) }))
+  const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: flag('church') ? 17.5 : 15 })
   const [bays, setBays] = useState(5)
+  const [scope, setScope] = useState<Scope>(() => (flag('church') ? 'church' : 'bay'))
   const [light, setLight] = useState(1)
   const [locked, setLocked] = useState(false)
   const [ready, setReady] = useState<'wait' | 'yes' | 'nogpu'>('wait')
@@ -68,6 +73,7 @@ export default function App() {
     return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
   }, [change])
 
+  useEffect(() => { if (ready === 'yes') viewer.current?.setScope(scope) }, [scope, ready])
   // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
     if (ready !== 'yes') return
@@ -100,7 +106,7 @@ export default function App() {
   const hinted = useRef('')
   const hint = (id: string, what: Parameters<Viewer['setHint']>[0]) => { if (hinted.current !== id) { hinted.current = id; viewer.current?.setHint(what) } }
   const point = (e: { target: EventTarget }) => {
-    const row = (e.target as Element).closest?.('.dialkit-lock-row, .exact [data-slot="field"], .meanings button')
+    const row = (e.target as Element).closest?.('.dialkit-lock-row, .exact [data-slot="field"], .numbers')
     const label = (row?.querySelector('.dialkit-pin')?.getAttribute('aria-label')?.replace(/^\w+ /, '') ?? row?.querySelector('label, .for')?.textContent ?? '').toLowerCase()
     const c = label ? def.controls.find(c => c.label.toLowerCase() === label) : undefined
     hint(c?.key ?? '', c ? showsControl(c.key) : null)
@@ -109,7 +115,6 @@ export default function App() {
 
   const def = useMemo(() => sectionFor(section, design), [section, design]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
-  const reading = PART_READINGS[section], meanings = MEANINGS.filter(m => def.controls.some(c => c.key === m.key))
 
   const test = () => {
     const now = analyse(design); setAnalysis(now)
@@ -138,7 +143,7 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-view={view}>
+    <div className="app" data-view={view} data-locked={locked}>
       <div className="stage" ref={host} />
       {ready === 'nogpu' && <div className="hush"><p>This needs a browser with WebGPU. On a Mac, use a current Chrome, Edge or Safari.</p></div>}
 
@@ -149,7 +154,7 @@ export default function App() {
           {VIEWS.map(v => <SegmentedControlItem key={v.id} value={v.id}>{v.name}</SegmentedControlItem>)}
         </SegmentedControl>
         <div className="row">
-          <button onClick={() => setRendering(true)} disabled={ready !== 'yes' || isDrawing(view) || view === 'wire' || !!verdict?.fell} title={isDrawing(view) || view === 'wire' ? 'Switch to Model or Walk inside to render' : undefined}>Render</button>
+          <button onClick={() => setRendering(true)} disabled={ready !== 'yes' || isDrawing(view) || view === 'wire' || !!verdict?.fell} title={isDrawing(view) || view === 'wire' ? 'Switch to Model or Walk to render' : undefined}>Render</button>
           <button className="primary" onClick={test} disabled={ready !== 'yes' || !!verdict?.fell}>Test</button>
         </div>
       </header>
@@ -160,6 +165,10 @@ export default function App() {
       </SegmentedControl></div>}
 
       <aside className="panel left">
+        {flag('church') && <SegmentedControl value={scope} onValueChange={v => { if (!v) return; setScope(v as Scope); if (v === 'bay' && SECTIONS.find(s => s.id === section)?.church) setSection('bay') }} aria-label="How much to build">
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="church">Whole church</SegmentedControlItem><SegmentedControlItem value="bay">Bays alone</SegmentedControlItem>
+        </SegmentedControl>}
         <Field>
           <FieldLabel>Start from</FieldLabel>
           <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.home() } }}>
@@ -168,9 +177,9 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.map(s => {
+          {SECTIONS.filter(s => !s.church || scope === 'church').map((s, i, list) => {
             const mine = analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
-            return <button key={s.id} aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button>
+            return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
         </nav>
         <div className="switches">
@@ -195,14 +204,7 @@ export default function App() {
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
         <Exact def={def} design={design} onChange={type} />
-        {(reading || meanings.length > 0) && <section className="meanings">
-          <h3>What the numbers have meant</h3>
-          {meanings.map(m => {
-            const on = design[m.key] === m.value
-            return <button key={m.key + m.value} aria-pressed={on} onClick={() => replace({ [m.key]: m.value })}><b>{m.title}</b><small className="for">{def.controls.find(c => c.key === m.key)?.label}</small><span>{m.text}</span><cite>{m.source}</cite></button>
-          })}
-          {reading && <blockquote>{reading.text}<cite>{reading.source}</cite></blockquote>}
-        </section>}
+        <Meanings key={section} def={def} design={design} onChange={replace} />
       </aside>
 
       <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
@@ -218,7 +220,7 @@ export default function App() {
         </>}
       </footer>
 
-      {view === 'walk' && !locked && !rendering && <p className="hint">Click to look around. W A S D to walk, Shift to hurry, Esc to let go.{light < 1 ? ` Gathering light, ${Math.round(light * 100)}%` : ''}</p>}
+{view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} />}
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}

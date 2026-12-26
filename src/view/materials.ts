@@ -1,55 +1,76 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import type { Finish, Part } from '../build/pieces'
-import type { TraceryPlan } from '../build/shapes'
-import type { BayDesign, Dims } from '../model/params'
+import type { Shape } from '../build/pack'
+import type { BayDesign } from '../model/params'
 import { LAYERS, PARTS, stoneOf, surfaceFor, TONES, toneOf } from '../build/stone'
 import { MATERIALS } from '../structure/materials'
+import { GH, GW } from './glass'
+import { Stain } from './stain'
 import { TILE } from './surfaces'
 import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, fract, materialColor, max, min, mix, normalMap, normalView, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, attribute, cameraPosition, cos, cross, dot, float, frontFacing, max, min, mix, normalMap, normalView, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
 
-/** The windows as the sun sees them. Any point indoors can ask what colour the light has when it arrives. */
+/** The windows and the sky, as everything indoors sees them. */
 export class GlassLight {
   sun: N = uniform(new THREE.Vector3(0.5, 0.5, 0.5))
   sunColor: N = uniform(new THREE.Color(1, 1, 1))
   sky: N = uniform(1)
   /** 1 while bounced light is being gathered. */
   gathering: N = uniform(0)
-  /** x: half width, y: sill, z: height, w: plane. */
-  high: N = uniform(new THREE.Vector4()); low: N = uniform(new THREE.Vector4()); end: N = uniform(new THREE.Vector4())
-  /** x: bay length, y: offset of a bay centre from the origin, z: 1 when the ends are closed, w: half length of the building. */
-  bay: N = uniform(new THREE.Vector4(8, 0, 1, 8))
-  blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
-  highTex: N = texture(this.blank); lowTex: N = texture(this.blank); endTex: N = texture(this.blank)
-
-  setWindows(g: Dims, high: TraceryPlan, low: TraceryPlan, end: TraceryPlan, bays: number) {
-    const v = (p: TraceryPlan, plane: number) => new THREE.Vector4(p.half, p.sill, p.spring + p.rise - p.sill, plane)
-    this.high.value.copy(v(high, g.a)); this.low.value.copy(v(low, g.outer)); this.end.value.copy(v(end, (bays * g.L) / 2 + 0.7))
-    this.bay.value.set(g.L, bays % 2 ? 0 : g.L / 2, bays > 1 ? 1 : 0, (bays * g.L) / 2)
+  /** Every picture in every window, one layer each. */
+  stack = (() => { const t = new THREE.DataArrayTexture(new Uint8Array([70, 80, 120, 255]), 1, 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t })()
+  /** The colour of the pane being drawn. Its layer is written in the glass itself, and turned by the place it stands in. */
+  pane: N = (() => {
+    const code = round(varying(attribute('kind', 'float'))).toInt(), base = code.shiftRight(10), rest = code.bitAnd(1023), count = max(rest.shiftRight(5), 1), pick = round(varying(attribute('pick', 'float'))).toInt()
+    return texture(this.stack, uv()).depth(base.add(rest.bitAnd(31).add(pick).mod(count)))
+  })()
+  stain = new Stain(4096, this.pane.rgb)
+  tint = this.stain.tint
+  /** Makes room for n pictures. */
+  room(n: number) {
+    if (this.stack.image.depth === n && this.stack.image.width === GW) return
+    const data = new Uint8Array(GW * GH * 4 * n); for (let i = 0; i < data.length; i += 4) { data[i] = 60; data[i + 1] = 72; data[i + 2] = 110; data[i + 3] = 255 }
+    this.stack.dispose(); this.stack.image = { data, width: GW, height: GH, depth: n } as never
+    this.stack.magFilter = THREE.LinearFilter; this.stack.minFilter = THREE.LinearMipmapLinearFilter; this.stack.generateMipmaps = true; this.stack.anisotropy = 8; this.stack.needsUpdate = true
   }
-
-  /** Tint of sunlight arriving at p. `soft` adds mip levels, for haze in the air. */
-  tint = (p: N, soft = 0): N => {
-    const one = (tex: N, win: N, repeat: boolean, axis: 'x' | 'z') => Fn(() => {
-      const s = this.sun, out = vec3(1).toVar(), d = s[axis], side = d.sign()
-      const t = side.mul(win.w).sub(p[axis]).div(d.abs().max(1e-4).mul(side)).toConst()
-      If(t.greaterThan(0.02), () => {
-        const h = p.add(s.mul(t)).toConst(), along = repeat ? fract(h.z.sub(this.bay.y).div(this.bay.x).add(0.5)).sub(0.5).mul(this.bay.x).mul(side) : h.x
-        const uv = vec2(along.add(win.x).div(win.x.mul(2)), h.y.sub(win.y).div(win.z)).toConst()
-        const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1)).and(repeat ? h.z.abs().lessThan(this.bay.w) : h.y.greaterThan(0))
-        // The sun is half a degree wide, so a pattern blurs as it travels.
-        const lod = t.mul(0.012).div(win.x.mul(2).div(512)).max(1).log2().add(soft)
-        If(inside, () => { out.assign(tex.sample(uv).level(lod).rgb.mul(0.95).add(0.012)) })
-      })
-      return out
-    })()
-    return one(this.highTex, this.high, true, 'x').mul(one(this.lowTex, this.low, true, 'x')).mul(mix(vec3(1), one(this.endTex, this.end, false, 'z'), this.bay.z))
+  /** One picture by itself, for the path tracer. */
+  picture(layer: number) {
+    const n = GW * GH * 4, t = new THREE.DataTexture((this.stack.image.data as unknown as Uint8Array).slice(layer * n, (layer + 1) * n), GW, GH)
+    t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true
+    return t
   }
+  paint(layer: number, data: Uint8Array) { (this.stack.image.data as unknown as Uint8Array).set(data, layer * GW * GH * 4); this.stack.addLayerUpdate(layer); this.stack.needsUpdate = true }
+}
+
+/** Tells stone that stands indoors from stone under the open sky, so that daylight reaches the inside only through glass. */
+export class Indoors {
+  /** Half width of the high vessel, half width with aisles, height of the vessel, height of the aisles. */
+  private size: N = uniform(new THREE.Vector4(8, 16, 30, 13))
+  /** How far each arm runs from the crossing: west, east, south and north. */
+  private reach: N = uniform(new THREE.Vector4(20, 20, 0, 0))
+  /** Middle of the apse, and the outer edge of the walk round it. z: radius to the chapels' far wall. */
+  private apse: N = uniform(new THREE.Vector4(0, 0, 0, 0))
+  set(s: Shape) {
+    const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
+    this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
+    if (s.scope === 'church') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
+    else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
+  }
+  at = (p: N): N => Fn(() => {
+    const s = this.size, r = this.reach, x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
+    const high = p.y.lessThan(s.z).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
+    const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
+    const round = behind.and(d.lessThan(s.x).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
+    // Chapels open one to each side of the apse.
+    const a = q.y.negate().atan(q.x), step = this.apse.w.mul(2), off = a.div(step).fract().sub(0.5).mul(step), mid = this.apse.y.add(this.apse.z).mul(0.5), wide = d.mul(sin(off)), deep = d.mul(cos(off))
+    const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
+    return high.or(low).or(round).or(chapel).select(float(1), float(0))
+  })()
 }
 
 /** Shared by every material while the building falls. */
@@ -58,21 +79,22 @@ export const fall = { time: uniform(0) as N, on: uniform(0) as N }
 /** Moves each stone as a body: it waits, drops, tumbles and comes to rest in the heap. */
 const falling = Fn(() => {
   const c = attribute('chunk', 'vec4'), r = attribute('chunkSeed', 'vec4'), kind = attribute('chunkKind', 'float')
-  const t = max(fall.time.sub(c.w), 0), rest = r.w.mul(2.2).add(0.15)
+  const t = max(fall.time.sub(c.w).sub(attribute('wait', 'float')), 0), rest = r.w.mul(2.2).add(0.15)
   const drop = min(t.mul(t).mul(4.9), max(c.y.sub(rest), 0)), land = max(c.y.sub(rest), 0).div(4.9).sqrt()
   const air = min(t, land), spin = air.mul(r.z.mul(2.2).add(0.4))
   const axis = vec3(r.x.sub(0.5), 0.15, r.y.sub(0.5)).normalize(), loose = smoothstep(0, 0.22, t)
   const size = kind.lessThan(0.5).select(float(1), kind.lessThan(1.5).select(loose.oneMinus(), loose)), q = positionGeometry.sub(c.xyz).mul(size)
   const turned = q.mul(cos(spin)).add(cross(axis, q).mul(sin(spin))).add(axis.mul(dot(axis, q)).mul(cos(spin).oneMinus()))
   const drift = vec3(r.x.sub(0.5).mul(2.4), 0, r.y.sub(0.5).mul(2.4)).mul(air)
-  const p = c.xyz.add(turned).add(drift).sub(vec3(0, drop, 0)), place = attribute('place', 'vec3')
+  const p = c.xyz.add(turned).add(drift).sub(vec3(0, drop, 0)), place = attribute('place', 'vec4')
   // Every copy of the bay falls by itself, so its place in the nave is applied last.
-  return vec3(p.x.mul(place.y).add(p.z.mul(place.z)), p.y, p.z.mul(place.y).sub(p.x.mul(place.z)).add(place.x))
+  return vec3(p.x.mul(place.z).add(p.z.mul(place.w)).add(place.x), p.y, p.z.mul(place.z).sub(p.x.mul(place.w)).add(place.y))
 })
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
-const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(t === 'lead' ? '#8e979c' : t === 'paving' ? '#cfc4ad' : MATERIALS[t].tone)
+const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a' }
+const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[t as keyof typeof MATERIALS].tone)
 /** Average squared albedo of each surface, for light that has already lost its detail. */
 const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }
 
@@ -81,8 +103,13 @@ const kindOfVertex = () => {
   return { part: k.bitAnd(31), layer: k.shiftRight(5).bitAnd(15), tone: k.shiftRight(9) }
 }
 
+const blankSky = () => { const t = new THREE.DataTexture(new Uint8Array([90, 110, 140, 255]), 1, 1); t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true; return t }
+
 export class Materials {
   glass = new GlassLight()
+  indoors = new Indoors()
+  /** The sky's light, for everything out of doors. */
+  heaven: N = pmremTexture(blankSky())
   /** xyz: colour laid over a part, w: how strongly. */
   private marks = PARTS.map(() => new THREE.Vector4(1, 1, 1, 0))
   private marksNode: N = uniformArray(this.marks, 'vec4')
@@ -90,7 +117,6 @@ export class Materials {
   private tiles: N = uniformArray(LAYERS.map(l => 1 / TILE[l]), 'float')
   private means: N = uniformArray(LAYERS.map(l => MEAN[l]), 'float')
   private noise = noiseVolume()
-  private panes = new Map<string, THREE.Material>()
   /** The drawing keeps only what lies beyond this plane: dot(n, p) > w. */
   cut: N = uniform(new THREE.Vector4(0, 0, 1, -1e6))
   slab: N = uniform(new THREE.Vector4(0, 0, 1, 1e6))
@@ -100,13 +126,15 @@ export class Materials {
 
   private build(collapsing: boolean) {
     const mat = new THREE.MeshStandardNodeMaterial() as N
+    mat.envNode = this.heaven.mul(this.indoors.at(positionWorld.add(normalWorldGeometry.mul(0.12))).oneMinus()).mul(0.62)
     const { part, layer, tone } = kindOfVertex(), at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
     mat.colorNode = this.marked(texel.rgb.mul(texel.rgb).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55)
-    mat.roughnessNode = texel.a
-    mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), float(0))
+    const gilt = tone.equal(TONES.indexOf('gold')), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
+    mat.roughnessNode = gilt.select(float(0.34), polished.select(texel.a.mul(0.5), texel.a))
+    mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), float(0)))
     mat.normalNode = normalMap(texture(normalStack, at).depth(layer))
     if (collapsing) mat.positionNode = falling()
     return mat as THREE.Material
@@ -147,26 +175,35 @@ export class Materials {
     return m
   }
 
-  paneMap(part: Part): THREE.Texture { return (part === 'aisle' ? this.glass.lowTex : part === 'wall' ? this.glass.endTex : this.glass.highTex).value }
-
-  pane(part: Part, collapsing = false): THREE.Material {
-    const key = `${part}|${collapsing}`, hit = this.panes.get(key)
+  private made = new Map<boolean, THREE.Material>()
+  pane(collapsing = false): THREE.Material {
+    const hit = this.made.get(collapsing)
     if (hit) return hit
-    const tex = part === 'aisle' ? this.glass.lowTex : part === 'wall' ? this.glass.endTex : this.glass.highTex
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }) as N
     mat.colorNode = Fn(() => {
-      const t = tex.sample(uv()).rgb, toEye = cameraPosition.sub(positionWorld).normalize()
+      const t = this.glass.pane.rgb, toEye = cameraPosition.sub(positionWorld).normalize()
       // Seen from within, the window is as bright as the sky behind it, and brighter towards the sun.
       const face = max(dot(this.glass.sun, toEye.negate()), 0), glow = this.glass.sky.mul(face.pow(3).mul(1.6).add(1.15))
       // Pale glass, scratches and grime scatter plain daylight too, which keeps the bounced light from turning to one hue.
       const scattered = mix(t, vec3(dot(t, vec3(0.3, 0.5, 0.2))).mul(vec3(1.1, 1.02, 0.92)), 0.68).mul(this.glass.sky).mul(4)
-      const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering), outside = t.mul(0.05).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky))
+      const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering)
+      // From outside it is dark by day, and glows with the candles by night.
+      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky))
       return mix(outside, inside, frontFacing.select(float(1), float(0)))
     })()
     if (collapsing) mat.positionNode = falling()
-    this.panes.set(key, mat)
+    this.made.set(collapsing, mat)
     return mat
   }
+
+  /** Candle flames, each trembling in its own time. */
+  flame = (() => {
+    const m = new THREE.MeshBasicNodeMaterial() as N, t = (TSL as N).time, o = positionWorld.x.mul(7.3).add(positionWorld.z.mul(11.1))
+    const flick = sin(t.mul(9).add(o)).mul(0.12).add(sin(t.mul(23).add(o.mul(1.7))).mul(0.08)).add(1)
+    m.colorNode = vec3(3.4, 1.75, 0.55).mul(flick)
+    m.positionNode = positionGeometry.add(vec3(sin(t.mul(3.1).add(positionGeometry.x.mul(9))).mul(0.004), 0, cos(t.mul(2.7).add(positionGeometry.z.mul(9))).mul(0.004)))
+    return m as THREE.Material
+  })()
 
   /** Flat colour plus a normal, from which the drawing pass finds its lines. Cut faces are marked so they can be inked solid. */
   private drawing(glass: boolean) {

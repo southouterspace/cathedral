@@ -1,19 +1,28 @@
 import type { BayDesign } from '../model/params'
-import type { Part } from '../build/bay'
+import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light'
+export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'rose' | 'crossing' | 'carving' | 'furnish'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
   | { key: keyof BayDesign; label: string; kind: 'count'; range: [number, number] }
   | { key: keyof BayDesign; label: string; kind: 'choice'; options: { value: string; label: string }[] }
 
+const yes = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
 const stones = [{ value: 'limestone', label: 'Limestone' }, { value: 'sandstone', label: 'Sandstone' }, { value: 'brick', label: 'Brick' }, { value: 'oak', label: 'Oak' }]
 
 /** Slider spans follow what High Gothic builders did, c. 1190 to 1350. Typed values may go past them. */
-export const SECTIONS: { id: Section; name: string; note: string; controls: Control[] }[] = [
+export interface SectionDef { id: Section; name: string; note: string; group: string; church?: boolean; controls: Control[] }
+export const SECTIONS: SectionDef[] = [
   {
-    id: 'bay', name: 'Whole bay', note: 'The figure that rules every height, and the spans it is drawn from.', controls: [
+    id: 'plan', group: 'The whole', church: true, name: 'Plan', note: 'The cross on the ground, counted in bays from the crossing outwards.', controls: [
+      { key: 'naveBays', label: 'Nave bays', kind: 'count', range: [3, 12] }, { key: 'choirBays', label: 'Choir bays', kind: 'count', range: [1, 7] },
+      { key: 'transeptBays', label: 'Transept bays', kind: 'count', range: [0, 5] }, { key: 'apseSides', label: 'Sides of the apse', kind: 'count', range: [5, 11] },
+      { key: 'chapelDepth', label: 'Chapel depth', kind: 'number', range: [0, 2, 0.05] },
+    ],
+  },
+  {
+    id: 'bay', group: 'The whole', name: 'Height and spans', note: 'The figure that rules every height, and the spans it is drawn from.', controls: [
       { key: 'scheme', label: 'Ruled by', kind: 'choice', options: [{ value: 'quadratum', label: 'The square' }, { value: 'triangulum', label: 'The triangle' }, { value: 'free', label: 'My own height' }] },
       { key: 'naveSpan', label: 'Nave span', kind: 'length', range: [30, 54, 0.5] }, { key: 'aisleSpan', label: 'Aisle span', kind: 'length', range: [14, 30, 0.5] },
       { key: 'bayLength', label: 'Bay length', kind: 'length', range: [14, 32, 0.5] }, { key: 'vaultHeight', label: 'Vault height', kind: 'length', range: [60, 150, 1] },
@@ -24,24 +33,24 @@ export const SECTIONS: { id: Section; name: string; note: string; controls: Cont
     ],
   },
   {
-    id: 'pier', name: 'Piers', note: 'The core and the shafts that rise from it.', controls: [
+    id: 'pier', group: 'Inside', name: 'Piers', note: 'The core and the shafts that rise from it.', controls: [
       { key: 'pierDiameter', label: 'Core diameter', kind: 'length', range: [3, 8, 0.1] }, { key: 'pierShafts', label: 'Shafts', kind: 'count', range: [0, 16] },
       { key: 'shaftDiameter', label: 'Shaft diameter', kind: 'length', range: [0.5, 2, 0.05] }, { key: 'pierStone', label: 'Material', kind: 'choice', options: stones },
     ],
   },
   {
-    id: 'arcade', name: 'Arcade and wall', note: 'The great arches and the wall above them.', controls: [
+    id: 'arcade', group: 'Inside', name: 'Arcade and wall', note: 'The great arches and the wall above them.', controls: [
       { key: 'arcadeRise', label: 'Arch sharpness', kind: 'number', range: [1, 2.4, 0.01] }, { key: 'mouldings', label: 'Orders', kind: 'count', range: [1, 4] },
       { key: 'wallThickness', label: 'Wall thickness', kind: 'length', range: [2.5, 8, 0.1] },
     ],
   },
   {
-    id: 'triforium', name: 'Triforium', note: 'The gallery between arcade and windows.', controls: [
+    id: 'triforium', group: 'Inside', name: 'Triforium', note: 'The gallery between arcade and windows.', controls: [
       { key: 'triforiumArches', label: 'Arches', kind: 'count', range: [1, 8] }, { key: 'triforiumRise', label: 'Arch sharpness', kind: 'number', range: [1, 2.4, 0.01] },
     ],
   },
   {
-    id: 'window', name: 'Windows', note: 'Tracery and glass, in the clerestory and the aisle.', controls: [
+    id: 'window', group: 'Inside', name: 'Windows', note: 'Tracery and glass, in the clerestory and the aisle.', controls: [
       { key: 'lights', label: 'Lights', kind: 'count', range: [1, 8] }, { key: 'foils', label: 'Foils', kind: 'count', range: [3, 12] },
       { key: 'windowWidth', label: 'Width of bay', kind: 'number', range: [0.35, 0.92, 0.01] }, { key: 'windowRise', label: 'Arch sharpness', kind: 'number', range: [1, 2.4, 0.01] },
       { key: 'tracery', label: 'Bar weight', kind: 'number', range: [0.2, 1.4, 0.01] },
@@ -49,46 +58,91 @@ export const SECTIONS: { id: Section; name: string; note: string; controls: Cont
     ],
   },
   {
-    id: 'vault', name: 'High vault', note: 'Four webs on crossed ribs.', controls: [
+    id: 'vault', group: 'Inside', name: 'High vault', note: 'Four webs on crossed ribs.', controls: [
       { key: 'vaultRise', label: 'Arch sharpness', kind: 'number', range: [1, 1.9, 0.01] }, { key: 'webThickness', label: 'Web thickness', kind: 'length', range: [0.4, 1.8, 0.05] },
       { key: 'ribDepth', label: 'Rib depth', kind: 'length', range: [0.6, 2.2, 0.05] },
       { key: 'vaultStone', label: 'Material', kind: 'choice', options: [...stones.slice(0, 3), { value: 'tufa', label: 'Tufa' }] },
     ],
   },
   {
-    id: 'flyer', name: 'Flying buttresses', note: 'The arches that carry the push across the aisle.', controls: [
+    id: 'flyer', group: 'Outside', name: 'Flying buttresses', note: 'The arches that carry the push across the aisle.', controls: [
       { key: 'flyerTiers', label: 'Tiers', kind: 'count', range: [0, 3] }, { key: 'flyerDepth', label: 'Depth', kind: 'length', range: [1.5, 6, 0.1] },
       { key: 'flyerWidth', label: 'Width', kind: 'length', range: [1.5, 6, 0.1] }, { key: 'flyerSlope', label: 'Slope', kind: 'number', range: [20, 55, 1], unit: '°' },
       { key: 'flyerReach', label: 'Height on the wall', kind: 'number', range: [0.3, 1, 0.01] },
     ],
   },
   {
-    id: 'buttress', name: 'Buttresses', note: 'The mass that turns the push into the ground.', controls: [
+    id: 'buttress', group: 'Outside', name: 'Buttresses', note: 'The mass that turns the push into the ground.', controls: [
       { key: 'buttressDepth', label: 'Depth', kind: 'length', range: [6, 26, 0.5] }, { key: 'buttressWidth', label: 'Width', kind: 'length', range: [3, 10, 0.1] },
       { key: 'pinnacleHeight', label: 'Pinnacle', kind: 'length', range: [0, 36, 0.5] }, { key: 'buttressStone', label: 'Material', kind: 'choice', options: stones },
     ],
   },
   {
-    id: 'ground', name: 'Ground and wind', note: 'What it stands on and what blows against it.', controls: [
+    id: 'west', group: 'Outside', church: true, name: 'Portals and kings', note: 'The doors of the west front and the arms, and the row of kings above.', controls: [
+      { key: 'portalDepth', label: 'Portal depth', kind: 'length', range: [2, 18, 0.5] }, { key: 'portalOrders', label: 'Orders', kind: 'count', range: [2, 8] },
+      { key: 'portalGable', label: 'Gable height', kind: 'number', range: [0, 1.8, 0.05] }, { key: 'kings', label: 'Kings in the gallery', kind: 'count', range: [0, 28] },
+    ],
+  },
+  {
+    id: 'rose', group: 'Outside', church: true, name: 'Rose windows', note: 'The great wheels in the west and in both arms.', controls: [
+      { key: 'roseSize', label: 'Size', kind: 'number', range: [0.4, 1, 0.01] }, { key: 'rosePetals', label: 'Petals', kind: 'count', range: [6, 24] }, { key: 'roseRings', label: 'Rings', kind: 'count', range: [0, 2] },
+    ],
+  },
+  {
+    id: 'towers', group: 'Outside', church: true, name: 'Towers and spires', note: 'The pair in the west, from the ground to the cross.', controls: [
+      { key: 'towerHeight', label: 'Tower height', kind: 'length', range: [120, 270, 1] }, { key: 'belfryLights', label: 'Belfry openings', kind: 'count', range: [1, 4] },
+      { key: 'spireHeight', label: 'Spire height', kind: 'length', range: [0, 260, 1] },
+    ],
+  },
+  {
+    id: 'crossing', group: 'Outside', church: true, name: 'Crossing and flèche', note: 'Four great piers, and a needle of oak and lead over the roofs.', controls: [
+      { key: 'crossingPier', label: 'Pier size', kind: 'number', range: [1, 2.2, 0.05] }, { key: 'flecheHeight', label: 'Flèche height', kind: 'length', range: [0, 180, 1] },
+    ],
+  },
+  {
+    id: 'carving', group: 'The carver', name: 'Leaves and mouldings', note: 'What the chisel does wherever a shaft, a rib or a string runs.', controls: [
+      { key: 'capitalSize', label: 'Capital height', kind: 'number', range: [0.5, 1.8, 0.05] }, { key: 'leafRows', label: 'Rows of leaves', kind: 'count', range: [0, 4] }, { key: 'leafCount', label: 'Leaves in a row', kind: 'count', range: [6, 28] },
+      { key: 'leafCurl', label: 'Curl of the leaf', kind: 'number', range: [0, 2, 0.05] }, { key: 'baseSize', label: 'Base height', kind: 'number', range: [0.4, 2, 0.05] }, { key: 'ringSize', label: 'Shaft rings', kind: 'number', range: [0, 2, 0.05] },
+      { key: 'stringSize', label: 'String courses', kind: 'number', range: [0, 2, 0.05] }, { key: 'ribShape', label: 'Rib profile', kind: 'choice', options: [{ value: 'roll', label: 'Roll' }, { value: 'keel', label: 'Keel' }, { value: 'chamfer', label: 'Chamfer' }] },
+      { key: 'barRoll', label: 'Tracery roll', kind: 'number', range: [0, 2, 0.05] }, { key: 'crockets', label: 'Crockets', kind: 'number', range: [0, 2, 0.05] },
+    ],
+  },
+  {
+    id: 'furnish', group: 'The carver', church: true, name: 'Furnishing', note: 'What the liturgy needs, set where the thirteenth century set it.', controls: [
+      { key: 'choirScreen', label: 'Choir screen', kind: 'choice', options: [{ value: 'rood', label: 'Rood beam' }, { value: 'screen', label: 'Stone screen' }, { value: 'open', label: 'Open' }] },
+      { key: 'altarSteps', label: 'Altar steps', kind: 'count', range: [1, 7] }, { key: 'altarCandles', label: 'Altar candles', kind: 'count', range: [2, 7] }, { key: 'stalls', label: 'Choir stalls', kind: 'choice', options: yes },
+      { key: 'corona', label: 'Lights of the corona', kind: 'count', range: [0, 48] }, { key: 'floorPattern', label: 'Floor', kind: 'choice', options: [{ value: 'plain', label: 'Plain flags' }, { value: 'chequer', label: 'Chequer' }, { value: 'cosmati', label: 'Cosmati rounds' }] },
+      { key: 'labyrinth', label: 'Labyrinth', kind: 'choice', options: yes },
+    ],
+  },
+  {
+    id: 'ground', group: 'The place', name: 'Ground and wind', note: 'What it stands on and what blows against it.', controls: [
       { key: 'soil', label: 'Soil', kind: 'choice', options: [{ value: 'rock', label: 'Rock' }, { value: 'gravel', label: 'Dense gravel' }, { value: 'sand', label: 'Sand' }, { value: 'clay', label: 'Clay' }] },
       { key: 'footingSpread', label: 'Footing spread', kind: 'number', range: [1, 3, 0.05] }, { key: 'wind', label: 'Storm wind', kind: 'number', range: [40, 200, 5], unit: 'km/h' },
     ],
   },
-  { id: 'light', name: 'Sun and season', note: 'The church is oriented, with its altar to the east.', controls: [] },
+  { id: 'light', group: 'The place', name: 'Sun and season', note: 'The church is oriented, with its altar to the east.', controls: [] },
 ]
 
-export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay' }
-export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor' }
+export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west' }
+export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', crossing: 'crossing', furnish: 'fitting' }
 
 const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] }>> = {
   bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
   window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
+  plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] },
+  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, furnish: { parts: ['fitting'], keys: [] },
 }
 /** What a name in the parts list stands for in the building. */
 export const showsSection = (id: Section) => SHOWS[id] ?? null
+/** Choices that shape one kind of part and nothing else light up that part. */
+const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
+  portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
+  choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
+}
 /** What a control changes. A material lights up everything built of it. */
 export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>
-  key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : { parts: [], keys: [key] }
+  key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
 
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign) => {

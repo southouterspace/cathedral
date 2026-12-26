@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
 import type { PartId } from '../structure/analyse'
 import type { BayDesign } from '../model/params'
-import { buildBay, type Part } from './pieces'
+import { buildBay } from './bay'
+import type { Part } from './pieces'
 import { kindOf } from './stone'
-import type { SetName } from './pack'
 
 /** What loses its support when a part gives way, and how long after the first crack it goes. */
 const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
@@ -68,10 +68,10 @@ function stand(src: THREE.BufferGeometry): Broken {
 
 interface Broken { pos: Float32Array; nor: Float32Array; uv: Float32Array; chunk: Float32Array; seed: Float32Array; tag: Float32Array }
 export type Rubble = Broken & { kind: Float32Array }
-export interface Wreck { stone: Partial<Record<SetName, Rubble>>; glass: Partial<Record<'window' | 'aisle', Rubble>>; transfer: ArrayBuffer[] }
+export interface Wreck { stone: Record<string, Rubble | undefined>; glass: Record<string, Rubble | undefined>; transfer: ArrayBuffer[] }
 
 /** The whole bay broken for one cause, with everything that goes together in one mesh. */
-export function shatterPacked(d: BayDesign, cause: PartId): Wreck {
+export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>): Wreck {
   const b = buildBay(d), out: Wreck = { stone: {}, glass: {}, transfer: [] }
   const join = (list: { b: Broken; kind: number }[]): Rubble => {
     const total = list.reduce((s, x) => s + x.b.tag.length, 0)
@@ -83,12 +83,12 @@ export function shatterPacked(d: BayDesign, cause: PartId): Wreck {
     out.transfer.push(...Object.values(r).map(a => a.buffer as ArrayBuffer))
     return r
   }
-  for (const set of ['frame', 'panel', 'centre'] as const) {
+  for (const set of ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre'] as const) {
     const stone: { b: Broken; kind: number }[] = []
     for (const p of b[set]) {
       const at = falls(cause, p.part), glass = p.finish === 'glass'
       const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead')
-      if (glass) out.glass[p.part === 'aisle' ? 'aisle' : 'window'] = join([{ b: x, kind: 0 }]); else stone.push({ b: x, kind: kindOf(d, p.part, p.finish) })
+      if (glass) out.glass[set] = join([{ b: x, kind: codes[p.pane!] ?? 32 }]); else stone.push({ b: x, kind: kindOf(d, p.part, p.finish) })
     }
     out.stone[set] = join(stone)
   }

@@ -41,7 +41,8 @@ h3 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 0 0 8px; }
 [data-slot='select-item'][data-highlighted] { background: rgb(150 185 230 / .16); }
 [data-slot='select-item'] b { font-weight: 550; } [data-slot='select-item'] small { display: block; color: var(--soft); }
 nav { display: grid; gap: 1px; margin: 0 -5px; }
-nav button { display: flex; justify-content: space-between; align-items: center; border: 0; background: none; text-align: left; padding: 6px 8px; }
+nav h3 { margin: 9px 8px 2px; font-size: 11.5px; font-weight: 500; } nav h3:first-child { margin-top: 0; }
+nav button { display: flex; justify-content: space-between; align-items: center; border: 0; background: none; text-align: left; padding: 4px 8px; }
 nav button[aria-current='true'] { background: rgb(90 169 255 / .22); }
 i[data-status] { font-style: normal; font-variant-numeric: tabular-nums; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
 i[data-status]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--stands); }
@@ -65,11 +66,13 @@ i[data-status]:empty { margin-right: 7px; }
 .exact input { width: 100%; background: rgb(0 0 0 / .3); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit { color: var(--soft); font-size: 12px; } .unit em { display: block; font-style: normal; color: var(--risk); font-size: 11px; }
 .meanings { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
-.meanings button { display: block; width: 100%; text-align: left; margin-bottom: 7px; padding: 9px 11px; }
-.meanings button[aria-pressed='true'] { border-color: var(--gold); }
-.meanings b { font-weight: 600; } .meanings span { display: block; color: #c3cfdd; margin: 3px 0; } .meanings .for { float: right; color: var(--soft); }
+.meanings h3 { margin-top: 14px; } .meanings h3:first-child { margin-top: 0; }
+.numbers { margin-bottom: 11px; } .numbers .for { color: var(--soft); } .numbers > div { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+.numbers button { padding: 2px 10px; font-variant-numeric: tabular-nums; } .numbers button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); }
+.numbers p { margin: 5px 0 0; color: #c3cfdd; } .numbers p cite { display: inline; }
+.meanings q { display: block; margin: 3px 0; color: var(--ink); } .meanings .more { padding: 4px 10px; margin-top: 8px; }
 cite { display: block; font: italic 12px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--gold); }
-blockquote { margin: 10px 0 0; font: 14px/1.5 'Iowan Old Style', Palatino, Georgia, serif; }
+blockquote { margin: 0 0 12px; font: 14px/1.45 'Iowan Old Style', Palatino, Georgia, serif; } blockquote b, blockquote span { display: block; } blockquote span { color: #c3cfdd; }
 
 .verdict { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; width: min(620px, calc(100vw - 590px)); padding: 11px 13px 11px 16px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
 .verdict[data-status='risk'] { border-color: rgb(224 166 60 / .55); } .verdict[data-status='fails'] { border-color: rgb(238 106 87 / .7); }
@@ -97,3 +100,17 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .fact button { margin-top: 6px; }
 .faces { position: fixed; z-index: 2; top: 72px; left: 50%; translate: -50% 0; background: var(--paper); border-radius: 9px; }
 .verdict .row { min-width: 0; flex: none; }
+
+/* Walking, the church has the whole window. */
+.app[data-view='walk'] .panel, .app[data-view='walk'] .verdict { display: none; }
+.app .bar { transition: opacity .5s, translate .5s; } .app[data-locked='true'] .bar { opacity: 0; translate: 0 -20px; pointer-events: none; }
+.walkbar { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 14px; padding: 9px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(14px); transition: opacity .6s; white-space: nowrap; }
+.walkbar[data-quiet='true'] { opacity: .16; } .walkbar[data-quiet='true']:is(:hover, :focus-within) { opacity: 1; } .app[data-locked='true'] .walkbar { opacity: 0; pointer-events: none; }
+.walkbar .music { display: flex; gap: 5px; } .walkbar button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); }
+.walkbar label { display: flex; align-items: center; gap: 9px; color: var(--soft); } .walkbar b { color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; min-width: 38px; } .walkbar input { width: 150px; accent-color: var(--gold); }
+.caption { position: absolute; left: 50%; bottom: 92px; translate: -50% 0; width: min(620px, 88vw); margin: 0; text-align: center; font: 17px/1.5 'Iowan Old Style', Palatino, Georgia, serif; text-shadow: 0 1px 2px #000, 0 0 14px rgb(0 0 0 / .9), 0 0 34px rgb(0 0 0 / .8); animation: rise 1.6s ease-out; pointer-events: none; }
+.caption figcaption { font-size: 23px; } .caption p { margin: 5px 0; } .caption q { display: block; margin: 4px 0; } .caption cite { font-size: 14px; }
+@keyframes rise { from { opacity: 0; translate: -50% 12px; } }
+.now { position: absolute; right: 20px; bottom: 20px; margin: 0; max-width: 300px; text-align: right; font: italic 13px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--soft); text-shadow: 0 1px 3px #000; pointer-events: none; }
+.now:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .caption { animation: none; } .app .bar, .walkbar { transition: none; } }

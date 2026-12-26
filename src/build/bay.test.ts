@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS, DEFAULT, type BayDesign } from '../model/params'
-import { buildBay, type Piece } from './bay'
-import { SECTIONS } from '../ui/controls'
+import { buildBay } from './bay'
+import { build } from './church'
+import type { Piece } from './pieces'
+import { SECTIONS, showsControl } from '../ui/controls'
 
 const variants: [string, BayDesign][] = [
   ...PRESETS.map(p => [p.id, p.design] as [string, BayDesign]),
@@ -15,7 +17,7 @@ const variants: [string, BayDesign][] = [
 describe('bay geometry', () => {
   it.each(variants)('%s has sound triangles', (_, d) => {
     const bay = buildBay(d)
-    for (const p of [...bay.frame, ...bay.panel, ...bay.centre] as Piece[]) {
+    for (const p of [...bay.frame, ...bay.flyer, ...bay.buttress, ...bay.panel, ...bay.aisle, ...bay.centre] as Piece[]) {
       const pos = p.geometry.attributes.position.array, nor = p.geometry.attributes.normal.array
       expect(pos.every(Number.isFinite), p.part + p.finish).toBe(true)
       expect(nor.every(Number.isFinite), p.part + p.finish).toBe(true)
@@ -40,10 +42,11 @@ describe('bay geometry', () => {
 })
 
 it('every control can point at what it shapes', () => {
-  const traces = buildBay({ ...DEFAULT, scheme: 'free' }).traces, tinted = ['pierStone', 'buttressStone', 'vaultStone', 'scheme', 'figureLow', 'figureMid', 'figureHigh']
-  for (const c of SECTIONS.flatMap(s => s.controls)) if (!tinted.includes(c.key)) {
-    const t = traces[c.key] ?? []
-    expect(t.length, c.key).toBeGreaterThan(0)
-    expect(t.every(({ path }) => path.length > 1 && path.flat().every(Number.isFinite)), c.key).toBe(true)
+  const d = { ...DEFAULT, scheme: 'free' as const, naveBays: 3, choirBays: 1, transeptBays: 1 }, church = build(d, 'church', 5, false)
+  const built = new Set(Object.values(church.groups).flatMap(g => g.pieces.map(p => p.part)))
+  for (const c of SECTIONS.flatMap(s => s.controls)) if (!c.key.startsWith('figure')) {
+    const { parts, keys } = showsControl(c.key), lines = keys.flatMap(k => church.traces[k] ?? [])
+    expect(parts.some(p => built.has(p)) || lines.length > 0, c.key).toBe(true)
+    expect(lines.every(({ path }) => path.length > 1 && path.flat().every(Number.isFinite)), c.key).toBe(true)
   }
 })
