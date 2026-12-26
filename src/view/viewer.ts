@@ -12,7 +12,7 @@ import { build, type Scope } from '../build/church'
 import { belfryTowers } from '../build/front'
 import { PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
 import type { Part, Piece } from '../build/pieces'
-import type { Rubble, Wreck } from '../build/shatter'
+import { REACH, type Rubble, type Wreck } from '../build/shatter'
 import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
 import type { Placement } from '../mosaic/library'
@@ -49,7 +49,6 @@ export const isDrawing = (v: View) => v === 'section' || v === 'elevation' || v 
 interface Company { stone?: THREE.InstancedMesh; depth?: THREE.InstancedMesh; glass?: THREE.InstancedMesh; flame?: THREE.InstancedMesh; at: THREE.Matrix4[]; pick: number[]; ball: THREE.Sphere; shown: number[]; key: string }
 const LAMPS = 4
 /** The sets that come down when a bay fails. */
-const LOOSE = ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre']
 
 export class Viewer {
   renderer!: THREE.WebGPURenderer
@@ -111,7 +110,7 @@ export class Viewer {
   private dirty = 3
   private last = 0
   private sharp = 1
-  private crash: { t: number; cause: PartId } | null = null
+  private crash: { t: number; cause: PartId; sets: string[] } | null = null
   private exposure = uniform(1) as N
   private bloomed = uniform(0.3) as N; private contrast = uniform(1.12) as N
   private haze = uniform(0.012) as N
@@ -329,14 +328,14 @@ export class Viewer {
   private dress() {
     const drawing = isDrawing(this.view), wire = this.view === 'wire', M = this.materials, down = !!this.crash
     for (const [name, c] of this.sets) {
-      const end = name === 'end', on = !wire && (!end || this.view === 'walk'), broken = down && LOOSE.includes(name)
+      const end = name === 'end', on = !wire && (!end || this.view === 'walk'), broken = down && !!this.crash!.sets.includes(name)
       if (c.stone) { c.stone.visible = on; c.stone.material = drawing ? M.drawn : broken ? M.rubble : M.stone }
       if (c.depth) c.depth.visible = on && !drawing && !broken
       if (c.glass) { c.glass.visible = on; c.glass.material = drawing ? M.drawnGlass : M.pane(broken) }
       if (c.flame) c.flame.visible = on && !drawing
     }
     this.ground.visible = this.view === 'model' || this.view === 'walk'
-    this.wires.visible = wire; this.saints.group.visible = !drawing && !wire
+    this.wires.visible = wire; this.saints.group.visible = !drawing && !wire && !(down && (this.crash!.cause === 'tower' || this.crash!.cause === 'spire'))
     ;(this.scene as N).backgroundNode = drawing || wire ? null : this.heaven?.node ?? null
   }
 
@@ -352,7 +351,7 @@ export class Viewer {
   setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
-    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor' }
+    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
       const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)
@@ -771,7 +770,7 @@ export class Viewer {
   /** Breaks the bay up ahead of time, so that it falls the moment Test is pressed. */
   foresee(cause: PartId) {
     if (!this.design || !this.bay || (this.wreck?.design === this.design && this.wreck.cause === cause)) return
-    this.wreck = { design: this.design, cause, made: this.painter.run('shatter', this.design, cause, Object.fromEntries(Object.entries(this.bay!.sheets).map(([k, s]) => [k, s.base * PANE + s.count * PICK]))) }
+    this.wreck = { design: this.design, cause, made: this.painter.run('shatter', this.design, cause, Object.fromEntries(Object.entries(this.bay!.sheets).map(([k, s]) => [k, s.base * PANE + s.count * PICK])), this.scope, this.belfry) }
   }
 
   async collapse(cause: PartId) {
@@ -780,20 +779,20 @@ export class Viewer {
     const { made, design } = this.wreck!, w = await made
     if (design !== this.design || this.crash) return
     if (isDrawing(this.view) || this.view === 'wire') this.setView('model')
-    this.crash = { t: 0, cause }
+    this.crash = { t: 0, cause, sets: Object.keys(w.stone).filter(k => this.sets.has(k)) }
     const rows = (this.bay.places.centre ?? []).length
     const ground = (r: Rubble, set: string) => {
       const g = new THREE.BufferGeometry(), at = this.bay!.places[set], put = (n: string, a: Float32Array, k: number) => g.setAttribute(n, new THREE.BufferAttribute(a, k))
       put('position', r.pos, 3); put('normal', r.nor, 3); put('uv', r.uv, 2); put('kind', r.kind, 1); put('chunk', r.chunk, 4); put('chunkSeed', r.seed, 4); put('chunkKind', r.tag, 1)
       g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(p => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn)])), 4))
       // One bay goes first and pulls its neighbours after it.
-      const from = this.scope === 'church' && rows > 6 ? this.slice : 0
-      g.setAttribute('wait', new THREE.InstancedBufferAttribute(new Float32Array(at.map(p => (this.scope === 'church' ? Math.hypot(p.x, p.z - from) * 0.055 : 0))), 1))
+      const church = this.scope === 'church', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
+      g.setAttribute('wait', new THREE.InstancedBufferAttribute(new Float32Array(at.map(p => (!church || own ? 0 : ((far: number) => (far > reach ? 1e6 : far * 0.055))(Math.hypot(p.x, p.z - from))))), 1))
       g.setAttribute('pick', new THREE.InstancedBufferAttribute(new Float32Array(at.map((p, i) => p.pane ?? i)), 1))
       return g
     }
     this.send(true)
-    for (const k of LOOSE) { const c = this.sets.get(k); if (!c) continue; if (c.stone && w.stone[k]) c.stone.geometry = ground(w.stone[k]!, k); if (c.glass && w.glass[k]) c.glass.geometry = ground(w.glass[k]!, k) }
+    for (const k of this.crash.sets) { const c = this.sets.get(k); if (!c) continue; if (c.stone && w.stone[k]) c.stone.geometry = ground(w.stone[k]!, k); if (c.glass && w.glass[k]) c.glass.geometry = ground(w.glass[k]!, k) }
     fall.time.value = 0; this.dress(); this.lines(); this.invalidate(4)
   }
   reset() {

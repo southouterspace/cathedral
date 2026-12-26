@@ -2,7 +2,10 @@ import * as THREE from 'three'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
 import type { PartId } from '../structure/analyse'
 import type { BayDesign } from '../model/params'
-import { buildBay } from './bay'
+import { buildBelfry, piecesAtRest } from '../belfry/build'
+import type { BelfryDesign } from '../belfry/design'
+import { build, type Scope } from './church'
+import { belfryTowers } from './front'
 import type { Part } from './pieces'
 import { kindOf } from './stone'
 
@@ -13,9 +16,27 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   buttress: { buttress: 0, flyer: 0.4, vault: 1.1, wall: 1.3, window: 1.4, aisle: 0.8, roof: 1.5, triforium: 1.8 },
   wall: { wall: 0, window: 0.1, vault: 0.5, flyer: 0.6, roof: 0.7, triforium: 0.9 },
   pier: { pier: 0, arcade: 0.25, triforium: 0.4, wall: 0.5, window: 0.6, vault: 0.55, aisle: 0.7, flyer: 0.9, roof: 1 },
+  crossing: { crossing: 0, vault: 0.4, wall: 0.6, arcade: 0.5, triforium: 0.6, window: 0.7, pier: 0.8, roof: 0.8, spire: 0.7, aisle: 0.9, flyer: 1.1 },
+  tower: { tower: 0, spire: 0.15, buttress: 0.3, rose: 0.8, figure: 0.8, vault: 1.1, roof: 1, wall: 1.3, window: 1.3, arcade: 1.5, triforium: 1.4, pier: 1.6, aisle: 1.2, flyer: 1.2 },
+  // A spire that goes over comes down through the first bays of the nave.
+  spire: { spire: 0, roof: 1.2, vault: 1.5, window: 1.7 },
+  fleche: { spire: 0, roof: 0.7, vault: 1 },
   ground: { pier: 0, arcade: 0.3, buttress: 0.5, triforium: 0.5, wall: 0.6, window: 0.7, vault: 0.7, aisle: 0.8, flyer: 0.6, roof: 1.1 },
 }
-const falls = (cause: PartId, part: Part) => ORDER[cause][part]
+/** The sets that belong to one place only, and what brings them down. Everything else is brought down wherever it stands. */
+const FRONTS: PartId[] = ['tower', 'spire']
+const falls = (cause: PartId, part: Part, set: string) => {
+  const front = set === 'west front', middle = set === 'crossing'
+  if (front && !FRONTS.includes(cause)) return undefined
+  // The needle over the crossing goes down with the crossing, and with nothing else.
+  if (part === 'spire' && !front && !(middle && !FRONTS.includes(cause))) return undefined
+  if (middle && part === 'spire' && cause !== 'crossing' && cause !== 'fleche') return 1.3
+  if (middle && part === 'crossing' && !FRONTS.includes(cause) && cause !== 'crossing' && cause !== 'fleche') return 1.2
+  return ORDER[cause][part]
+}
+/** How far from where it began a fall can reach, in metres. */
+export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13 }
+export const BREAKS = ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'west front', 'belfry']
 
 /** Cuts a mesh into loose stones: triangles that share a cell of space move together. */
 function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9): Broken {
@@ -71,8 +92,8 @@ export type Rubble = Broken & { kind: Float32Array }
 export interface Wreck { stone: Record<string, Rubble | undefined>; glass: Record<string, Rubble | undefined>; transfer: ArrayBuffer[] }
 
 /** The whole bay broken for one cause, with everything that goes together in one mesh. */
-export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>): Wreck {
-  const b = buildBay(d), out: Wreck = { stone: {}, glass: {}, transfer: [] }
+export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope = 'bay', belfry: BelfryDesign | null = null): Wreck {
+  const { groups } = build(d, scope, 1, false, !!belfry), out: Wreck = { stone: {}, glass: {}, transfer: [] }
   const join = (list: { b: Broken; kind: number }[]): Rubble => {
     const total = list.reduce((s, x) => s + x.b.tag.length, 0)
     const r: Rubble = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), uv: new Float32Array(total * 2), chunk: new Float32Array(total * 4), seed: new Float32Array(total * 4), tag: new Float32Array(total), kind: new Float32Array(total) }
@@ -83,11 +104,14 @@ export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string,
     out.transfer.push(...Object.values(r).map(a => a.buffer as ArrayBuffer))
     return r
   }
-  for (const set of ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre'] as const) {
+  if (belfry && scope === 'church' && FRONTS.includes(cause)) groups.belfry = { pieces: piecesAtRest(buildBelfry(belfry, belfryTowers(d))), at: [] }
+  for (const set of BREAKS) {
+    // What will not move is left as it is.
+    if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, set) !== undefined)) continue
     const stone: { b: Broken; kind: number }[] = []
-    for (const p of b[set]) {
-      const at = falls(cause, p.part), glass = p.finish === 'glass'
-      const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead')
+    for (const p of groups[set].pieces) {
+      const at = set === 'belfry' ? 0.2 : falls(cause, p.part, set), glass = p.finish === 'glass'
+      const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead' && set !== 'belfry', set === 'west front' ? 1.7 : 0.9)
       if (glass) out.glass[set] = join([{ b: x, kind: codes[p.pane!] ?? 32 }]); else stone.push({ b: x, kind: kindOf(d, p.part, p.finish) })
     }
     out.stone[set] = join(stone)

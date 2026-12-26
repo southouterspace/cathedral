@@ -91,7 +91,7 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: 'towers', group: 'Outside', church: true, name: 'Towers and spires', note: 'The pair in the west, from the ground to the cross.', controls: [
-      { key: 'towerHeight', label: 'Tower height', kind: 'length', range: [120, 270, 1] }, { key: 'belfryLights', label: 'Belfry openings', kind: 'count', range: [1, 4] },
+      { key: 'towerHeight', label: 'Tower height', kind: 'length', range: [120, 270, 1] }, { key: 'towerWall', label: 'Tower wall thickness', kind: 'length', range: [2.5, 9, 0.1] }, { key: 'belfryLights', label: 'Belfry openings', kind: 'count', range: [1, 4] },
       { key: 'spireHeight', label: 'Spire height', kind: 'length', range: [0, 260, 1] },
     ],
   },
@@ -146,7 +146,7 @@ const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] 
 export const showsSection = (id: Section) => SHOWS[id] ?? null
 /** Choices that shape one kind of part and nothing else light up that part. */
 const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
-  portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
+  portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], towerWall: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
   choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }

@@ -1,11 +1,16 @@
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useEffect, useRef, useState } from 'react'
 import type { Music, Playing, Ring, Sound } from '../sound'
+import { OCCASIONS, type Occasion } from '../sound/bells'
+import { CREDITS } from '../sound/credits'
 import { iconById } from '../view/icons'
 import type { Reading } from '../view/procession'
 import type { Viewer } from '../view/viewer'
 import type { SkyTime } from '../view/sun'
 
 const MUSIC: { id: Music; name: string }[] = [{ id: 'bells', name: 'Bells' }, { id: 'organ', name: 'Organ' }, { id: 'chant', name: 'Chant' }]
+const WHY = (Object.keys(OCCASIONS) as Occasion[]).map(value => ({ value, label: OCCASIONS[value].title }))
 const clock = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
 /** The picture itself, as clear as if one stood on a ladder. Nothing is shown for a scene that is not drawn yet. */
@@ -13,6 +18,19 @@ function Medallion({ id }: { id: string }) {
   const ref = useRef<HTMLCanvasElement>(null), icon = iconById(id)
   useEffect(() => { const c = ref.current, g = c?.getContext('2d'); if (!g || !icon) return; g.clearRect(0, 0, 320, 320); g.save(); g.translate(160, 160); icon.paint(g, 156); g.restore() }, [icon])
   return icon ? <canvas ref={ref} width={320} height={320} role="img" aria-label={icon.title} /> : null
+}
+
+/** Whose playing, singing and ringing is heard. Their licences ask that they be named. */
+function Recordings({ open, onOpen }: { open: boolean; onOpen: (o: boolean) => void }) {
+  return <Dialog open={open} onOpenChange={onOpen}>
+    <DialogBackdrop />
+    <DialogContent>
+      <DialogTitle>Recordings</DialogTitle>
+      <DialogDescription>Everything heard in the church was sung, played or rung by someone.</DialogDescription>
+      <ul className="credits">{CREDITS.map(c => <li key={c.what + c.title + c.source}><small>{c.what}</small><b><a href={c.source} target="_blank" rel="noreferrer">{c.title}</a></b><span>{c.by}. <a href={c.terms} target="_blank" rel="noreferrer">{c.licence}</a></span><p>{c.changes}</p></li>)}</ul>
+      <DialogClose>Close</DialogClose>
+    </DialogContent>
+  </Dialog>
 }
 
 /** Everything a walker may want, kept to one quiet strip that leaves with the pointer. */
@@ -25,12 +43,14 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
     viewer.onSpace = s => sound.current?.setSpace(s)
     return () => { viewer.onRead = viewer.onLed = viewer.onStep = viewer.onPlace = viewer.onSpace = undefined; viewer.lead(null); sound.current?.dispose(); sound.current = null }
   }, [viewer])
+  const [why, setWhy] = useState<Occasion>('feast'), [credits, setCredits] = useState(false)
   useEffect(() => { if (ring) sound.current?.setBells(ring) }, [ring])
+  useEffect(() => { sound.current?.setOccasion(why) }, [why])
   /** Sound may only begin from a click, and its code is fetched then. */
   const wake = async () => {
     if (sound.current) return sound.current
     const { Sound } = await import('../sound'), s = (sound.current = new Sound())
-    s.onPlaying = setPlaying; const room = viewer.space(); if (room) s.setSpace(room); s.setPlace(viewer.stand()); if (ring) s.setBells(ring)
+    s.onPlaying = setPlaying; const room = viewer.space(); if (room) s.setSpace(room); s.setPlace(viewer.stand()); if (ring) s.setBells(ring); s.setOccasion(why)
     await s.start(); return s
   }
   const play = async (m: Music, want: boolean) => { setOn(o => ({ ...o, [m]: want })); try { (await wake()).play(m, want, 0.8) } catch (e) { console.error(e); setFailed(true); setOn(o => ({ ...o, [m]: false })) } }
@@ -47,11 +67,17 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
     <div className="walkbar" data-quiet={locked || !!led}>
       {led ? <><button onClick={() => viewer.skip(-1)} aria-label="Previous stop">‹</button><button className="primary" onClick={() => viewer.lead(null)}>Walk by myself</button><button onClick={() => viewer.skip(1)} aria-label="Next stop">›</button></>
         : <><button className="primary" onClick={() => lead('way')}>Lead me in</button><button onClick={() => lead('tale')}>Tell me the story</button></>}
-      <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</button>)}</div>
+      <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</button>)}
+        {on.bells && <Select items={WHY} value={why} onValueChange={v => v && setWhy(v as Occasion)}>
+          <SelectTrigger aria-label="What the bells ring for"><SelectValue /><span aria-hidden>▾</span></SelectTrigger>
+          <SelectContent>{WHY.map(({ value }) => <SelectItem key={value} value={value}><b>{OCCASIONS[value].title}</b><small>{OCCASIONS[value].about} {OCCASIONS[value].source}.</small></SelectItem>)}</SelectContent>
+        </Select>}</div>
       <label>Sun at <b>{clock(time.hour)}</b><input type="range" min={4} max={21} step={0.25} value={time.hour} onChange={e => onTime({ ...time, hour: Number(e.target.value) })} /></label>
       <button onClick={() => viewer.home()}>Back to the door</button>
+      <button onClick={() => setCredits(true)}>Recordings</button>
     </div>
+    <Recordings open={credits} onOpen={setCredits} />
     {!locked && !led && !r && <p className="hint">Click to look around. W A S D to walk, Shift to hurry, Esc to let go.</p>}
-    <p className="now" role="status">{failed ? 'This browser would not play the sound.' : playing ? `${playing.title}. ${playing.about}` : light < 1 ? `Gathering light, ${Math.round(light * 100)}%` : ''}</p>
+    <p className="now" role="status">{failed ? 'This browser would not play the sound.' : playing ? <>{playing.title}. {playing.about}{playing.credit && <small>{playing.credit}</small>}</> : light < 1 ? `Gathering light, ${Math.round(light * 100)}%` : ''}</p>
   </>
 }

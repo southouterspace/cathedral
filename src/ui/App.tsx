@@ -20,6 +20,7 @@ import { moveKnot, type Knot } from '../model/figure'
 import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Extras, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
+import { analyseChurch, bellsIn } from '../structure/church'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
 import type { Repair } from '../structure/repair'
@@ -39,7 +40,7 @@ const FACES: Partial<Record<View, { id: Face; name: string }[]>> = {
   elevation: [{ id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }, { id: 'nave', name: 'Nave wall, inside' }],
   wire: [{ id: 'free', name: 'In the round' }, { id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }],
 }
-const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground' }
+const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground', crossing: 'crossing', fleche: 'crossing', tower: 'towers', spire: 'towers' }
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
 const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
 
@@ -60,7 +61,7 @@ export default function App() {
   const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })
   const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean } | null>(null)
   const [mending, setMending] = useState(false)
-  const [analysis, setAnalysis] = useState<Analysis>(() => analyse(saved.design))
+  const [analysis, setAnalysis] = useState<Analysis>(() => (flag('church') ? analyseChurch : analyse)(saved.design))
   const [shown, setShown] = useState({ drawn: { forces: true, geometry: true }, solid: { forces: !flag('church'), geometry: !flag('church') } })
   const sort = view === 'model' ? 'solid' : 'drawn', overlays = shown[sort], setOverlays = (f: (o: typeof overlays) => typeof overlays) => setShown(s => ({ ...s, [sort]: f(s[sort]) }))
   const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: flag('church') ? 17.5 : 15 })
@@ -102,9 +103,9 @@ export default function App() {
   const laying = section === 'mosaic'
   useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(mosaic, laying || mosaic.length > 0) } }, [mosaic, laying, ready])
   const bellsound = useBells(section === 'belfry')
-  const statics = useRef<((d: BayDesign) => void) | null>(null), mason = useRef<Hand | null>(null)
-  useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((d: BayDesign) => h.run('forces', d), setAnalysis); return () => h.end() }, [])
-  useEffect(() => { statics.current?.(design) }, [design])
+  const statics = useRef<((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => void) | null>(null), mason = useRef<Hand | null>(null)
+  useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => h.run('forces', a.d, a.scope, a.belfry), setAnalysis); return () => h.end() }, [])
+  useEffect(() => { statics.current?.({ d: design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging])
   useEffect(() => { const t = setTimeout(() => save({ design, versions, ...extras }), 300); return () => clearTimeout(t) }, [design, versions, extras])
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
@@ -138,18 +139,19 @@ export default function App() {
   const def = useMemo(() => sectionFor(section, design), [section, design]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
 
+  const judge = useCallback((d: BayDesign) => (scope === 'church' ? analyseChurch(d, bellsIn(d, flag('belfry') ? belfry : null)) : analyse(d)), [scope, belfry])
   const test = () => {
-    const now = analyse(design); setAnalysis(now)
+    const now = judge(design); setAnalysis(now)
     const fell = now.status === 'fails'
     setVerdict({ fell, analysis: now })
     if (fell) { void viewer.current?.collapse(now.worst.part); if (isDrawing(view) || view === 'wire') setView('model') }
   }
-  /** Makes the whole bay sound with the least change, and says what was done. */
+  /** Makes the whole building sound with the least change, and says what was done. */
   const mend = async () => {
     if (!mason.current || mending) return
     const before = design; setMending(true)
     try {
-      const r: Repair = await mason.current.run('repair', before)
+      const r: Repair = await mason.current.run('repair', before, scope, flag('belfry') ? belfry : null)
       if (latestDesign.current !== before) return
       const text = r.changed.map(k => { const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; return `${c.part}: ${c.label.toLowerCase()} ${before[k]} to ${r.design[k]}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
       viewer.current?.reset(); replace(r.design); setMended({ before, after: r.design, text, sound: r.sound })
@@ -250,7 +252,7 @@ export default function App() {
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}
-      <Compare open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={v => { replace(v.design); take(v); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />
+      <Compare judge={judge} open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={v => { replace(v.design); take(v); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />
     </div>
   )
 }
@@ -290,8 +292,8 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
   )
 }
 
-function Compare({ open, onOpen, design, versions, onLoad, onDelete, onRename }: { open: boolean; onOpen: (o: boolean) => void; design: BayDesign; versions: Version[]; onLoad: (v: Version) => void; onDelete: (id: string) => void; onRename: (id: string, n: string) => void }) {
-  const cols = useMemo(() => (open ? [{ id: 'now', name: 'Now', design }, ...versions].map(v => ({ ...v, a: analyse(v.design), g: derive(v.design) })) : []), [open, design, versions])
+function Compare({ judge, open, onOpen, design, versions, onLoad, onDelete, onRename }: { judge: (d: BayDesign) => Analysis; open: boolean; onOpen: (o: boolean) => void; design: BayDesign; versions: Version[]; onLoad: (v: Version) => void; onDelete: (id: string) => void; onRename: (id: string, n: string) => void }) {
+  const cols = useMemo(() => (open ? [{ id: 'now', name: 'Now', design }, ...versions].map(v => ({ ...v, a: judge(v.design), g: derive(v.design) })) : []), [open, design, versions, judge])
   const controls = SECTIONS.flatMap(s => s.controls), rows = controls.filter(c => new Set(cols.map(v => String(v.design[c.key]))).size > 1)
   const show = (v: BayDesign[keyof BayDesign], c: (typeof controls)[number]) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label : c.kind === 'length' ? `${v} (${metres(v as number)})` : String(v))
   return (

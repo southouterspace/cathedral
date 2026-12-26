@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { archY, type BayDesign } from '../model/params'
+import { archY, m, type BayDesign } from '../model/params'
 import type { Tower } from '../belfry/design'
 import { lay, type Plan } from '../model/plan'
 import { MATERIALS } from '../structure/materials'
@@ -277,21 +277,23 @@ function lightsOf(y0: number, y1: number, half: number, lights: number, open: bo
   const w = (half * 0.62) / Math.max(1, lights), foot = y0 + (y1 - y0) * (open ? 0.1 : 0.14), rise = w * 0.86 * 1.7
   return { w, foot, rise, sp: Math.max(foot + 0.4, y1 - (y1 - y0) * 0.1 - rise - 0.4), cs: Array.from({ length: lights }, (_, i) => (i - (lights - 1) / 2) * 2 * w) }
 }
-const SKIN = 1.15, SLIM = 0.93
+const SLIM = 0.93
+/** How thick the walls of a tower are, which can never fill it up. */
+const skin = (d: BayDesign, l: Plan) => Math.min(m(d.towerWall), l.towerHalf * 0.6)
 const bells = (l: Plan) => { const floor = l.g.wallTop + 2.7; return { floor, top: Math.max(floor + 3, l.towerTop), half: l.towerHalf * SLIM } }
 
 /** The towers as whoever hangs the bells needs to know them, in world metres. */
 export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
   const { floor, top, half } = bells(l), o = lightsOf(floor, top, half, Math.max(1, Math.round(d.belfryLights)), true)
   return (['north', 'south'] as const).map((id, i) => ({
-    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - SKIN), wall: SKIN, floor, height: top - floor, base: l.g.wallTop, top, spire: l.spire,
+    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - skin(d, l)), wall: skin(d, l), floor, height: top - floor, base: l.g.wallTop, top, spire: l.spire,
     density: MATERIALS[stoneOf(d, 'tower')].density, opening: { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise },
   }))
 }
 
 /** One west tower, from the ground to the cross on its spire. */
 function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
-  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = SKIN, seg = coarse ? 3 : 12
+  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = skin(d, l), seg = coarse ? 3 : 12
   // Beside the aisle its outer wall is a second skin, pierced where the aisle has its window.
   const aw = Math.max(0.4, Math.min(g.L / 2 - 0.75, (g.L / 2) * d.windowWidth * 0.86)) + 0.15, aSill = Math.min(2.6, g.arcadeTop * 0.22) - 0.15, zo = k * l.towerOut, zi = k * (g.outer + 0.5)
   const sideHole = opening(aw, aSill, g.arcadeTop - 2.6 - aw, aw * 1.4, seg, -g.L / 2)

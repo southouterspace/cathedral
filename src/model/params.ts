@@ -85,6 +85,8 @@ export interface BayDesign {
   /** Ground to the parapet of the west towers. */
   towerHeight: number
   belfryLights: number
+  /** Thickness of the walls of the west towers. */
+  towerWall: number
   spireHeight: number
   crossingPier: number
   flecheHeight: number
@@ -132,7 +134,7 @@ export const DEFAULT: BayDesign = {
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
-  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
+  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',

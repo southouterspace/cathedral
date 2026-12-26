@@ -3,13 +3,13 @@ import { MATERIALS, SOILS } from './materials'
 import { crownFit, geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
 
 const G = 9.81
-const LEAD_ROOF = 1600 // N per m² of roof slope: oak, boards and lead
-const AIR = 1.25
+export const LEAD_ROOF = 1600 // N per m² of roof slope: oak, boards and lead
+export const AIR = 1.25
 /** Gust squared times the pressure and suction coefficients; gives about Mark's 100 t per bay at Chartres. */
 const GUST_SHAPE = 2.9
 const LEE_SHARE = 0.45
 
-export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground'
+export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche'
 export type Status = 'stands' | 'risk' | 'fails'
 export interface Check { part: PartId; label: string; safety: number; status: Status; why: string; fix: string }
 export interface Line { part: PartId; points: [number, number][]; status: Status }
@@ -289,7 +289,7 @@ export function analyse(d: BayDesign): Analysis {
 }
 
 /** A margin of 1.25 means that four fifths of the strength is spoken for. */
-const used = (safety: number) => `${Math.round(100 / Math.max(1, safety))}%`
+export const used = (safety: number) => `${Math.round(100 / Math.max(1, safety))}%`
 
 const low = (r: { geometric: number }[]) => Math.min(...r.map(v => v.geometric))
 

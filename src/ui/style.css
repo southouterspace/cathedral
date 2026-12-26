@@ -113,7 +113,8 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .caption figcaption { font-size: 23px; } .caption p { margin: 5px 0; } .caption q { display: block; margin: 4px 0; } .caption cite { font-size: 14px; }
 @keyframes rise { from { opacity: 0; translate: -50% 12px; } }
 .now { position: absolute; right: 20px; bottom: 20px; margin: 0; max-width: 300px; text-align: right; font: italic 13px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--soft); text-shadow: 0 1px 3px #000; pointer-events: none; }
-.now:empty { display: none; }
+.now:empty { display: none; } .now small { display: block; margin-top: 3px; font: 11px/1.4 system-ui, sans-serif; }
+.credits { list-style: none; margin: 0; padding: 0; max-height: 56vh; overflow: auto; display: grid; gap: 14px; } .credits li { display: grid; gap: 2px; } .credits small, .credits p { color: var(--soft); margin: 0; font-size: 12px; } .credits a { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .caption { animation: none; } .app .bar, .walkbar { transition: none; } }
 .caption.scene { left: auto; right: 22px; top: 76px; bottom: auto; translate: none; width: min(372px, 34vw); max-height: calc(100vh - 190px); overflow: auto; padding: 20px 22px; text-align: left; background: rgb(9 13 20 / 0.82); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 14px; pointer-events: auto; font-size: 16px; }
 .caption.scene::before { content: none; }

@@ -4,6 +4,7 @@ import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
 import { analyse, type PartId } from '../structure/analyse'
+import { analyseChurch, bellsIn } from '../structure/church'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
 import { paintSurface } from '../view/surfaces'
@@ -20,12 +21,12 @@ export const jobs = {
     return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const
   },
   double: (d: BayDesign, scope: Scope, bays: number) => { const s = packDouble(d, scope, bays); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
-  forces: (d: BayDesign) => [analyse(d), []] as const,
-  repair: (d: BayDesign) => [repair(d), []] as const,
+  forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? analyseChurch(d, bellsIn(d, belfry)) : analyse(d), []] as const,
+  repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => analyseChurch(x, bellsIn(x, belfry)) : analyse), []] as const,
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   surface: (id: SurfaceId) => { const s = paintSurface(id); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
-  shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>) => { const s = shatterPacked(d, cause, codes); return [s, s.transfer] as const },
+  shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(d, cause, codes, scope, belfry); return [s, s.transfer] as const },
 }
 export type Jobs = typeof jobs
 

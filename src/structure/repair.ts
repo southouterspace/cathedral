@@ -11,8 +11,10 @@ interface Knob { key: keyof BayDesign; step: number; most: number; add?: number;
  * never touched: the design stays the player's, and only the thickness of things changes. `most` ends the period's range.
  */
 const KNOBS: Knob[] = [
-  { key: 'pierDiameter', step: 0.1, most: 8, dear: 1, helps: ['pier', 'ground', 'wall'] },
+  { key: 'pierDiameter', step: 0.1, most: 8, dear: 1, helps: ['pier', 'ground', 'wall', 'crossing', 'tower'] },
   { key: 'wallThickness', step: 0.1, most: 8, dear: 1.2, helps: ['wall', 'pier'] },
+  { key: 'crossingPier', step: 0.05, most: 2.2, dear: 0.4, helps: ['crossing', 'ground'] },
+  { key: 'towerWall', step: 0.1, most: 9, dear: 0.5, helps: ['tower', 'spire'] },
   { key: 'flyerDepth', step: 0.1, most: 6, dear: 0.7, helps: ['flyer', 'wall', 'pier'] },
   { key: 'flyerWidth', step: 0.1, most: 6, dear: 0.8, helps: ['flyer', 'wall', 'pier'] },
   { key: 'flyerReach', step: 0.01, most: 1, add: 0.06, dear: 0.5, helps: ['wall', 'pier', 'flyer', 'buttress'] },
@@ -34,9 +36,9 @@ const round = (k: Knob, v: number) => clamp(k.key, Number((Math.round(v / k.step
  * Finds a small set of changes that makes the whole bay stand, not only the part that was weakest: every trial is
  * judged by all the checks together, so trouble cannot simply be moved from one part to the next.
  */
-export function repair(from: BayDesign): Repair {
-  let design = from, analysis = analyse(from), left = need(analysis)
-  const take = (d: BayDesign) => { design = d; analysis = analyse(d); left = need(analysis) }
+export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = analyse): Repair {
+  let design = from, analysis = judge(from), left = need(analysis)
+  const take = (d: BayDesign) => { design = d; analysis = judge(d); left = need(analysis) }
   const status = (p: PartId) => analysis.checks.find(c => c.part === p)?.status ?? 'fails'
   if (left > 0) {
     // Some faults cannot be cured by thickness.
@@ -50,7 +52,7 @@ export function repair(from: BayDesign): Repair {
     const hopeless = analysis.checks.some(c => c.safety < 0.3)
     let best: { d: BayDesign; gain: number; worth: number } | null = null
     const attempt = (d: BayDesign, cost: number) => {
-      const gain = left - need(analyse(d))
+      const gain = left - need(judge(d))
       if (gain > 1e-3 && (!best || gain / cost > best.worth)) best = { d, gain, worth: gain / cost }
     }
     for (const k of use) {
@@ -70,15 +72,17 @@ export function repair(from: BayDesign): Repair {
     }
     take((best as { d: BayDesign }).d)
   }
+  // No thickness of wall holds down a needle that is too tall. It is lowered as little as will do.
+  for (const [k, p] of [['spireHeight', 'spire'], ['flecheHeight', 'fleche'], ['spireHeight', 'tower'], ['towerHeight', 'tower']] as const) for (let i = 0; i < 40 && (analysis.checks.find(c => c.part === p)?.safety ?? 9) < TARGET && design[k] > 5; i++) take({ ...design, [k]: Math.round(design[k] * 0.95) })
   // Give back whatever turned out not to be needed.
   if (left === 0) for (const k of KNOBS) {
     const was = from[k.key] as number, now = design[k.key] as number
     if (was === now) continue
     let lo = 0, hi = 1
-    for (let i = 0; i < 6; i++) { const t = i ? (lo + hi) / 2 : 0; if (need(analyse(set(design, k, was + (now - was) * t))) === 0) { hi = t; if (!t) break } else lo = t }
+    for (let i = 0; i < 6; i++) { const t = i ? (lo + hi) / 2 : 0; if (need(judge(set(design, k, was + (now - was) * t))) === 0) { hi = t; if (!t) break } else lo = t }
     const d = hi === 0 ? { ...design, [k.key]: was } : set(design, k, was + (now - was) * hi)
-    if (need(analyse(d)) === 0) design = d
+    if (need(judge(d)) === 0) design = d
   }
-  analysis = analyse(design)
+  analysis = judge(design)
   return { design, analysis, changed: (Object.keys(from) as (keyof BayDesign)[]).filter(k => from[k] !== design[k]), sound: analysis.status === 'stands' }
 }
