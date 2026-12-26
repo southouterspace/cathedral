@@ -102,7 +102,7 @@ export class Viewer {
   private crash: { t: number; cause: PartId } | null = null
   private exposure = uniform(1) as N
   private bloomed = uniform(0.3) as N; private contrast = uniform(1.12) as N
-  private haze = uniform(0.03) as N
+  private haze = uniform(0.012) as N
   private showForces = true; private showGeometry = true
   private framed = new Set<string>()
   private framedH = 1

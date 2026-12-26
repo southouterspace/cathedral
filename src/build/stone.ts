@@ -5,11 +5,11 @@ export type SurfaceId = 'ashlar' | 'dressed' | 'web' | 'paving' | 'lead' | 'bric
 /** The order fixes each part's, surface's and colour's number in the packed geometry. */
 export const PARTS: Part[] = ['pier', 'arcade', 'triforium', 'window', 'wall', 'vault', 'flyer', 'buttress', 'roof', 'floor', 'aisle', 'tower', 'portal', 'rose', 'crossing', 'chapel', 'fitting', 'spire', 'figure']
 export const LAYERS: SurfaceId[] = ['ashlar', 'dressed', 'web', 'paving', 'lead', 'brick', 'oak']
-export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame'] as const
+export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame', 'bronze'] as const
 export type Tone = (typeof TONES)[number]
 
 /** Finishes that bring their own colour, whatever the church is built of. */
-const OWN: Partial<Record<Finish, Tone>> = { lead: 'lead', paving: 'paving', gold: 'gold', linen: 'linen', marble: 'marble', dark: 'dark', wax: 'wax', iron: 'iron', timber: 'oak', flame: 'flame' }
+const OWN: Partial<Record<Finish, Tone>> = { lead: 'lead', paving: 'paving', gold: 'gold', linen: 'linen', marble: 'marble', dark: 'dark', wax: 'wax', iron: 'iron', timber: 'oak', flame: 'flame', bronze: 'bronze' }
 export const surfaceFor = (stone: Stone | 'tufa', finish: Finish): SurfaceId =>
   finish === 'timber' ? 'oak' : finish === 'marble' || finish === 'dark' ? 'paving' : finish in OWN && finish !== 'paving' && finish !== 'lead' ? 'web' : finish === 'paving' ? 'paving' : finish === 'lead' ? 'lead' : stone === 'oak' ? 'oak' : stone === 'brick' && finish !== 'dressed' ? 'brick' : finish === 'wall' ? 'ashlar' : finish === 'web' ? 'web' : 'dressed'
 

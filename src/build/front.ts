@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { archY, type BayDesign } from '../model/params'
-import type { Plan } from '../model/plan'
+import type { Tower } from '../belfry/design'
+import { lay, type Plan } from '../model/plan'
+import { MATERIALS } from '../structure/materials'
+import { stoneOf } from './stone'
 import { robed } from './figures'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
@@ -269,17 +272,33 @@ function gallery({ d, p, coarse, niches }: Yard, spans: [number, number][], y0: 
 
 const blindAt = (p: Pieces, t: TraceryPlan, x: number, z: number) => p.from(move(0, 0, z), () => blindTracery(p, t, x, 1, 'tower'))
 
+/** The lights of one stage of a tower, alike on its four faces. */
+function lightsOf(y0: number, y1: number, half: number, lights: number, open: boolean) {
+  const w = (half * 0.62) / Math.max(1, lights), foot = y0 + (y1 - y0) * (open ? 0.1 : 0.14), rise = w * 0.86 * 1.7
+  return { w, foot, rise, sp: Math.max(foot + 0.4, y1 - (y1 - y0) * 0.1 - rise - 0.4), cs: Array.from({ length: lights }, (_, i) => (i - (lights - 1) / 2) * 2 * w) }
+}
+const SKIN = 1.15, SLIM = 0.93
+const bells = (l: Plan) => { const floor = l.g.wallTop + 2.7; return { floor, top: Math.max(floor + 3, l.towerTop), half: l.towerHalf * SLIM } }
+
+/** The towers as whoever hangs the bells needs to know them, in world metres. */
+export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
+  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half, Math.max(1, Math.round(d.belfryLights)), true)
+  return (['north', 'south'] as const).map((id, i) => ({
+    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - SKIN), wall: SKIN, floor, height: top - floor, base: l.g.wallTop, top, spire: l.spire,
+    density: MATERIALS[stoneOf(d, 'tower')].density, opening: { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise },
+  }))
+}
+
 /** One west tower, from the ground to the cross on its spire. */
 function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
-  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = 1.15, seg = coarse ? 3 : 12
+  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = SKIN, seg = coarse ? 3 : 12
   // Beside the aisle its outer wall is a second skin, pierced where the aisle has its window.
   const aw = Math.max(0.4, Math.min(g.L / 2 - 0.75, (g.L / 2) * d.windowWidth * 0.86)) + 0.15, aSill = Math.min(2.6, g.arcadeTop * 0.22) - 0.15, zo = k * l.towerOut, zi = k * (g.outer + 0.5)
   const sideHole = opening(aw, aSill, g.arcadeTop - 2.6 - aw, aw * 1.4, seg, -g.L / 2)
   p.from(new THREE.Matrix4().makeRotationY(Math.PI / 2), () => p.get('tower', 'wall').slab(walled(square(-g.L - 0.1, 0, 0, g.triTop).map(([a, b]) => [a, b] as P2), [sideHole]), Math.min(-zo, -zi), Math.max(-zo, -zi), 0, 1))
   const faces = [0, 1, 2, 3].map(i => (i * Math.PI) / 2)
   const stage = (y0: number, y1: number, half: number, lights: number, kind: 'blind' | 'open') => {
-    const w = (half * 0.62) / Math.max(1, lights), foot = y0 + (y1 - y0) * (kind === 'open' ? 0.1 : 0.14), rise = w * 0.86 * 1.7, sp = Math.max(foot + 0.4, y1 - (y1 - y0) * 0.1 - rise - 0.4)
-    const cs = Array.from({ length: lights }, (_, i) => (i - (lights - 1) / 2) * 2 * w), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
+    const { w, foot, rise, sp, cs } = lightsOf(y0, y1, half, lights, kind === 'open'), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
     for (const a of faces) p.from(move(xc, 0, zc, a), () => {
       const b = p.get('tower', 'wall'), c = p.get('tower', 'dressed')
       b.slab(walled(square(-half, y0, half, y1), !coarse && y1 - y0 > 2 ? cs.map(q => hole(q)) : []), half - t, half, 0, 1)
@@ -307,16 +326,16 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
     } })
   }
   const fronts = (y0: number, y1: number, x: number, z: number, half: number) => { arcade(p.get('buttress', 'dressed'), z - half, z + half, y0, y1, x, 1, 0.16, coarse) }
-  const clear = g.wallTop + 2.7, mid = Math.max(clear + 3, l.towerTop)
+  const { floor: clear, top: mid } = bells(l)
   // The lowest stage shows only its front corners and what rises over the aisle.
   for (const s of [1, -1]) { const z = zc + s * (h - 0.7), out = 2.1; p.get('buttress', 'wall').box([l.front - 0.1, 0, z - 0.72], [l.front + out, g.triTop - 1.1, z + 0.72], true); p.get('buttress', 'dressed').frustum([l.front + out / 2, z], [out / 2 + 0.1, 0.76], g.triTop - 1.1, [out * 0.4, 0.7], g.triTop + 0.4, [l.front + out * 0.36, z]); fronts(1.4, g.triTop - 1.9, l.front + out, z, 0.62); tabernacle(y, l.front + out * 0.62, z, g.triTop - 0.3, 0.62, place) }
   for (const s of [1, -1]) { const x = xc + s * (h - 0.72), w = 1.9; p.get('buttress', 'wall').box([x - 0.72, 0, Math.min(zo, zo + k * w)], [x + 0.72, g.triTop - 1.1, Math.max(zo, zo + k * w)], true); p.get('buttress', 'dressed').frustum([x, zo + (k * w) / 2], [0.76, w / 2 + 0.1], g.triTop - 1.1, [0.7, w * 0.4], g.triTop + 0.4, [x, zo + k * w * 0.36]); tabernacle(y, x, zo + k * w * 0.62, g.triTop - 0.3, 0.62, place) }
   stage(g.triTop, clear, h, Math.max(1, Math.round(d.belfryLights)), 'blind')
-  stage(clear, mid, h * 0.93, Math.max(1, Math.round(d.belfryLights)), 'open')
+  stage(clear, mid, h * SLIM, Math.max(1, Math.round(d.belfryLights)), 'open')
   gallery(y, [[zc - h + 1.6, zc + h - 1.6]], g.arcadeTop + 0.55, g.triTop - 0.25, l.front, place, false)
   // A bell the height of a man, for the ear to know where the sound comes from.
   if (!coarse) { const r = 1.05, by = clear + (mid - clear) * 0.45; p.get('fitting', 'gold').lathe([[r, by], [r * 0.93, by + 0.16], [r * 0.7, by + 0.6], [r * 0.58, by + 1.1], [r * 0.5, by + 1.45], [r * 0.2, by + 1.62], [0, by + 1.64]], xc, zc, 24); p.get('fitting', 'timber').box([xc - h * 0.8, by + 1.6, zc - 0.16], [xc + h * 0.8, by + 1.95, zc + 0.16]) }
-  const top = mid, r = h * 0.93
+  const top = mid, r = h * SLIM
   cut.box([xc - r, top - 0.3, zc - r], [xc + r, top, zc + r])
   if (l.spire > 2) {
     const drum = Math.min(5, l.spire * 0.12), R = r * 0.9

@@ -93,7 +93,7 @@ const falling = Fn(() => {
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
-const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a' }
+const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236' }
 const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[t as keyof typeof MATERIALS].tone)
 /** Average squared albedo of each surface, for light that has already lost its detail. */
 const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }
@@ -132,7 +132,7 @@ export class Materials {
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
     mat.colorNode = this.marked(texel.rgb.mul(texel.rgb).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55)
-    const gilt = tone.equal(TONES.indexOf('gold')), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
+    const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
     mat.roughnessNode = gilt.select(float(0.34), polished.select(texel.a.mul(0.5), texel.a))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), float(0)))
     mat.normalNode = normalMap(texture(normalStack, at).depth(layer))
