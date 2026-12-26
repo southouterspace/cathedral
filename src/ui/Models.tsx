@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { archPoints, foil, planTracery } from '../build/shapes'
+import type { BayDesign } from '../model/params'
+import type { P2 } from '../build/mesh'
+import type { Analysis } from '../structure/analyse'
+import type { Section } from './controls'
+import { chosen, MODELS, type Model } from './begin'
+
+const n = (v: number) => v.toFixed(2)
+const line = (p: P2[], closed = true) => `M${p.map(([x, y]) => `${n(x)} ${n(-y)}`).join('L')}${closed ? 'Z' : ''}`
+const arch = (half: number, foot: number, spring: number, ratio: number, c = 0) => line([[c - half, foot], ...archPoints(half, half * ratio, spring, 10, c), [c + half, foot]])
+
+/** Each picture is drawn from the design with the choice made, by the same geometry that builds the stone. */
+function Picture({ section, d }: { section: Section; d: BayDesign }) {
+  if (section === 'pier') {
+    const R = d.pierDiameter / 2, r = Math.min(d.shaftDiameter / 2, R * 0.45), k = 19 / (R + r * 1.35 + 0.1), count = Math.round(d.pierShafts)
+    return <g><circle className="stone" r={R * k} />{Array.from({ length: count }, (_, i) => { const a = (i / count) * Math.PI * 2, q = (R + r * 0.35) * k; return <circle key={i} className="stone" cx={n(Math.cos(a) * q)} cy={n(Math.sin(a) * q)} r={n(r * k)} /> })}</g>
+  }
+  if (section === 'window') {
+    const ratio = Math.max(1, d.windowRise), half = Math.min(13, 32 / (1.2 + ratio)), t = planTracery(half, -20, 20 - half * ratio, ratio, d.lights, d.foils, (0.11 + 0.17 * d.tracery) * half / 1.9)
+    return <g><path className="stone" d={arch(half, -20, 20 - half * ratio, ratio)} />{t.holes.map((h, i) => <path key={i} className="light" d={line(h)} />)}</g>
+  }
+  if (section === 'triforium') {
+    const c = Math.max(1, Math.round(d.triforiumArches)), w = 40 / c / 2, h = w * 0.78, rise = Math.min(h * d.triforiumRise, 22), spring = 13 - rise
+    return <g><rect className="stone" x={-21} y={-17} width={42} height={34} />{Array.from({ length: c }, (_, i) => <path key={i} className="dark" d={arch(h, -14, spring, rise / h, -20 + w * (2 * i + 1))} />)}</g>
+  }
+  if (section === 'flyer') {
+    const c = Math.round(d.flyerTiers), at = Array.from({ length: c }, (_, i) => (c === 1 ? 2 : -7 + (17 * i) / (c - 1)))
+    return <g><rect className="stone" x={-20} y={-19} width={5} height={39} /><path className="stone" d={`M10 20V${c ? n(-at[c - 1] + 5) : 0}L13.5 ${c ? n(-at[c - 1] - 3) : -8}L17 ${c ? n(-at[c - 1] + 5) : 0}V20Z`} />
+      {at.map((y, i) => <path key={i} className="stone" d={`M-15 ${n(-y - 4)}L10 ${n(-y + 6)}V${n(-y + 13)}Q-1 ${n(-y - 1)} -15 ${n(-y - 0.5)}Z`} />)}</g>
+  }
+  const ratio = section === 'vault' ? d.vaultRise : d.arcadeRise, half = Math.min(15, 32 / Math.max(1.4, ratio)), foot = -17, spring = 17 - half * ratio
+  return <g><path className="stone" d={arch(half + 3, foot, spring, ratio)} /><path className="dark" d={arch(half, foot, spring, ratio)} />{section === 'vault' && <path className="rib" d={line(foil(0, spring + half * ratio, 1.6, 4))} />}</g>
+}
+
+/** Shapes to begin from, each shown as it would look here, with what it would do to the margin before it is chosen. */
+export function Models({ section, design, now, judge, onChoose }: { section: Section; design: BayDesign; now: Analysis; judge: (p: Partial<BayDesign>) => Analysis; onChoose: (p: Partial<BayDesign>) => void }) {
+  const list = MODELS[section], [tried, setTried] = useState<{ m: Model; a: Analysis } | null>(null)
+  if (!list) return null
+  const look = (m: Model) => setTried({ m, a: judge(m.patch) }), here = list.find(m => chosen(m, design)), m = tried?.m ?? here
+  return <div className="models" onPointerLeave={() => setTried(null)}>
+    <div role="group" aria-label="Shapes to begin from">{list.map(x => <button key={x.name} aria-pressed={x === here} onPointerEnter={() => look(x)} onFocus={() => look(x)} onBlur={() => setTried(null)} onClick={() => { setTried(null); onChoose(x.patch) }}>
+      <svg viewBox="-22 -22 44 44" aria-hidden="true"><Picture section={section} d={{ ...design, ...x.patch }} /></svg>{x.name}</button>)}</div>
+    <p className="fact">{m?.note ?? 'A shape of your own. Point at a picture to see what it would change.'}
+      {tried && tried.m !== here && <> <Difference now={now} then={tried.a} /></>}</p>
+  </div>
+}
+
+/** The part whose margin a choice moves most, or the weakest one if the choice would put it at risk. */
+function Difference({ now, then }: { now: Analysis; then: Analysis }) {
+  const moves = then.checks.map(c => { const was = now.checks.find(o => o.label === c.label); return { c, was: was?.safety ?? c.safety } }).filter(x => Math.min(x.c.safety, x.was) < 10)
+  const most = moves.sort((a, b) => Math.abs(Math.log(b.c.safety / b.was)) - Math.abs(Math.log(a.c.safety / a.was)))[0]
+  const pick = then.status !== 'stands' ? { c: then.worst, was: now.checks.find(o => o.label === then.worst.label)?.safety ?? then.safety } : most
+  if (!pick || !(Math.abs(Math.log(pick.c.safety / pick.was)) > 0.01)) return <>It changes no margin that matters.</>
+  return <><i data-status={pick.c.status} />{pick.c.label}: margin {pick.was.toFixed(2)} now, {pick.c.safety.toFixed(2)} with this.</>
+}
