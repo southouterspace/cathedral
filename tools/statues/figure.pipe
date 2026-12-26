@@ -1,0 +1,198 @@
+# The carver's library: heads, hair, hands and drapery as functions of a few numbers. Bob script; build.mjs puts a saint after it.
+# Metres. The figure faces -y with its left at +x, and stands on z = 0. Folds and features are drawn by formula, so nothing here is copied from another work.
+SWAY = 1
+SEED = 0
+LAM = 0.108
+SAG = 0.30
+CHEST = 0
+FACE = (0.3, 0.6, 0.5, 0.6, 1.0)
+# ---- small maths
+def G(d, s) = exp(-(d / s) * (d / s))
+def _s3(t) = t * t * (3 - 2 * t)
+def ss(a, b, x) = _s3(clamp((x - a) / (b - a), 0, 1))
+def mixf(a, b, t) = a + (b - a) * t
+def _cr(a, b, c, d, f) = b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+def _tab(L, i, f) = _cr(L[max(i - 1, 0)], L[i], L[min(i + 1, len(L) - 1)], L[min(i + 2, len(L) - 1)], f)
+def tab(L, u) = _tab(L, int(clamp(u, 0, len(L) - 1.0001)), clamp(u, 0, len(L) - 1.0001) - int(clamp(u, 0, len(L) - 1.0001)))
+def rid(x) = abs(cos(x)) ** 0.75
+def va(a, b) = (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+def vm(a, b, t) = (mixf(a[0], b[0], t), mixf(a[1], b[1], t), mixf(a[2], b[2], t))
+def vk(a, k) = (a[0] * k, a[1] * k, a[2] * k)
+def vx(a, b) = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def vl(a) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+def vn(a) = vk(a, 1 / max(vl(a), 0.000001))
+# ---- face: relief in metres forward of the skull; X = |x|, z = 0 on the eye line
+def eu(X) = 0.0088 * max(0, 1 - ((X - 0.0315) / 0.0175) ** 2) ** 0.8
+def el(X) = -0.0056 * max(0, 1 - ((X - 0.0315) / 0.0175) ** 2) ** 0.9
+def eye(X, z, open) = 0.0092 * exp(-(((X - 0.0315) / 0.0205) ** 2 + (z / 0.0150) ** 2) ** 1.6) - 0.0026 * ss(0, 0.0013, min(eu(X) * open - z, z - el(X))) + 0.0011 * G(z - eu(X) * open - 0.0010, 0.0016) * (abs(X - 0.0315) < 0.0195) + 0.0007 * G(z - el(X) + 0.0010, 0.0014) * (abs(X - 0.0315) < 0.0195) - 0.0014 * G(z - eu(X) - 0.0062, 0.0014) * G(X - 0.0325, 0.017)
+def brow(X, z, frown) = 0.0050 * G(X - 0.034, 0.026) * G(z - 0.0215 - 0.004 * (1 - ((X - 0.034) / 0.028) ** 2) + frown * 0.004 * G(X - 0.012, 0.012), 0.0062)
+def socket(X, z) = -0.0125 * G(X - 0.029, 0.0185) * G(z - 0.003, 0.0145)
+def noseh(z) = mixf(0.0095, 0.0265, clamp((0.016 - z) / 0.060, 0, 1) ** 1.15) * ss(0.030, 0.008, z) * ss(-0.0555, -0.0465, z)
+def nosew(z) = 0.0068 + 0.0048 * ss(-0.015, -0.044, z)
+def nose(X, z) = noseh(z) * exp(-(X / nosew(z)) ** 2.4) + 0.0095 * G(X - 0.0120, 0.0052) * G(z + 0.0462, 0.0062) - 0.004 * G(X - 0.0065, 0.0032) * G(z + 0.0545, 0.0028)
+def mouth(X, z, smile) = 0.0060 * G(X, 0.024) * G(z + 0.074, 0.017) + 0.0030 * G(X, 0.017) * G(z + 0.0695 - 0.0010 * G(X - 0.005, 0.004), 0.0032) - 0.0050 * max(0, 1 - (X / 0.025) ** 2) ** 0.7 * G(z + 0.0742 - smile * 0.0035 * (X / 0.024) ** 2, 0.0015) + 0.0042 * G(X, 0.0135) * G(z + 0.0800, 0.0040) - 0.0035 * G(X, 0.016) * G(z + 0.0895, 0.0040) - 0.0020 * G(X, 0.0026) * G(z + 0.062, 0.006)
+def cheeks(X, z, gaunt) = 0.0060 * G(X - 0.046, 0.019) * G(z + 0.022, 0.016) - gaunt * 0.0070 * G(X - 0.043, 0.014) * G(z + 0.062, 0.020) - 0.0024 * gaunt * G(X - 0.021 - (-0.045 - z) * 0.45, 0.0035) * G(z + 0.060, 0.016) - gaunt * 0.0018 * G(X - 0.020 - 0.3 * (-0.008 - z), 0.004) * G(z + 0.014, 0.005)
+def chin(X, z) = 0.0120 * G(X, 0.020) * G(z + 0.104, 0.013)
+def wrinkle(X, z, age) = age * 0.0011 * ss(0.055, 0.02, X) * ss(0.032, 0.040, z) * ss(0.078, 0.064, z) * sin((z + X * X * 1.2) * 620)
+def face(X, z, p) = socket(X, z) + eye(X, z, p[4]) + brow(X, z, p[2]) + nose(X, z) + mouth(X, z, p[0]) + cheeks(X, z, p[1]) + chin(X, z) + wrinkle(X, z, p[3])
+def jaw(z) = 1 - 0.24 * ss(-0.030, -0.118, z)
+def ex(s, f) = 0.0770 * sin(radians(f)) ** 0.66 * jaw(0.120 * cos(radians(f))) * sin(radians(s))
+def ey(s, f) = -0.0960 * sin(radians(f)) ** 0.70 * cos(radians(s)) * (1 - 0.22 * (cos(radians(s)) < 0) * ss(-0.01, -0.10, 0.120 * cos(radians(f))))
+def ez(f) = 0.120 * cos(radians(f))
+def hp(s, f, p) = (ex(s, f), ey(s, f) - face(abs(ex(s, f)), ez(f), p) * ss(80, 55, abs(s)), ez(f))
+# p = (smile, gaunt, frown, age, eye opening)
+def headskin(p) = loft([[hp(-180 + 360 * (i / 320.0) + 24 * sin(2 * pi * i / 320.0), f, p) for i in range(320)] for f in [178.5 - 177.0 * j / 260 for j in range(261)]]) | smooth(70)
+def ear(sd) = tube([(sd * 0.075, -0.004, -0.030), (sd * 0.081, -0.006, -0.010), (sd * 0.084, 0.002, 0.008), (sd * 0.085, 0.014, 0.010), (sd * 0.083, 0.021, -0.002), (sd * 0.079, 0.012, -0.018), (sd * 0.076, 0.000, -0.034)], [0.004, 0.005, 0.005, 0.005, 0.005, 0.005, 0.006], segs=10) | add(sphere(0.012, segs=16, rings=8) | scale(0.4, 0.9, 1.4) | move(sd * 0.077, 0.006, -0.008))
+# ---- hair: carved locks. sp: a point above the scalp at side angle s (0 front, 90 the figure's left), polar angle f
+def sp(s, f, o) = va((ex(s, f), ey(s, f), ez(f)), vk(vn((ex(s, f) / 0.6, ey(s, f) / 0.9, ez(f) / 1.4)), o))
+def _wave(u, n, a, ph) = a * sin(2 * pi * n * u + ph)
+# long lock: from the parting (s0,f0) round to the side angle se, then hanging to zend
+def _lk(s0, f0, se, zend, o, a, ph, u) = va(sp(mixf(s0, se, ss(0, 0.55, u)) , mixf(f0, 98, min(u / 0.55, 1)), mixf(0.001, o, ss(0, 0.4, u))) if u < 0.55 else va(vm(sp(se, 98, o), ((0.088 + o) * sin(radians(se)), -(0.080 + o) * cos(radians(se)) + 0.012, zend), (u - 0.55) / 0.45), (0, 0, 0)), (_wave(u, 3.2, a, ph) * cos(radians(se)) * ss(0.2, 0.6, u), _wave(u, 3.2, a, ph) * sin(radians(se)) * ss(0.2, 0.6, u), 0))
+def lock(s0, f0, se, zend, o, a, ph, r) = tube([_lk(s0, f0, se, zend, o, a, ph, j / 40.0) for j in range(41)], [r * (0.55 + 0.45 * sin(pi * min(1, 0.15 + j / 40.0)) ** 0.5) * (1 if j < 34 else 1 - 0.7 * (j - 34) / 6.0) for j in range(41)], segs=9)
+def scalp(o, fmax) = loft([[sp(360.0 * i / 90, f, o * ss(38, 75, abs(((360.0 * i / 90 + 180) % 360) - 180) + 60 * ss(62, 30, f)) - 0.004) for i in range(90)] for f in [fmax - (fmax - 1.5) * j / 40.0 for j in range(41)]]) | smooth(70)
+def _hs(sd, g) = sd * 4 if g > 0 else sd * 176
+def longhair(zend, a) = join([scalp(0.004, 112)] + [lock(_hs(sd, 44 - 88 * k / 17.0), max(3, abs(44 - 88 * k / 17.0)), sd * (64 + 112 * (k / 17.0) ** 0.9), zend + 0.02 * rand(k, seed=2), 0.009 + 0.004 * (k % 2), a, 1.98 * k, 0.0092) for k in range(18) for sd in (-1, 1)] + [lock(_hs(sd, 40 - 80 * k / 11.0), max(3, abs(40 - 80 * k / 11.0)), sd * (72 + 100 * k / 11.0), zend - 0.02 + 0.03 * rand(k, seed=5), 0.003, a, 1.7 * k, 0.011) for k in range(12) for sd in (-1, 1)]) | smooth(60)
+# a snail curl on the scalp, as on the kings and apostles of the early 13th century
+def _cu(c, n, e1, e2, r, h, dr, t) = va(c, va(vk(n, h * (0.2 + 0.8 * t)), va(vk(e1, r * (1 - 0.8 * t) * cos(dr * 2 * pi * 1.7 * t + 1)), vk(e2, r * (1 - 0.8 * t) * sin(dr * 2 * pi * 1.7 * t + 1)))))
+def _curl(c, n, e1, r, h, dr, w) = tube([_cu(c, n, e1, vx(n, e1), r, h, dr, t / 20.0) for t in range(21)], [w * (0.5 + 0.5 * min(1, t / 4.0)) for t in range(21)], segs=8)
+def curlat(c, n, r, dr) = _curl(c, n, vn(vx(n, (0.13, 0.2, 1))), r, r * 0.55, dr, r * 0.36)
+def _nr(s, f) = vn((ex(s, f) / 0.6, ey(s, f) / 0.9, ez(f) / 1.4))
+def hairline(s) = mixf(54, 118, ss(48, 74, abs(((s + 180) % 360) - 180)))
+def curlyhair(bald, r) = join([scalp(0.004, 112)] + [curlat(sp(s, f, 0.004), _nr(s, f), r * (0.92 + 0.2 * rand(int(s + 7 * f))), 1 if (int(s / 9) + int(f / 7)) % 2 == 0 else -1) for f in range(int(bald), 118, 13) for s in [360.0 * (k + 0.5 * (int(f / 13) % 2)) / max(3, int(0.56 * sin(radians(f)) / (2.0 * r))) for k in range(max(3, int(0.56 * sin(radians(f)) / (2.0 * r))))] if f < hairline(s)]) | smooth(60)
+# ---- beard: locks that spring from the jaw and hang to a point or two
+def ys(x, z) = -0.0960 * max(0.02, 1 - (abs(x) / (0.0800 * jaw(z))) ** 2.4) ** 0.5 * max(0.05, 1 - (z / 0.128) ** 4) ** 0.5
+def _bk(q, z0, L, o, a, ph, tip, u) = (0.070 * q * (1 - u * u * tip) + a * sin(5.5 * u * pi + ph) * (0.3 + 0.7 * u), mixf(ys(0.070 * q, z0) - o, -0.088 - o - 0.012 * sin(pi * u) + 0.028 * abs(q), ss(0, 0.55, u)), z0 - (L * (1 - 0.42 * abs(q)) ) * u)
+def blk(q, z0, L, o, a, ph, tip, r) = tube([_bk(q, z0, L, o, a, ph, tip, j / 32.0) for j in range(33)], [r * (0.5 + 0.5 * min(1, j / 5.0)) * (1 - 0.65 * ss(18, 32, j)) for j in range(33)], segs=9)
+def bz0(q) = -0.088 + 0.072 * ss(0.35, 1.0, abs(q))
+def beardmass(L) = sphere(0.05, segs=48, rings=24) | scale(0.92, 0.62, 0.70 + 3 * L) | move(0, -0.055, -0.095 - L * 0.38)
+def tash(sd, dn) = tube(spline([(sd * 0.003, -0.119, -0.0610), (sd * 0.016, -0.114, -0.0655), (sd * 0.029, -0.102, -0.0790), (sd * 0.034, -0.095, -0.0790 - dn)], 6), 0.0052, segs=9) | add(tube(spline([(sd * 0.004, -0.118, -0.0585), (sd * 0.020, -0.109, -0.0640), (sd * 0.036, -0.094, -0.0790), (sd * 0.043, -0.084, -0.0790 - dn)], 6), 0.0045, segs=9))
+def longbeard(L, a, tip) = join([beardmass(L), tash(1, 0.03), tash(-1, 0.03)] + [blk((k - 7) / 7.0, bz0((k - 7) / 7.0), L + 0.03, 0.002, a, 1.9 * k, tip, 0.0092) for k in range(15)] + [blk((k - 4.5) / 6.5, -0.092 + 0.05 * ss(0.3, 0.9, abs(k - 4.5) / 6.5), L + 0.018 * rand(k, seed=8), 0.010, a, 2.3 * k + 1, tip, 0.0088) for k in range(10)]) | smooth(60)
+def curlybeard(r, drop) = join([beardmass(drop * 0.4), tash(1, 0.012), tash(-1, 0.012)] + [curlat((0.074 * q * (1 - 0.35 * w), mixf(ys(0.074 * q, bz0(q)), -0.092 + 0.05 * q * q, min(1, w * 1.4)) - 0.002, bz0(q) - 0.004 - w * drop * (1 - 0.5 * abs(q))), vn((1.3 * q, -1 + 0.5 * q * q, -0.35 * w)), r, 1 if (k + int(3 * w)) % 2 == 0 else -1) for w in (0, 0.34, 0.68, 1.0) for k in range(9) for q in [(k - 4) / 4.0 * (1 - 0.25 * w)]]) | smooth(60)
+# ---- cloth. th: degrees round the body, 0 front, 90 the figure's left. z up from the soles
+RX = [.232,.224,.212,.203,.196,.190,.186,.184,.181,.176,.166,.158,.162,.173,.185,.128,.054,.050]
+RY = [.190,.180,.168,.158,.150,.146,.146,.146,.142,.134,.123,.117,.123,.130,.118,.082,.054,.050]
+def bx(z) = tab(RX, z * 10)
+def by(z) = tab(RY, z * 10)
+# a slight sway of the hips, and the free knee pressing forward
+def swx(z) = 0.016 * sin(pi * clamp(z / 1.5, 0, 1)) * SWAY
+def kneeb(th, z) = 0.040 * G(th - 24 * SWAY, 24) * G(z - 0.52, 0.20)
+def rnd(th, z, o) = (swx(z) + (bx(z) + o) * sin(radians(th)), -(by(z) + o) * cos(radians(th)), z)
+def tfold(th, z) = (0.005 + 0.036 * ss(1.02, 0.30, z)) * (rid(radians(th) * 5.5 + 1.1 * sin(radians(2 * th + 20 + 130 * SEED)) + 0.10 * sin(5 * z + th / 30)) + 0.35 * rid(radians(th) * 13 + 1.5 * sin(radians(3 * th)) + 2 * z))
+# above the belt the cloth blouses over it
+def blouse(z) = 0.020 * G(z - 1.115, 0.055) - 0.010 * G(z - 1.055, 0.018)
+# gathered at the neck, falling to the belt
+def neckfold(th, z) = 0.0115 * ss(1.09, 1.18, z) * ss(1.545, 1.49, z) * rid(radians(th) * (7.5 + 2.2 * ss(1.15, 1.5, z)) + 0.7 * sin(radians(2 * th + 60 * CHEST)) + 0.25 * sin(9 * z + th / 25)) + 0.003 * ss(1.40, 1.48, z) * rid(radians(th) * 17)
+def neckband() = tube([rnd(i * 7.5, 1.538 + 0.012 * cos(radians(i * 15)), 0.004) for i in range(49)], 0.0085, segs=10) | smooth(60)
+def tz(th, j, n, z0, z1) = mixf(z0 + 0.030 * G(abs(th) - 24, 14) + 0.007 * sin(radians(th * 11)), z1, j / (1.0 * n))
+def tunicpt(th, z) = rnd(th, z, tfold(th, z) + blouse(z) + neckfold(th, z) + kneeb(th, z) + 0.012 * G(z - 0.05, 0.05))
+def tunic(z0) = loft([[tunicpt(i * 1.0, tz(((i + 180) % 360) - 180, j, 230, z0, 1.545)) for i in range(360)] for j in range(231)]) | smooth(70)
+def belt() = sheet(rows=[[rnd(i * 4.0, z, 0.0075 + 0.003 * (abs(z - 1.055) < 0.009) + 0.4 * tfold(i * 4.0, z)) for i in range(90)] for z in (1.036, 1.044, 1.050, 1.060, 1.066, 1.074)], t=0.008, wrap_u=true) | smooth(40)
+# ---- the mantle: up over the left shoulder, round the back, under the right arm and across to the left forearm
+MT = [1.535,1.47,1.30,1.10,1.055,1.13,1.27,1.42,1.51,1.53,1.545,1.545,1.535]
+MB = [.13,.13,.15,.20,.29,.40,.50,.55,.44,.24,.15,.13,.13]
+def mt(th) = tab(MT, (th + 180) / 30.0)
+def mb(th) = tab(MB, (th + 180) / 30.0)
+def _tt(th) = (th - 4) / 66.0
+def _c(th, z) = z - SAG * _tt(th) ** 2 - 0.13 * _tt(th)
+def wd(th, z) = exp(-(abs(_tt(th)) / 1.12) ** 5) * ss(0.36, 0.55, _c(th, z)) * ss(1.20, 1.05, _c(th, z))
+def mfold(th, z) = wd(th, z) * (0.044 * rid(pi * _c(th, z) / LAM + 0.5 * sin(radians(3 * th + 50 * SEED)) + 0.6 + SEED) + 0.007 * rid(pi * _c(th, z) / 0.043 + 1)) + (1 - wd(th, z)) * (0.007 + 0.030 * ss(1.3, 0.5, z)) * (rid(radians(th) * 5 + 1.2 * sin(radians(2 * th + 70 + 90 * SEED)) + 0.25 * sin(4 * z)) + 0.3 * rid(radians(th) * 14 + 3 * z)) + 0.011 * ss(-20, 20, th) * ss(75, 45, th) * ss(1.12, 1.2, z) * rid((mt(th) - z) * 48)
+# the rolled upper edge across the body, and a fine turned hem
+def mroll(th, z) = 0.026 * ss(-120, -80, th) * ss(62, 30, th) * G(mt(th) - 0.026 - z, 0.030) * (0.75 + 0.25 * rid((mt(th) - z) * 110 + th / 9.0))
+def mhem(th, z) = 0.004 * (z - mb(th) < 0.012)
+def mpt(th, z) = rnd(th, z, 0.024 + 0.022 * ss(0.9, 0.4, z) + mfold(th, z) + mroll(th, z) + mhem(th, z) + kneeb(th, z) + 0.020 * G(abs(th) - 95, 30) * G(z - 1.36, 0.10))
+def mantle() = sheet(rows=[[mpt(-180 + i, mixf(mb(-180 + i) + 0.010 * sin(radians(i * 9)), mt(-180 + i), j / 200.0)) for i in range(360)] for j in range(201)], t=0.010, wrap_u=true) | smooth(70)
+# ---- a cloak worn open: fastened by a cord over the breast and thrown back behind the arms
+CA = [70,72,74,77,80,84,88,94,102,110,113,112,104,84,56,34]
+def _clt(s, z) = 180 + s * (180 - tab(CA, z * 10))
+def clpt(s, z) = rnd(_clt(s, z), z, 0.026 + 0.030 * ss(1.35, 0.5, z) + (0.004 + 0.030 * ss(1.40, 0.55, z)) * rid((_clt(s, z) - 180) / 57.3 * 5.5 + 1.1 * sin(radians(2 * _clt(s, z) + 110 * SEED)) + 0.3 * sin(4 * z)) + 0.010 * G(abs(s) - 0.985, 0.02))
+def cloak() = sheet(rows=[[clpt(-1 + i / 150.0, mixf(0.11 + 0.012 * sin(i * 0.35), 1.50, j / 160.0)) for i in range(301)] for j in range(161)], t=0.010) | smooth(70)
+def cloakcord() = join(tube([rnd(-36 + 6 * k, 1.455 - 0.020 * cos(radians((-36 + 6 * k) * 2.5)), 0.030) for k in range(13)], 0.0050, segs=8), [sphere(0.017, segs=24, rings=12) | scale(1, 0.5, 1) | move(rnd(a, 1.455, 0.036)[0], rnd(a, 1.455, 0.036)[1], 1.458) for a in (-38, 38)])
+# ---- sleeves: folds lie in crescents that gather at the elbow. path: points shoulder, elbow, wrist
+def _fr(T) = vn(vx(T, (1, 0.25, 0.1)))
+def _sl(P, T, r, s, k, amp, i) = va(P, va(vk(_fr(T), (r + amp * rid(k * s + 1.6 * cos(radians(i)) + 0.5 * sin(radians(2 * i)))) * cos(radians(i))), vk(vx(vn(T), _fr(T)), (r + amp * rid(k * s + 1.6 * cos(radians(i)) + 0.5 * sin(radians(2 * i)))) * sin(radians(i)))))
+def _dv(Q, j) = va(Q[min(j + 1, len(Q) - 1)], vk(Q[max(j - 1, 0)], -1))
+def _sr(Q, R, k, amp, u, dr) = [_sl(Q[int(u * (len(Q) - 1) + 0.5)], _dv(Q, int(u * (len(Q) - 1) + 0.5)), tab(R, u * (len(R) - 1.0)) + dr, u, k, amp * ss(0, 0.12, u) * (0.55 + 0.6 * G(u - 0.52, 0.16)), i * 7.5) for i in range(48)]
+# the cuff turns inward, so the wrist comes out of a hollow sleeve
+def _sleeve(Q, R, k, amp) = loft([_sr(Q, R, k, amp, j / 90.0, 0) for j in range(91)] + [_sr(Q, R, k, amp, 1.0, -0.005), _sr(Q, R, k, amp, 1.0, -0.010), _sr(Q, R, k, amp, 0.97, -0.014), _sr(Q, R, k, amp, 0.90, -0.020), _sr(Q, R, k, amp, 0.80, -0.030)]) | smooth(70)
+def sleeve(S, E, W, R, k, amp) = _sleeve(bezier([S, vm(S, E, 0.9), va(E, (0, 0.03, -0.035)), vm(E, W, 0.25), W], 90), R, k, amp)
+# ---- hands, made at the origin: wrist at 0, fingers up +z, palm faces -y, thumb toward +x
+# c: how far each finger curls (0 straight .. 1 closed), index first; th: thumb (out, across)
+def _fd(a) = (0, -sin(radians(a)), cos(radians(a)))
+def _f2(b, sp, a, l) = [b, va(b, rt(vk(_fd(a), l), sp)), va(va(b, rt(vk(_fd(a), l), sp)), rt(vk(_fd(a * 2.15), l * 0.66), sp)), va(va(va(b, rt(vk(_fd(a), l), sp)), rt(vk(_fd(a * 2.15), l * 0.66), sp)), rt(vk(_fd(a * 2.75), l * 0.52), sp))]
+def rt(v, sp) = (v[0] * cos(radians(sp)) + v[2] * sin(radians(sp)), v[1], v[2] * cos(radians(sp)) - v[0] * sin(radians(sp)))
+def finger(b, sp, a, l, r) = tube(resample(_f2(b, sp, a, l), 15, smooth=0.25), [r * (1.04 - 0.20 * j / 15.0 + 0.06 * G(j - 6, 1.2) + 0.05 * G(j - 10.5, 1)) for j in range(16)], segs=14, cap="round")
+def hand(c, spread, tout, tcur) = join(
+  sphere(0.040, segs=32, rings=16) | scale(0.98, 0.40, 1.12) | move(0, 0, 0.050),
+  tube([(0, 0.002, -0.06), (0, 0.002, 0.0), (0, 0, 0.03)], [0.024, 0.0235, 0.030], segs=24) | scale(1, 0.80, 1),
+  sphere(0.019, segs=20, rings=10) | scale(0.8, 0.8, 1.5) | move(0.024, -0.010, 0.036),
+  finger((0.0285, -0.001, 0.080), spread, 80 * c[0], 0.043, 0.0098), finger((0.0100, 0.001, 0.086), spread * 0.3, 80 * c[1], 0.047, 0.0100),
+  finger((-0.0095, 0.001, 0.083), -spread * 0.4, 80 * c[2], 0.044, 0.0097), finger((-0.0275, -0.001, 0.074), -spread, 80 * c[3], 0.035, 0.0086),
+  tube(resample([(0.022, -0.006, 0.022), (0.037 + 0.012 * tout, -0.014 - 0.012 * tcur, 0.050), (0.040 + 0.022 * tout - 0.018 * tcur, -0.018 - 0.026 * tcur, 0.077), (0.040 + 0.026 * tout - 0.034 * tcur, -0.020 - 0.032 * tcur, 0.098)], 14, smooth=0.2), [0.0155, 0.0145, 0.0135, 0.0125, 0.012, 0.0115, 0.0112, 0.0114, 0.0112, 0.0108, 0.0102, 0.0098, 0.0092, 0.0084, 0.0072], segs=14, cap="round")) | remesh(0.0026) | subsurf(1) | smooth(80)
+def foot(sd) = join(tube([(0, 0.055, 0.032), (0, 0.02, 0.040), (0, -0.03, 0.040), (0, -0.075, 0.030), (0, -0.118, 0.020), (0, -0.138, 0.015)], [0.028, 0.033, 0.037, 0.040, 0.036, 0.018], segs=28, cap="round") | scale(1.05, 1, 0.92) | move(0, 0, 0.002),
+  tube([(0, 0.03, 0.05), (0, 0.035, 0.20)], [0.034, 0.032], segs=20), sphere(0.0125, segs=20, rings=12) | scale(1.05, 2.3, 0.95) | move(-sd * 0.0225, -0.142, 0.0125),
+  [sphere(0.0092, segs=16, rings=10) | scale(0.95, 2.2 - 0.12 * k, 1.05) | move(sd * (-0.0045 + 0.0140 * k), -0.143 + 0.0055 * k * (1 + 0.35 * k), 0.0105) for k in range(4)]) | remesh(0.0032) | subsurf(1) | smooth(80)
+# ---- things every figure has
+def nimbus(r) = revolve([(0, 0), (r * 0.80, 0.004), (r * 0.84, 0.012), (r * 0.93, 0.012), (r * 0.97, 0.006), (r, 0.006), (r, 0.030), (0, 0.030)], segs=96) | add([box(r * 0.62, 0.007, 0.008) | move(r * 0.45, 0, 0.0025) | rot(0, 0, 15 * k) for k in range(24)]) | rot(-90, 0, 0) | move(0, -0.030, 0)
+def plinth(h) = revolve([(0, 0), (0.355, 0), (0.355, h * 0.62), (0.335, h * 0.70), (0.330, h * 0.78), (0.345, h * 0.86), (0.345, h), (0, h)], segs=8) | rot(0, 0, 22.5) | scale(1.0, 0.86, 1)
+
+# hands into the world. RH: the right hand, thumb up, fingers forward, palm to the figure's left. LH is its mirror.
+def RH(m, roll, pitch, yaw, P) = m | rot(0, 0, roll) | rot(0, -90, 0) | rot(0, 0, 90) | rot(pitch, 0, yaw) | move(P[0], P[1], P[2])
+def LH(m, roll, pitch, yaw, P) = m | scale(-1, 1, 1) | rot(0, 0, -roll) | rot(0, 90, 0) | rot(0, 0, -90) | rot(pitch, 0, yaw) | move(P[0], P[1], P[2])
+GRIP = (0.90, 0.92, 0.95, 1.0)
+# cloth that hangs from the covered forearm and ends in the zigzag hem of the period
+def _tri(x) = abs((x % 1.0) * 2 - 1)
+def _cas(X, Y, Z, w, L, n, s, v) = (X[0] + (X[1] - X[0]) * s + (0.014 + 0.034 * v ** 0.6) * cos(2 * pi * n * s) , Y + w * s * (1 - 0.12 * v) + 0.022 * v ** 0.5 * sin(4 * pi * n * s) + 0.007 * v ** 0.5 * rid(9 * pi * n * s + 1.5 * v), Z[0] + (Z[1] - Z[0]) * s - v * L * (0.62 + 0.38 * _tri(n * s + 0.5) * (1 - 0.45 * s)) * (1 - 0.42 * ss(0.55, 1, s)))
+def cascade(X, Y, Z, w, L, n) = sheet(rows=[[_cas(X, Y, Z, w, L, n, i / 90.0, j / 50.0) for i in range(91)] for j in range(51)], t=0.010) | smooth(60)
+# a clasped book, spine against the palm: made in the space of a hand
+def book(w, h, t) = join(box(h, w, t) | bevel(all, 0.004, segs=2), box(h * 0.94, w * 0.985, t * 0.70) | move(0, -0.004, 0),
+  [box(h * 0.80, 0.007, 0.007) | move(0, yy * w * 0.36, zz * t / 2 ) for yy in (-1, 1) for zz in (-1, 1)], [box(0.007, w * 0.72, 0.007) | move(xx * h * 0.40, 0, zz * t / 2) for xx in (-1, 1) for zz in (-1, 1)],
+  [sphere(0.0085, segs=20, rings=10) | scale(1, 1, 0.6) | move(xx * h * 0.40, yy * w * 0.36, zz * t / 2) for xx in (-1, 1) for yy in (-1, 1) for zz in (-1, 1)],
+  [torus(0.026, 0.004, segs=32, rings=10) | move(0, 0, zz * t / 2) for zz in (-1, 1)], [sphere(0.012, segs=20, rings=10) | scale(1, 1, 0.6) | move(0, 0, zz * t / 2) for zz in (-1, 1)])
+def inbook(m, t) = m | move(0, -0.092, 0.040)
+# a key along x: bow, collared stem, and a bit pierced with a cross
+def key(L) = join(tube([(-0.085, 0, 0), (L - 0.085, 0, 0)], 0.0068, segs=16), [torus(0.0155, 0.0048, segs=28, rings=10) | move(-0.100 + 0.0165 * cos(radians(a)), 0.0165 * sin(radians(a)), 0) for a in (45, 135, 225, 315)],
+  [cyl(r, 0.007, axis=x, segs=20) | move(xx, 0, 0) for (xx, r) in ((-0.070, 0.011), (-0.058, 0.009), (L - 0.150, 0.0105), (L - 0.085, 0.0095))],
+  box(0.052, 0.050, 0.010) | cut(box(0.030, 0.008, 0.03)) | cut(box(0.008, 0.030, 0.03)) | cut(box(0.008, 0.012, 0.03, at=(0.0, 0.024, 0))) | cut(box(0.012, 0.008, 0.03, at=(0.026, 0, 0))) | move(L - 0.117, 0.030, 0)) | smooth(40)
+
+# ---- hands at rest
+BLESS = (0.04, 0.07, 0.80, 0.92)
+HOLD = (0.20, 0.22, 0.24, 0.26)
+OPEN = (0.08, 0.10, 0.12, 0.16)
+# the raised right hand, palm forward: wrist at P
+def RUP(m, tip, turn, P) = m | rot(-tip, 0, turn) | move(P[0], P[1], P[2])
+# what a closed hand grips lies along x here, thumb end up once the hand is placed
+def inhand(m) = m | move(0, -0.032, 0.064)
+# ---- women: a veil over the hair, falling to the shoulders
+def _vw(s) = mixf(34, 190, ss(46, 74, abs(s)))
+def _vh(s, w, o) = sp(s, w, o * ss(3, 30, w) + 0.004) if w < 98 else vm(sp(s, 98, o + 0.004), ((0.110 + 0.034 * ((w - 98) / 92.0) ** 1.6) * sin(radians(s)), -(0.100 + 0.020 * ((w - 98) / 92.0)) * cos(radians(s)) + 0.018, -0.235), (w - 98) / 92.0)
+def _vf(s, w) = ss(60, 150, w) * 0.012 * rid(radians(s) * 7 + 0.02 * w) + 0.004 * ss(20, 60, w)
+def veil(o) = sheet(rows=[[va(_vh(s, _vw(s) * j / 70.0 + 1.5, o), (_vf(s, _vw(s) * j / 70.0) * sin(radians(s)), -_vf(s, _vw(s) * j / 70.0) * cos(radians(s)), 0)) for s in [-180 + 360 * i / 240.0 for i in range(240)]] for j in range(71)], t=0.006, wrap_u=true) | smooth(70)
+# ---- crowns and mitres, in the space of a head
+def crown(r, h, n) = join(pipe(r, r - 0.006, h * 0.45, segs=64) | scale(0.92, 1.12, 1), torus(r, 0.004, segs=64, rings=8, at=[(0, 0, -h * 0.20), (0, 0, h * 0.20)]) | scale(0.92, 1.12, 1),
+  [join(box(0.009, 0.006, h * 0.34) | move(0, 0, h * 0.34), sphere(0.0095, segs=16, rings=10) | scale(0.8, 0.5, 1.5) | move(0, 0, h * 0.62), sphere(0.0078, segs=14, rings=8, at=[(-0.0115, 0, h * 0.46), (0.0115, 0, h * 0.46)]) | scale(1, 0.5, 1)) | scale(r / 0.085) | move(0.92 * r * sin(radians(360 * k / n)), -1.12 * r * cos(radians(360 * k / n)), 0) for k in range(n)],
+  [sphere(0.0062, segs=14, rings=8) | move(0.92 * r * sin(radians(360 * (k + 0.5) / n)), -1.12 * r * cos(radians(360 * (k + 0.5) / n)), 0) for k in range(n)]) | smooth(50)
+def _mh(s) = 0.050 + 0.098 * abs(cos(radians(s))) ** 1.3
+def mitre() = sheet(rows=[[((0.082 - 0.012 * v * v) * sin(radians(3.0 * i)), -(0.103 - 0.030 * v * v) * cos(radians(3.0 * i)), 0.045 + _mh(3.0 * i) * v) for i in range(120)] for v in linspace(0, 1, 24)], t=0.007, wrap_u=true) | smooth(60)
+def mitreband() = join(sheet(rows=[[(0.0885 * sin(radians(3.0 * i)), -0.1095 * cos(radians(3.0 * i)), 0.045 + 0.022 * v) for i in range(120)] for v in (0, 1)], t=0.004, wrap_u=true), [tube([(0, -(0.110 - 0.030 * v * v) * sd, 0.045 + _mh(0) * v) for v in linspace(0, 0.97, 12)], 0.0055, segs=8) for sd in (-1, 1)]) | smooth(50)
+# ---- outer garments that hang straight. o: how far they stand from the body
+def _ov(th, z, o, a, n) = rnd(th, z, o + a * ss(1.35, 0.7, z) * rid(radians(th) * n + 0.8 * sin(radians(2 * th + 90 * SEED)) + 0.3 * sin(4 * z)) + 0.036 * ss(1.02, 0.30, z) + kneeb(th, z))
+def straightcoat(z0, o, a, n) = sheet(rows=[[_ov(-180 + 1.5 * i, mixf(z0, 1.545, j / 120.0), o, a, n) for i in range(240)] for j in range(121)], t=0.010, wrap_u=true) | smooth(70)
+def coatband(z, h, o, a, n) = sheet(rows=[[_ov(-180 + 3.0 * i, z + h * v, o + 0.007, a, n) for i in range(120)] for v in (0, 0.5, 1)], t=0.006, wrap_u=true) | smooth(60)
+def coatstripe(th, z0, z1, w, o, a, n) = sheet(rows=[[_ov(th + w * i, mixf(z0, z1, j / 60.0), o + 0.007, a, n) for i in (-1, -0.5, 0, 0.5, 1)] for j in range(61)], t=0.006) | smooth(60)
+def fringe(z, l, o, a, n) = join([tube([_ov(k * 4.0, z, o, a, n), va(_ov(k * 4.0, z, o, a, n), (0, 0, -l))], 0.0045, segs=6) for k in range(90)])
+# a bishop's chasuble: a bell caught up on both forearms, so its folds fall in deep points before and behind
+# degrees from the middle of the front or back, rounded so the folds turn there and do not crease
+def _chq(th) = sqrt((90 - abs(90 - abs(th))) ** 2 + 90) - 3
+def _chz(th) = mixf(0.56, 1.03, ss(8, 88, 90 - abs(90 - abs(th))) ) + 0.0
+def _cho(th, z) = 0.036 + 0.040 * ss(1.02, 0.30, z) + kneeb(th, z) + 0.105 * abs(sin(radians(th))) ** 1.5 * ss(1.50, 1.18, z)
+def _chf(th, z) = 0.034 * ss(1.42, 1.15, z) * exp(-(_chq(th) / 62.0) ** 4) * rid(pi * (z - 0.0070 * _chq(th)) / 0.125 + SEED) + 0.008 * rid(radians(th) * 9)
+def chpt(th, v) = rnd(th, mixf(_chz(th), 1.545, v), _cho(th, mixf(_chz(th), 1.545, v)) + _chf(th, mixf(_chz(th), 1.545, v)))
+def chasuble() = sheet(rows=[[chpt(-180 + i * 1.0, j / 170.0) for i in range(360)] for j in range(171)], t=0.010, wrap_u=true) | smooth(70)
+def palliumband() = join(sheet(rows=[[va(rnd(6 * i, mixf(0.62, 1.40, j / 60.0), 0), (0, -0.050 - _chf(6 * i, mixf(0.62, 1.40, j / 60.0)), 0)) for i in (-1.2, -0.6, 0, 0.6, 1.2)] for j in range(61)], t=0.007), tube([rnd(i * 7.5, 1.425 + 0.085 * ss(20, 130, abs(((i * 7.5 + 180) % 360) - 180)), 0.052) for i in range(49)], 0.016, segs=8) | scale(1, 1, 1)) | smooth(60)
+# ---- attributes that a hand grips, along x
+def staff(a, b, r) = tube([(a, 0, 0), (b, 0, 0)], r, segs=18, cap="round")
+def cross(h, w, t) = join(box(h, t, t), box(t, w, t) | move(h * 0.16, 0, 0)) | bevel(all, 0.0025)
+def sword(L) = join(loft([[(x, w * cos(radians(a)), 0.0052 * (1 if w > 0.004 else 0.4) * (1 - abs(cos(radians(a))) * 0.8) * (1 if sin(radians(a)) >= 0 else -1) + 0.0) for a in range(0, 360, 20)] for (x, w) in [(0.062, 0.027), (0.062 + L * 0.5, 0.0245), (0.062 + L * 0.90, 0.019), (0.062 + L * 0.97, 0.011), (0.062 + L, 0.0012)]]))
+def hilt() = join(tube([(0.055, -0.105, 0), (0.060, 0, 0), (0.055, 0.105, 0)], [0.0075, 0.0095, 0.0075], segs=12, cap="round"), tube([(-0.060, 0, 0), (0.055, 0, 0)], 0.0125, segs=16), cyl(0.028, 0.018, segs=32) | move(-0.082, 0, 0)) | smooth(50)
+def scroll(w, L) = join(sheet(rows=[[(w * u, -0.020 * sin(pi * v * 2.2) * v - 0.010, 0.030 - L * v) for u in (-0.5, -0.25, 0, 0.25, 0.5)] for v in linspace(0, 1, 40)], t=0.006), tube([(-w * 0.54, -0.030, 0.030), (w * 0.54, -0.030, 0.030)], 0.020, segs=20), tube([(-w * 0.52, -0.012, 0.030 - L), (w * 0.52, -0.012, 0.030 - L)], 0.013, segs=18)) | smooth(60)
+def shell_(r) = join([tube([(0, 0, -r * 0.55), (r * 0.98 * sin(radians(a)), -r * 0.30, -r * 0.55 + r * 1.45 * cos(radians(a)) )], [r * 0.07, r * 0.165], segs=10, cap="round") for a in (-58, -38, -19, 0, 19, 38, 58)], box(r * 0.62, r * 0.26, r * 0.2) | move(0, 0, -r * 0.55)) | smooth(60)
