@@ -122,9 +122,10 @@ export class MeshBuilder {
     const e = 1e-3, start = this.count
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const u = i / nu, v = j / nv, p = f(u, v)
-      const du = sub(f(Math.min(1, u + e), v), f(Math.max(0, u - e), v)), dv = sub(f(u, Math.min(1, v + e)), f(u, Math.max(0, v - e)))
-      let n = cross(du, dv)
-      const l = Math.hypot(...n) || 1
+      const facing = (u: number, v: number) => cross(sub(f(Math.min(1, u + e), v), f(Math.max(0, u - e), v)), sub(f(u, Math.min(1, v + e)), f(u, Math.max(0, v - e))))
+      let n = facing(u, v), l = Math.hypot(...n)
+      // Where an edge closes to a point, as in the middle of a fan, it faces the way of the surface just beside it.
+      if (l < 1e-12) { n = facing(u + (0.5 - u) * 0.04, v + (0.5 - v) * 0.04); l = Math.hypot(...n) || 1 }
       n = [n[0] / l, n[1] / l, n[2] / l]
       if (flip) n = [-n[0], -n[1], -n[2]]
       this.v(p, n, ...uv(u, v))
@@ -163,7 +164,18 @@ export class MeshBuilder {
     geo.dispose()
   }
 
+  /** Every corner must face some way, or the light on all that touches it is lost. One that does not is given the way of its largest face. */
+  private mend() {
+    const { pos, nor } = this, at = (i: number): Vec3 => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], lost = new Map<number, number>()
+    for (let i = 0; i < this.count; i++) if (!(Math.abs(nor[i * 3]) + Math.abs(nor[i * 3 + 1]) + Math.abs(nor[i * 3 + 2]) > 0.5)) { lost.set(i, 0); nor[i * 3] = nor[i * 3 + 2] = 0; nor[i * 3 + 1] = 1 }
+    if (lost.size) for (let t = 0; t < this.idx.length; t += 3) for (let k = 0; k < 3; k++) {
+      const i = this.idx[t + k], best = lost.get(i); if (best === undefined) continue
+      const a = at(this.idx[t]), n = cross(sub(at(this.idx[t + 1]), a), sub(at(this.idx[t + 2]), a)), l = Math.hypot(...n)
+      if (l > best && l > 1e-12) { lost.set(i, l); for (let q = 0; q < 3; q++) nor[i * 3 + q] = n[q] / l }
+    }
+  }
   build() {
+    this.mend()
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.count * 3), 3))
     g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, this.count * 3), 3))

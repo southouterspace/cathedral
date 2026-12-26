@@ -292,6 +292,8 @@ export class Viewer {
   }
 
   private painted: string[] = []
+  /** Light is gathered only through finished glass. */
+  private painting = false
   /** Repaints only the pictures that have changed, and lets the old glass stand until the new is ready. */
   private paintGlass = latest(async (s: Shape) => {
     const total = Object.values(s.sheets).reduce((n, x) => n + x.count, 0), kind = this.design.glass, G = this.materials.glass
@@ -304,8 +306,9 @@ export class Viewer {
     if (!jobs.length) return
     // Two pairs of hands: the light has first call on neither.
     const work = async (h: Hand) => { for (let j = jobs.shift(); j; j = jobs.shift()) { const data = await (j.plan ? h.run('window', j.plan, kind, j.seed, j.pictures) : h.run('hue', j.seed)); if (this.bay !== s) return; G.paint(j.layer, data); this.painted[j.layer] = j.key; this.stained = false; this.invalidate(3) } }
-    await Promise.all([this.painter, this.glazier].map(work))
-    if (this.lit) this.relight(300)
+    this.painting = true
+    try { await Promise.all([this.painter, this.glazier].map(work)) } finally { this.painting = false }
+    this.relight(300)
     this.stained = false; this.invalidate(3)
   }, () => {})
   private glazier = new Hand()
@@ -460,7 +463,7 @@ export class Viewer {
   lit = false
 
   private gather() {
-    if (this.view !== 'walk' || !this.bay || this.crash || this.lit || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
+    if (this.view !== 'walk' || !this.bay || this.crash || this.lit || this.painting || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
       const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', h = g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0

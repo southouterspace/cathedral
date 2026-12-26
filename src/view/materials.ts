@@ -212,11 +212,11 @@ export class Materials {
       const scattered = mix(t, vec3(dot(t, vec3(0.3, 0.5, 0.2))).mul(vec3(1.1, 1.02, 0.92)), 0.68).mul(this.glass.sky).mul(4)
       const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering)
       // The sky lies on it as on still water, most where it is seen aslant.
-      const n = normalWorldGeometry.normalize(), lean = dot(n, toEye), up = lean.mul(2).mul(n.y).sub(toEye.y), aslant = lean.abs().oneMinus().pow(4).mul(0.6).add(0.07)
+      const n = normalWorldGeometry.normalize(), lean = dot(n, toEye), up = lean.mul(2).mul(n.y).sub(toEye.y), aslant = lean.abs().oneMinus().max(0).pow(4).mul(0.6).add(0.07)
       const sheen = mix(vec3(0.05, 0.06, 0.04), mix(vec3(0.62, 0.7, 0.78), vec3(0.24, 0.4, 0.68), up.max(0)), smoothstep(-0.08, 0.06, up)).mul(aslant).mul(this.glass.sky)
       // From outside it is dark by day, and glows with the candles by night.
       const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen)
-      return mix(outside, inside, frontFacing.select(float(1), float(0)))
+      return frontFacing.select(inside, outside)
     })()
     if (collapsing) mat.positionNode = falling()
     this.made.set(collapsing, mat)
