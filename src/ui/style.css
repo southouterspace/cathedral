@@ -109,6 +109,7 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .walkbar .music { display: flex; gap: 5px; } .walkbar button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); }
 .walkbar label { display: flex; align-items: center; gap: 9px; color: var(--soft); } .walkbar b { color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; min-width: 38px; } .walkbar input { width: 150px; accent-color: var(--gold); }
 .caption { position: absolute; left: 50%; bottom: 92px; translate: -50% 0; width: min(620px, 88vw); margin: 0; text-align: center; font: 17px/1.5 'Iowan Old Style', Palatino, Georgia, serif; text-shadow: 0 1px 2px #000, 0 0 14px rgb(0 0 0 / .9), 0 0 34px rgb(0 0 0 / .8); animation: rise 1.6s ease-out; pointer-events: none; }
+.caption::before { content: ''; position: absolute; inset: -46px -110px -60px; z-index: -1; background: radial-gradient(closest-side, rgb(5 8 14 / .72), rgb(5 8 14 / .45) 55%, transparent); }
 .caption figcaption { font-size: 23px; } .caption p { margin: 5px 0; } .caption q { display: block; margin: 4px 0; } .caption cite { font-size: 14px; }
 @keyframes rise { from { opacity: 0; translate: -50% 12px; } }
 .now { position: absolute; right: 20px; bottom: 20px; margin: 0; max-width: 300px; text-align: right; font: italic 13px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--soft); text-shadow: 0 1px 3px #000; pointer-events: none; }

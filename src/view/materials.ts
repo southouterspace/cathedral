@@ -126,7 +126,7 @@ export class Materials {
 
   private build(collapsing: boolean) {
     const mat = new THREE.MeshStandardNodeMaterial() as N
-    mat.envNode = this.heaven.mul(this.indoors.at(positionWorld.add(normalWorldGeometry.mul(0.12))).oneMinus()).mul(0.62)
+    mat.envNode = this.heaven.mul(this.indoors.at(positionWorld.add(normalWorldGeometry.mul(0.12))).oneMinus()).mul(0.8)
     const { part, layer, tone } = kindOfVertex(), at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.

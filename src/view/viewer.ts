@@ -14,6 +14,7 @@ import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
+import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
 import { disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
 import { follow, way, type Station } from './procession'
@@ -99,6 +100,7 @@ export class Viewer {
   private sharp = 1
   private crash: { t: number; cause: PartId } | null = null
   private exposure = uniform(1) as N
+  private bloomed = uniform(0.3) as N; private contrast = uniform(1.12) as N
   private haze = uniform(0.03) as N
   private showForces = true; private showGeometry = true
   private framed = new Set<string>()
@@ -116,7 +118,8 @@ export class Viewer {
     s.mapSize.set(4096, 4096); s.bias = -0.0004; s.normalBias = 0.035; s.autoUpdate = false; s.radius = 1.4
     ;(this.sun as N).colorNode = Fn(() => (this.materials.glass.sunColor as N).mul(this.materials.glass.tint((TSL as N).positionWorld)))()
     this.ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#8b8a6c', roughness: 1, transparent: true }))
-    ;(this.ground.material as N).envNode = this.materials.heaven.mul(0.62)
+    ;(this.ground.material as N).envNode = this.materials.heaven.mul(0.8)
+    ;(this.ground.material as N).colorNode = meadow()
     ;(this.ground.material as N).opacityNode = smoothstep(390, 150, (TSL as N).positionWorld.xz.length())
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
     this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, ...this.lamps)
@@ -283,6 +286,7 @@ export class Viewer {
     }
     this.ground.visible = this.view === 'model' || this.view === 'walk'
     this.wires.visible = wire
+    ;(this.scene as N).backgroundNode = drawing || wire ? null : this.heaven?.node ?? null
   }
 
   setAnalysis(a: Analysis) {
@@ -347,11 +351,12 @@ export class Viewer {
     G.sun.value.copy(dir); G.sunColor.value.copy(L.sun).multiplyScalar(9 * L.power); G.sky.value = L.level
     this.sun.visible = L.power > 0.001
     const old = this.scene.background as THREE.Texture | null, tex = skyTexture(dir)
-    this.scene.background = tex; this.materials.heaven.value = tex
+    this.scene.background = tex; this.materials.heaven.value = tex; this.heaven ??= new Heaven(tex); this.heaven.set(dir, tex)
     if (old) setTimeout(() => old.dispose(), 1000)
     this.castSun(); this.relight(120); this.mood(); this.invalidate(4)
   }
 
+  private heaven?: Heaven
   /** 1 under the vaults, 0 under the sky. */
   private shade = 1
   private mood(at?: number) {
@@ -359,6 +364,7 @@ export class Viewer {
     if (this.grid) this.grid.visible = inside
     const sky = this.materials.glass.sky.value, dim = 2.1 / Math.max(0.35, sky), bright = 0.62 / Math.max(0.4, sky)
     // Eyes grow used to the dark by steps of light, not of brightness.
+    this.bloomed.value = 0.05 + 0.27 * this.shade; this.contrast.value = 1.26 - 0.14 * this.shade
     this.exposure.value = Math.exp(Math.log(bright) + (Math.log(dim) - Math.log(bright)) * this.shade)
   }
 
@@ -757,7 +763,6 @@ export class Viewer {
     const over = (base: N) => { const o = pass(this.overlay, cam, { samples: 4 }).getTextureNode(); return vec4(mix(base.rgb, plain(vec4(o.rgb.div(o.a.max(0.001)), 1)).rgb, o.a), 1) }
     const beauty = pass(this.scene, cam)
     if (kind.startsWith('wire')) {
-      this.scene.backgroundNode = null
       const c = pass(this.wires as unknown as THREE.Scene, cam, { samples: 4 }).getTextureNode()
       return over(vec4(plain(vec4(vec3(0.004, 0.008, 0.016).add(c.rgb), 1)).rgb, 1))
     }
@@ -771,10 +776,10 @@ export class Viewer {
       const air = gaussianBlur(rtt(this.beams(depth, cam), null, null, { resolutionScale: 0.25, type: THREE.HalfFloatType } as never), vec2(1), 2) as N
       c = c.add(air.rgb)
     }
-    const glow = bloom(vec4(c, 1), kind === 'walk' ? 0.32 : 0.06, 0.75, 0.55) as N
+    const glow = bloom(vec4(c, 1), 0.3, 0.75, 0.55) as N; glow.strength = this.bloomed
     const out = fxaa(renderOutput(vec4(c.add(glow.rgb).mul(this.exposure), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace)) as N
     // A little more depth than the neutral film gives.
-    const graded = Fn(() => { const v = out.rgb.toVar(), l = dot(v, vec3(0.2126, 0.7152, 0.0722)); return mix(vec3(l), v, 1.16).sub(0.5).mul(kind === 'walk' ? 1.12 : 1.24).add(0.5).clamp(0, 1) })()
+    const graded = Fn(() => { const v = out.rgb.toVar(), l = dot(v, vec3(0.2126, 0.7152, 0.0722)); return mix(vec3(l), v, 1.16).sub(0.5).mul(this.contrast).add(0.5).clamp(0, 1) })()
     return over(vec4(graded, 1))
   }
 
