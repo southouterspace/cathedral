@@ -75,15 +75,16 @@ export class Still {
     v.suspended = true
     v.renderer.toneMapping = THREE.AgXToneMapping; v.renderer.toneMappingExposure = v.exposureNow * 1.05
     const panes = new Map<THREE.Texture, THREE.MeshStandardMaterial>()
-    for (const { mesh, piece } of v.stones()) {
-      let material = v.materials.look(v.currentDesign, piece.part, piece.finish).still as THREE.MeshStandardMaterial
+    for (const { matrix, piece } of v.stones()) {
+      let material = await v.materials.still(v.currentDesign, piece.part, piece.finish)
+      if (this.stopped) return
       if (piece.finish === 'glass' && inside) {
         const map = v.materials.paneMap(piece.part)
         if (!panes.has(map)) { const m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: BALANCE, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(map, m); this.own.push(m) }
         material = panes.get(map)!
       }
       const m = new THREE.Mesh(piece.geometry, material)
-      m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrixWorld); m.matrixWorld.copy(mesh.matrixWorld)
+      m.matrixAutoUpdate = false; m.matrix.copy(matrix); m.matrixWorld.copy(matrix)
       ;(m as N).visibleToShadowRays = piece.finish !== 'glass'
       scene.add(m)
     }
@@ -108,6 +109,7 @@ export class Still {
     T.addEventListener('progress', e => { count = e.samples?.avg ?? count; this.onState?.({ stage: e.stage, progress: e.progress ?? 0, samples: Math.round(count) }) })
     T.addEventListener('complete', () => this.onState?.({ stage: 'done', progress: 1, samples }))
     this.onState?.({ stage: 'building', progress: 0, samples: 0 })
+    if (this.stopped) return
     await tracer.setScene(scene, v.persp)
     // At most two passes wait on the graphics processor, so that Save and Back answer at once however slow it is.
     const queue = (v.renderer as N).backend.device.queue as GPUQueue

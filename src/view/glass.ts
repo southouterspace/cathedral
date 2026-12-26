@@ -1,4 +1,3 @@
-import * as THREE from 'three/webgpu'
 import type { BayDesign } from '../model/params'
 import type { TraceryPlan } from '../build/shapes'
 
@@ -13,7 +12,7 @@ const PALETTE: Record<Kind, { ground: string[]; field: string[]; accent: string[
 
 /** Paints one window as leaded pot-metal glass: a mosaic ground, stacked medallions, a border, and petalled roses. */
 export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
-  const c = document.createElement('canvas'); c.width = GW; c.height = GH
+  const c = new OffscreenCanvas(GW, GH)
   const g = c.getContext('2d', { willReadFrequently: true })!, P = PALETTE[kind]
   let s = seed * 7919 + 17
   const rnd = () => ((s = (Math.imul(s, 48271) >>> 0) % 2147483647) / 2147483647)
@@ -82,12 +81,4 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1) {
   }
   g.putImageData(img, 0, 0)
   return c
-}
-
-export function windowTexture(plan: TraceryPlan, kind: Kind, seed: number) {
-  const t = new THREE.CanvasTexture(paintWindow(plan, kind, seed))
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
-  return t
 }

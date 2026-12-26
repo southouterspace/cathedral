@@ -3,13 +3,15 @@ import * as TSL from 'three/tsl'
 import type { Finish, Part } from '../build/bay'
 import type { TraceryPlan } from '../build/shapes'
 import type { BayDesign, Dims } from '../model/params'
+import { LAYERS, PARTS, stoneOf, surfaceFor, TONES, toneOf } from '../build/stone'
 import { MATERIALS } from '../structure/materials'
-import { surface, surfaceFor } from './textures'
+import { TILE } from './surfaces'
+import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, fract, materialColor, max, min, mix, mx_noise_float, normalView, positionLocal, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, fract, materialColor, max, min, mix, normalMap, normalView, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
 
 /** The windows as the sun sees them. Any point indoors can ask what colour the light has when it arrives. */
 export class GlassLight {
@@ -60,95 +62,120 @@ const falling = Fn(() => {
   const drop = min(t.mul(t).mul(4.9), max(c.y.sub(rest), 0)), land = max(c.y.sub(rest), 0).div(4.9).sqrt()
   const air = min(t, land), spin = air.mul(r.z.mul(2.2).add(0.4))
   const axis = vec3(r.x.sub(0.5), 0.15, r.y.sub(0.5)).normalize(), loose = smoothstep(0, 0.22, t)
-  const size = kind.lessThan(0.5).select(float(1), kind.lessThan(1.5).select(loose.oneMinus(), loose)), q = positionLocal.sub(c.xyz).mul(size)
+  const size = kind.lessThan(0.5).select(float(1), kind.lessThan(1.5).select(loose.oneMinus(), loose)), q = positionGeometry.sub(c.xyz).mul(size)
   const turned = q.mul(cos(spin)).add(cross(axis, q).mul(sin(spin))).add(axis.mul(dot(axis, q)).mul(cos(spin).oneMinus()))
   const drift = vec3(r.x.sub(0.5).mul(2.4), 0, r.y.sub(0.5).mul(2.4)).mul(air)
-  return c.xyz.add(turned).add(drift).sub(vec3(0, drop, 0))
+  const p = c.xyz.add(turned).add(drift).sub(vec3(0, drop, 0)), place = attribute('place', 'vec3')
+  // Every copy of the bay falls by itself, so its place in the nave is applied last.
+  return vec3(p.x.mul(place.y).add(p.z.mul(place.z)), p.y, p.z.mul(place.y).sub(p.x.mul(place.z)).add(place.x))
 })
-
-export interface Look { live: THREE.Material; collapse: THREE.Material; still: THREE.Material }
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
+const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(t === 'lead' ? '#8e979c' : t === 'paving' ? '#cfc4ad' : MATERIALS[t].tone)
+/** Average squared albedo of each surface, for light that has already lost its detail. */
+const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }
+
+const kindOfVertex = () => {
+  const k = round(varying(attribute('kind', 'float'))).toInt().toConst()
+  return { part: k.bitAnd(15), layer: k.shiftRight(4).bitAnd(15), tone: k.shiftRight(8) }
+}
+
 export class Materials {
   glass = new GlassLight()
-  private cache = new Map<string, Look>()
-  private tints = new Map<Part, { color: N; amount: N }>()
-  private draws = new Map<string, THREE.MeshBasicNodeMaterial>()
+  /** xyz: colour laid over a part, w: how strongly. */
+  private marks = PARTS.map(() => new THREE.Vector4(1, 1, 1, 0))
+  private marksNode: N = uniformArray(this.marks, 'vec4')
+  private tones: N = uniformArray(TONES.map(toneColour), 'color')
+  private tiles: N = uniformArray(LAYERS.map(l => 1 / TILE[l]), 'float')
+  private means: N = uniformArray(LAYERS.map(l => MEAN[l]), 'float')
+  private noise = noiseVolume()
+  private panes = new Map<string, THREE.Material>()
   /** The drawing keeps only what lies beyond this plane: dot(n, p) > w. */
   cut: N = uniform(new THREE.Vector4(0, 0, 1, -1e6))
   slab: N = uniform(new THREE.Vector4(0, 0, 1, 1e6))
 
-  mark(part: Part) {
-    let t = this.tints.get(part)
-    if (!t) this.tints.set(part, (t = { color: uniform(new THREE.Color('#e2523f')), amount: uniform(0) }))
-    return t
-  }
+  mark(part: Part, colour: string, amount: number) { const c = new THREE.Color(colour); this.marks[PARTS.indexOf(part)].set(c.r, c.g, c.b, amount) }
+  private marked = (base: N, part: N, strength: number) => { const m = this.marksNode.element(part); return mix(base, m.xyz, m.w.mul(strength).min(1)) }
 
-  stoneOf(d: BayDesign, part: Part) {
-    return part === 'pier' || part === 'arcade' ? d.pierStone : part === 'vault' ? d.vaultStone : part === 'buttress' || part === 'flyer' ? d.buttressStone : d.pierStone === 'oak' ? 'limestone' : d.pierStone
+  private build(collapsing: boolean) {
+    const mat = new THREE.MeshStandardNodeMaterial() as N
+    const { part, layer, tone } = kindOfVertex(), at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
+    const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
+    // Damp and soot settle low on the walls and in long streaks.
+    const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
+    mat.colorNode = this.marked(texel.rgb.mul(texel.rgb).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55)
+    mat.roughnessNode = texel.a
+    mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), float(0))
+    mat.normalNode = normalMap(texture(normalStack, at).depth(layer))
+    if (collapsing) mat.positionNode = falling()
+    return mat as THREE.Material
   }
+  /** The one stone that dresses the whole building. */
+  stone = this.build(false)
+  /** Made only when something first falls. */
+  private loose?: THREE.Material
+  get rubble() { return (this.loose ??= this.build(true)) }
 
-  look(d: BayDesign, part: Part, finish: Finish): Look {
-    if (finish === 'glass') return this.pane(part)
-    const stone = this.stoneOf(d, part), id = surfaceFor(stone, finish), key = `${id}|${stone}|${part}`
-    const hit = this.cache.get(key)
+  /** Fills the depth first, so that no hidden stone is ever lit. */
+  depth = (() => {
+    const m = new THREE.MeshBasicNodeMaterial()
+    m.colorWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1
+    return m
+  })()
+
+  /** Matt stone for the double that gathers bounced light. */
+  plain = (() => {
+    const m = new THREE.MeshLambertNodeMaterial() as N, { layer, tone } = kindOfVertex()
+    m.colorNode = this.tones.element(tone).mul(this.means.element(layer))
+    return m as THREE.Material
+  })()
+
+  wire = (() => {
+    const m = new THREE.LineBasicNodeMaterial({ transparent: true, opacity: 0.16, depthWrite: false }) as N, { part } = kindOfVertex()
+    m.colorNode = this.marked(vec3(0.42, 0.6, 0.85), part, 1.6)
+    return m as THREE.Material
+  })()
+
+  private stills = new Map<string, THREE.MeshStandardMaterial>()
+  async still(d: BayDesign, part: Part, finish: Finish) {
+    if (finish === 'glass') return new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.3, side: THREE.DoubleSide })
+    const id = surfaceFor(stoneOf(d, part), finish), tone = toneOf(d, part, finish), key = id + tone, hit = this.stills.get(key)
     if (hit) return hit
-    const s = surface(id), tone = new THREE.Color(finish === 'lead' ? '#8e979c' : finish === 'paving' ? '#cfc4ad' : MATERIALS[stone].tone)
-    const base = { map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap, color: tone, roughness: 1, metalness: finish === 'lead' ? 0.35 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide }
-    const m = this.mark(part)
-    const build = (collapsing: boolean) => {
-      const mat = new THREE.MeshStandardNodeMaterial(base) as N
-      const big = mx_noise_float(positionWorld.mul(0.21)).mul(0.5).add(mx_noise_float(positionWorld.mul(vec3(1.3, 0.35, 1.3))).mul(0.35))
-      // Damp and soot settle low on the walls and in long streaks.
-      const age = big.mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
-      mat.colorNode = mix(materialColor.mul(texture(s.map)).rgb.mul(vec3(age, age.mul(0.995), age.mul(0.98))), m.color, m.amount.mul(0.55))
-      if (collapsing) mat.positionNode = falling()
-      return mat as THREE.Material
-    }
-    const look = { live: build(false), collapse: build(true), still: new THREE.MeshStandardMaterial(base) }
-    this.cache.set(key, look)
-    return look
+    const m = new THREE.MeshStandardMaterial({ ...(await flatSurface(id)), color: toneColour(tone), roughness: 1, metalness: finish === 'lead' ? 0.35 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
+    this.stills.set(key, m)
+    return m
   }
 
   paneMap(part: Part): THREE.Texture { return (part === 'aisle' ? this.glass.lowTex : part === 'wall' ? this.glass.endTex : this.glass.highTex).value }
 
-  private pane(part: Part): Look {
-    const key = `glass|${part}`, hit = this.cache.get(key)
+  pane(part: Part, collapsing = false): THREE.Material {
+    const key = `${part}|${collapsing}`, hit = this.panes.get(key)
     if (hit) return hit
     const tex = part === 'aisle' ? this.glass.lowTex : part === 'wall' ? this.glass.endTex : this.glass.highTex
-    const build = (collapsing: boolean) => {
-      const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }) as N
-      mat.colorNode = Fn(() => {
-        const t = tex.sample((TSL as N).uv()).rgb, toEye = cameraPosition.sub(positionWorld).normalize()
-        // Seen from within, the window is as bright as the sky behind it, and brighter towards the sun.
-        const face = max(dot(this.glass.sun, toEye.negate()), 0), glow = this.glass.sky.mul(face.pow(3).mul(1.6).add(1.15))
-        // Pale glass, scratches and grime scatter plain daylight too, which keeps the bounced light from turning to one hue.
-        const scattered = mix(t, vec3(dot(t, vec3(0.3, 0.5, 0.2))).mul(vec3(1.1, 1.02, 0.92)), 0.68).mul(this.glass.sky).mul(4)
-        const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering), outside = t.mul(0.05).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky))
-        return mix(outside, inside, frontFacing.select(float(1), float(0)))
-      })()
-      if (collapsing) mat.positionNode = falling()
-      return mat as THREE.Material
-    }
-    const look = { live: build(false), collapse: build(true), still: new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.3, side: THREE.DoubleSide }) }
-    this.cache.set(key, look)
-    return look
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }) as N
+    mat.colorNode = Fn(() => {
+      const t = tex.sample(uv()).rgb, toEye = cameraPosition.sub(positionWorld).normalize()
+      // Seen from within, the window is as bright as the sky behind it, and brighter towards the sun.
+      const face = max(dot(this.glass.sun, toEye.negate()), 0), glow = this.glass.sky.mul(face.pow(3).mul(1.6).add(1.15))
+      // Pale glass, scratches and grime scatter plain daylight too, which keeps the bounced light from turning to one hue.
+      const scattered = mix(t, vec3(dot(t, vec3(0.3, 0.5, 0.2))).mul(vec3(1.1, 1.02, 0.92)), 0.68).mul(this.glass.sky).mul(4)
+      const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering), outside = t.mul(0.05).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky))
+      return mix(outside, inside, frontFacing.select(float(1), float(0)))
+    })()
+    if (collapsing) mat.positionNode = falling()
+    this.panes.set(key, mat)
+    return mat
   }
 
   /** Flat colour plus a normal, from which the drawing pass finds its lines. Cut faces are marked so they can be inked solid. */
-  draw(part: Part, finish: Finish) {
-    const key = finish === 'glass' ? 'glass' : part
-    let mat = this.draws.get(key)
-    if (mat) return mat
-    const m = this.mark(part)
-    mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-    const n = mat as N
+  private drawing(glass: boolean) {
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), n = mat as N
     n.maskNode = dot(positionWorld, this.cut.xyz).greaterThan(this.cut.w).and(dot(positionWorld, this.slab.xyz).lessThan(this.slab.w))
-    const cutFace = frontFacing.select(float(0), float(finish === 'glass' ? 0 : 1))
-    n.colorNode = mix(vec3(finish === 'glass' ? 0.5 : 1), m.color, m.amount)
-    n.mrtNode = (TSL as N).mrt({ output: (TSL as N).output, normal: vec4(normalView.mul(0.5).add(0.5), cutFace) })
-    this.draws.set(key, mat)
+    n.colorNode = glass ? vec3(0.5) : this.marked(vec3(1), kindOfVertex().part, 1)
+    n.mrtNode = (TSL as N).mrt({ output: (TSL as N).output, normal: vec4(normalView.mul(0.5).add(0.5), glass ? float(0) : frontFacing.select(float(0), float(1))) })
     return mat
   }
+  drawn = this.drawing(false)
+  drawnGlass = this.drawing(true)
 }

@@ -1,7 +1,10 @@
-import * as THREE from 'three/webgpu'
+import * as THREE from 'three'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
 import type { PartId } from '../structure/analyse'
-import type { Part } from '../build/bay'
+import type { BayDesign } from '../model/params'
+import { buildBay, type Part } from './bay'
+import { kindOf } from './stone'
+import type { SetName } from './pack'
 
 /** What loses its support when a part gives way, and how long after the first crack it goes. */
 const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
@@ -12,10 +15,10 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   pier: { pier: 0, arcade: 0.25, triforium: 0.4, wall: 0.5, window: 0.6, vault: 0.55, aisle: 0.7, flyer: 0.9, roof: 1 },
   ground: { pier: 0, arcade: 0.3, buttress: 0.5, triforium: 0.5, wall: 0.6, window: 0.7, vault: 0.7, aisle: 0.8, flyer: 0.6, roof: 1.1 },
 }
-export const falls = (cause: PartId, part: Part) => ORDER[cause][part]
+const falls = (cause: PartId, part: Part) => ORDER[cause][part]
 
 /** Cuts a mesh into loose stones: triangles that share a cell of space move together. */
-export function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9) {
+function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9): Broken {
   // Long faces are broken up first, or they would fall as splinters.
   const g = new TessellateModifier(cell * 1.3, 6).modify(src.toNonIndexed()), P = g.attributes.position, n = P.count
   const ids = new Int32Array(n / 3), sums: number[][] = [], keys = new Map<string, number>()
@@ -52,9 +55,42 @@ export function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean
     }
     box.dispose()
   }
-  const out = new THREE.BufferGeometry()
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  out.setAttribute('chunk', new THREE.BufferAttribute(chunk, 4)); out.setAttribute('chunkSeed', new THREE.BufferAttribute(seed, 4)); out.setAttribute('chunkKind', new THREE.BufferAttribute(kind, 1))
   g.dispose()
+  return { pos, nor, uv, chunk, seed, tag: kind }
+}
+
+/** Stones that stay up are given a fall that never begins. */
+function stand(src: THREE.BufferGeometry): Broken {
+  const g = src.toNonIndexed(), n = g.attributes.position.count, chunk = new Float32Array(n * 4)
+  for (let i = 0; i < n; i++) chunk[i * 4 + 3] = 1e6
+  return { pos: g.attributes.position.array as Float32Array, nor: g.attributes.normal.array as Float32Array, uv: g.attributes.uv.array as Float32Array, chunk, seed: new Float32Array(n * 4), tag: new Float32Array(n) }
+}
+
+interface Broken { pos: Float32Array; nor: Float32Array; uv: Float32Array; chunk: Float32Array; seed: Float32Array; tag: Float32Array }
+export type Rubble = Broken & { kind: Float32Array }
+export interface Wreck { stone: Partial<Record<SetName, Rubble>>; glass: Partial<Record<'window' | 'aisle', Rubble>>; transfer: ArrayBuffer[] }
+
+/** The whole bay broken for one cause, with everything that goes together in one mesh. */
+export function shatterPacked(d: BayDesign, cause: PartId): Wreck {
+  const b = buildBay(d), out: Wreck = { stone: {}, glass: {}, transfer: [] }
+  const join = (list: { b: Broken; kind: number }[]): Rubble => {
+    const total = list.reduce((s, x) => s + x.b.tag.length, 0)
+    const r: Rubble = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), uv: new Float32Array(total * 2), chunk: new Float32Array(total * 4), seed: new Float32Array(total * 4), tag: new Float32Array(total), kind: new Float32Array(total) }
+    let v = 0
+    for (const { b: x, kind } of list) {
+      r.pos.set(x.pos, v * 3); r.nor.set(x.nor, v * 3); r.uv.set(x.uv, v * 2); r.chunk.set(x.chunk, v * 4); r.seed.set(x.seed, v * 4); r.tag.set(x.tag, v); r.kind.fill(kind, v, v + x.tag.length); v += x.tag.length
+    }
+    out.transfer.push(...Object.values(r).map(a => a.buffer as ArrayBuffer))
+    return r
+  }
+  for (const set of ['frame', 'panel', 'centre'] as const) {
+    const stone: { b: Broken; kind: number }[] = []
+    for (const p of b[set]) {
+      const at = falls(cause, p.part), glass = p.finish === 'glass'
+      const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead')
+      if (glass) out.glass[p.part === 'aisle' ? 'aisle' : 'window'] = join([{ b: x, kind: 0 }]); else stone.push({ b: x, kind: kindOf(d, p.part, p.finish) })
+    }
+    out.stone[set] = join(stone)
+  }
   return out
 }

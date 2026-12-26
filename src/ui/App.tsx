@@ -14,6 +14,7 @@ import { analyse, type Analysis, type PartId } from '../structure/analyse'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
 import { isDrawing, Viewer, type View } from '../view/viewer'
+import { Hand, latest } from '../work/client'
 import { partOf, sectionOf, SECTIONS, sectionFor, type Section } from './controls'
 import { Dials, metres, SunDials } from './Dials'
 
@@ -55,13 +56,15 @@ export default function App() {
     return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
   }, [])
 
-  // The stone follows the hand at once; the arithmetic of the forces follows a moment later.
+  // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
     if (ready !== 'yes') return
     const a = requestAnimationFrame(() => viewer.current?.setDesign(design))
     return () => cancelAnimationFrame(a)
   }, [design, ready])
-  useEffect(() => { const t = setTimeout(() => setAnalysis(analyse(design)), 70); return () => clearTimeout(t) }, [design])
+  const statics = useRef<((d: BayDesign) => void) | null>(null)
+  useEffect(() => { const h = new Hand(); statics.current = latest((d: BayDesign) => h.run('forces', d), setAnalysis); return () => h.end() }, [])
+  useEffect(() => { statics.current?.(design) }, [design])
   useEffect(() => { const t = setTimeout(() => save({ design, versions }), 300); return () => clearTimeout(t) }, [design, versions])
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view) }, [view, ready])
@@ -83,7 +86,7 @@ export default function App() {
     const now = analyse(design); setAnalysis(now)
     const fell = now.status === 'fails'
     setVerdict({ fell, analysis: now })
-    if (fell) { viewer.current?.collapse(now.worst.part); if (isDrawing(view) || view === 'wire') setView('model') }
+    if (fell) { void viewer.current?.collapse(now.worst.part); if (isDrawing(view) || view === 'wire') setView('model') }
   }
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design }]); setNotice(`Saved as Version ${n}`) }

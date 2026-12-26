@@ -9,9 +9,19 @@ type V = [number, number, number]
 const run = (pts: V[]) => pts.slice(1).flatMap((p, i) => [...pts[i], ...p])
 const circle = (r: number, at: (x: number, y: number) => V, n = 96) => run(Array.from({ length: n + 1 }, (_, i) => at(Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r)))
 
-function lines(pos: number[], color: string, width: number, opacity = 1, dash = 0) {
+/** Lines are redrawn at every touch of a slider, so their pens are kept. */
+const pens = new Map<string, THREE.Line2NodeMaterial>()
+function pen(color: string, width: number, opacity: number, dash: number) {
+  const key = [color, width, opacity, dash].join(), hit = pens.get(key)
+  if (hit) return hit
   const mat = new THREE.Line2NodeMaterial({ color, linewidth: width, transparent: true, opacity, depthTest: false, dashed: dash > 0 } as never)
   if (dash) { mat.dashSize = dash; mat.gapSize = dash * 0.7 }
+  pens.set(key, mat)
+  return mat
+}
+
+function lines(pos: number[], color: string, width: number, opacity = 1, dash = 0) {
+  const mat = pen(color, width, opacity, dash)
   const o = new LineSegments2(new LineSegmentsGeometry().setPositions(pos), mat)
   if (dash) o.computeLineDistances()
   o.frustumCulled = false
@@ -66,6 +76,6 @@ export function ribLines(g: Dims) {
 }
 
 export function disposeGroup(o: THREE.Object3D) {
-  o.traverse(c => { const m = c as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.() })
+  o.traverse(c => { (c as THREE.Mesh).geometry?.dispose() })
   o.removeFromParent()
 }

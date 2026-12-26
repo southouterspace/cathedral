@@ -27,11 +27,22 @@ export const statusOf = (s: number): Status => (s < 1 ? 'fails' : s < 1.5 ? 'ris
 interface Load { x: number; y: number; fx: number; fy: number } // fy downward positive
 interface Joint { y: number; x0: number; x1: number; width: number }
 
-/** Where the resultant of everything above a joint crosses it, for each joint from the top down. */
-function resultants(joints: Joint[], loads: Load[]) {
-  return joints.map(j => {
-    let n = 0, h = 0, mom = 0
-    for (const l of loads) if (l.y >= j.y - 1e-6) { n += l.fy; h += l.fx; mom += l.fy * l.x + l.fx * (l.y - j.y) }
+interface Sum { n: number; h: number; mom: number }
+const gather = (j: Joint, loads: Load[], from: Sum): Sum => {
+  let { n, h, mom } = from
+  for (const l of loads) if (l.y >= j.y - 1e-6) { n += l.fy; h += l.fx; mom += l.fy * l.x + l.fx * (l.y - j.y) }
+  return { n, h, mom }
+}
+const NONE: Sum = { n: 0, h: 0, mom: 0 }
+
+/**
+ * Where the resultant of everything above a joint crosses it, for each joint from the top down. The dead weight never
+ * changes while the thrusts are being sought, so it is summed once.
+ */
+function resultants(joints: Joint[], fixed: Load[]) {
+  const dead = joints.map(j => gather(j, fixed, NONE))
+  return (live: Load[]) => joints.map((j, i) => {
+    const { n, h, mom } = gather(j, live, dead[i])
     const x = n > 0 ? mom / n : Infinity
     const c = (j.x0 + j.x1) / 2, half = (j.x1 - j.x0) / 2
     const e = Math.abs(x - c)
@@ -130,17 +141,20 @@ export function analyse(d: BayDesign): Analysis {
 
   const inner = g.a - g.tw / 2
   // X[0] is the push of the vault, X[1..] the push of each flyer, and the last the strut of the roof's tie beams.
-  const naveLoads = (X: number[], wind: number): Load[] => {
+  const naveDead = (wind: number): Load[] => [
+    { x: g.a, y: g.wallTop, fx: (wind * windRoof) / 2, fy: roof },
+    { x: g.a, y: (g.wallTop + g.triTop) / 2, fx: (wind * windWall) / 2, fy: 0 },
+    ...slices(g.triTop, g.wallTop, clere, g.a),
+    ...slices(g.arcadeTop, g.triTop, tri, g.a),
+    ...slices(g.capital, g.arcadeTop, spandrel, g.a),
+    { x: g.a, y: g.capital * 0.5, fx: 0, fy: pierWeight },
+    { x: g.a, y: aisleY, fx: -aisleThrust, fy: (aisleW + aisleRoof) / 2 },
+  ]
+  const naveLoads = (X: number[]): Load[] => {
     const c = crownFit(strip, X[0])
     return [
-      { x: g.a, y: g.wallTop, fx: (wind * windRoof) / 2 + X[X.length - 1], fy: roof },
-      { x: g.a, y: (g.wallTop + g.triTop) / 2, fx: (wind * windWall) / 2, fy: 0 },
-      ...slices(g.triTop, g.wallTop, clere, g.a),
-      ...slices(g.arcadeTop, g.triTop, tri, g.a),
-      ...slices(g.capital, g.arcadeTop, spandrel, g.a),
-      { x: g.a, y: g.capital * 0.5, fx: 0, fy: pierWeight },
+      { x: g.a, y: g.wallTop, fx: X[X.length - 1], fy: 0 },
       { x: inner + 0.35, y: Math.min(c.y0 - strip.M[last] / X[0], g.wallTop - 0.5), fx: X[0], fy: halfWeight },
-      { x: g.a, y: aisleY, fx: -aisleThrust, fy: (aisleW + aisleRoof) / 2 },
       ...flyers.map((f, i) => {
         const push = X[i + 1], fit = strutFit(f.s, push)
         return { x: g.flyX0, y: Math.min(g.wallTop, fit.y0), fx: -push, fy: fit.q * push }
@@ -158,10 +172,12 @@ export function analyse(d: BayDesign): Analysis {
 
   // Buttress: stepped, heavier towards the ground.
   const stages = buttressStages(g)
-  const butLoads = (X: number[]): Load[] => [
+  const butDead: Load[] = [
     ...stages.flatMap(s => slices(s.y0, s.y1, (s.x1 - s.x0) * g.bw * (s.y1 - s.y0) * butMat.density * G, (s.x0 + s.x1) / 2)),
     { x: stages[stages.length - 1].x1 - 0.9, y: g.buttressTop, fx: 0, fy: ((g.pinnacle * Math.min(g.bw, 1.8) ** 2) / 2.2) * butMat.density * G },
     { x: g.outer + 0.4, y: aisleY, fx: aisleThrust, fy: (aisleW + aisleRoof) / 2 },
+  ]
+  const butLoads = (X: number[]): Load[] => [
     ...flyers.map(({ s, weight }, i) => {
       const f = X[i + 1], fit = strutFit(s, f), e = s.x.length - 1
       return { x: g.outer + 0.5, y: fit.y0 + fit.q * s.x[e] - s.M[e] / f, fx: f, fy: weight - fit.q * f }
@@ -181,10 +197,12 @@ export function analyse(d: BayDesign): Analysis {
     ...flyers.map(f => f.range ?? ([f.weight, f.weight] as [number, number])),
     [1e3, 3e5],
   ]
+  const butAt = resultants(butJoints, butDead)
   const settle = (wind: number) => {
+    const dead = naveDead(wind), naveAt = resultants(wallJoints, dead), pierAt = resultants(pierJoints, dead)
     const run = (X: number[]) => {
-      const nl = naveLoads(X, wind)
-      const nave = resultants(wallJoints, nl), pier = resultants(pierJoints, nl), but = resultants(butJoints, butLoads(X))
+      const nl = naveLoads(X)
+      const nave = naveAt(nl), pier = pierAt(nl), but = butAt(butLoads(X))
       return { X, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) }
     }
     const at = (u: number[]) => run(u.map((t, i) => ranges[i][0] * (ranges[i][1] / ranges[i][0]) ** Math.min(1, Math.max(0, t))))

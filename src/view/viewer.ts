@@ -5,16 +5,20 @@ import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js'
-import { buildBay, type Bay, type Part, type Piece } from '../build/bay'
+import { buildBay, type Part, type Piece } from '../build/bay'
+import { partAt, placeMatrix, places, SETS, toGeometry, type PaneName, type SetName, type Shape } from '../build/pack'
+import type { Rubble, Wreck } from '../build/shatter'
+import type { TraceryPlan } from '../build/shapes'
+import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { disposeGroup, geometryLines, ribLines, thrustLines } from './overlay'
-import { falls, shatter } from './shatter'
 import { daylight, skyTexture, sunDirection, type SkyTime } from './sun'
-import { windowTexture } from './glass'
+import { paintSurfaces } from './textures'
+import { Hand, latest } from '../work/client'
+import { Pace } from './pace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
@@ -23,7 +27,9 @@ const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV,
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 export const isDrawing = (v: View) => v === 'section' || v === 'elevation' || v === 'plan'
 
-interface Body { mesh: THREE.Mesh; piece: Piece; bay: number }
+/** The windows, and the set of pieces that each belongs to. */
+const PANES: Record<PaneName, SetName> = { window: 'panel', aisle: 'panel', wall: 'end' }
+const MOST = 16
 const EYE = 1.68
 
 export class Viewer {
@@ -36,7 +42,7 @@ export class Viewer {
   sun = new THREE.DirectionalLight(0xffffff, 1)
   sky = new THREE.HemisphereLight(0xffffff, 0x8a8478, 0)
   view: View = 'model'
-  bay?: Bay
+  bay?: Shape
   onPick?: (p: Part | null) => void
   onLock?: (locked: boolean) => void
   onLight?: (progress: number) => void
@@ -45,11 +51,15 @@ export class Viewer {
 
   private host: HTMLElement
   private group = new THREE.Group()
+  private stone = {} as Record<SetName, THREE.InstancedMesh>
+  private depth = {} as Record<SetName, THREE.InstancedMesh>
+  private glass = {} as Record<PaneName, THREE.InstancedMesh>
   private wires = new THREE.Group()
+  private smith = new Hand()
+  private painter = new Hand()
   /** The same building without its carving, for gathering bounced light quickly. */
   private plain = new THREE.Group()
   private ground: THREE.Mesh
-  private bodies: Body[] = []
   private orbit!: OrbitControls
   private drawOrbit!: OrbitControls
   private design!: BayDesign
@@ -64,6 +74,7 @@ export class Viewer {
   private yaw = 0; private pitch = 0.12; private pos = new THREE.Vector3(0, EYE, 6); private vel = new THREE.Vector3()
   private dirty = 3
   private last = 0
+  private sharp = 1
   private crash: { t: number; cause: PartId } | null = null
   private exposure = uniform(1) as N
   private haze = uniform(0.03) as N
@@ -71,6 +82,8 @@ export class Viewer {
   private framed = new Set<View>()
   private framedH = 1
   private wiresStale = true
+  private doubleStale = true
+  private wreck: { design: BayDesign; cause: PartId; made: Promise<Wreck> } | null = null
   private observer?: ResizeObserver
   time: SkyTime = { place: 'chartres', month: 6, day: 21, hour: 15 }
 
@@ -83,6 +96,14 @@ export class Viewer {
     this.ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#8b8a6c', roughness: 1, transparent: true }))
     ;(this.ground.material as N).opacityNode = smoothstep(330, 60, (TSL as N).positionWorld.xz.length())
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
+    // The whole building is a handful of meshes, each drawn once for all its copies.
+    const make = (material: THREE.Material, solid: boolean, n = MOST * 2 + 2) => {
+      const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, n)
+      mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = solid; mesh.count = 0; mesh.visible = false; this.group.add(mesh)
+      return mesh
+    }
+    for (const k of SETS) { this.stone[k] = make(this.materials.stone, true); this.depth[k] = make(this.materials.depth, false); this.depth[k].renderOrder = -1 }
+    for (const k of Object.keys(PANES) as PaneName[]) this.glass[k] = make(this.materials.pane(k), false)
     this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain)
     this.plain.visible = false
   }
@@ -99,7 +120,7 @@ export class Viewer {
     await r.init()
     if (!(r.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new Error('webgpu')
     if (size?.shadow) this.sun.shadow.mapSize.set(size.shadow, size.shadow)
-    r.setPixelRatio(size?.pixelRatio ?? Math.min(devicePixelRatio, 1.75))
+    this.sharp = size?.pixelRatio ?? Math.min(devicePixelRatio, 1.75); r.setPixelRatio(this.sharp)
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap
     r.toneMapping = THREE.AgXToneMapping
     r.setClearColor(0, 0)
@@ -110,99 +131,115 @@ export class Viewer {
     this.drawOrbit = new OrbitControls(this.ortho, r.domElement)
     this.drawOrbit.enableRotate = false; this.drawOrbit.screenSpacePanning = true; this.drawOrbit.enabled = false
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-    for (const c of [this.orbit, this.drawOrbit]) c.addEventListener('change', () => this.invalidate())
+    for (const c of [this.orbit, this.drawOrbit]) c.addEventListener('change', () => this.move())
     this.listen(r.domElement)
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(this.host)
     this.resize()
     this.setTime(this.time)
+    void paintSurfaces().then(() => { this.ready = true; this.invalidate(3) }, e => console.error(e))
     r.setAnimationLoop(t => this.frame(t))
   }
 
   dispose() {
+    this.smith.end(); this.painter.end()
     this.observer?.disconnect(); this.renderer?.setAnimationLoop(null); this.renderer?.dispose(); this.renderer?.domElement.remove()
   }
   /** Asks for more frames. Large changes keep drawing for a while, because new materials arrive when they have compiled. */
   invalidate(n = 2) { this.dirty = Math.max(this.dirty, n); if (n > 2) this.busy = performance.now() + 2500 }
   private busy = 0
+  private move() { this.pace.moved = performance.now(); this.invalidate() }
 
   // ---- Building ----------------------------------------------------------------------------------
-  setDesign(d: BayDesign) {
-    const old = this.bay
-    this.design = d
-    this.bay = buildBay(d)
-    this.windows(old)
+  /** True once the stone has its texture. */
+  ready = false
+  /** The bay is carved on another thread; the newest design always wins. */
+  setDesign = latest((d: BayDesign) => this.smith.run('shape', d), (s, d) => this.show(s, d))
+
+  private show(shape: Shape, d: BayDesign) {
+    this.reset()
+    this.design = d; this.bay = shape; this.wreck = null
+    for (const k of SETS) this.wear(this.stone[k], toGeometry(shape.stone[k]), this.depth[k])
+    for (const k of Object.keys(PANES) as PaneName[]) this.wear(this.glass[k], toGeometry(shape.glass[k]))
+    this.windows()
     this.assemble()
-    if (old) for (const p of [...old.frame, ...old.panel, ...old.centre, ...old.end]) p.geometry.dispose()
-    if (this.crash) this.reset()
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
-    if (Math.abs(this.bay.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
+    if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
   }
 
-  private glassKey = ''
-  private windows(old?: Bay) {
-    const b = this.bay!, G = this.materials.glass, key = JSON.stringify([this.design.glass, b.window.half, b.window.lancets, b.aisleWindow.lancets, b.endWindow.lancets])
-    G.setWindows(b.dims, b.window, b.aisleWindow, b.endWindow, this.bays)
-    if (key === this.glassKey && old) return
-    this.glassKey = key
-    for (const [node, plan, seed] of [[G.highTex, b.window, 3], [G.lowTex, b.aisleWindow, 8], [G.endTex, b.endWindow, 5]] as const) {
-      const before = node.value; node.value = windowTexture(plan, this.design.glass, seed)
+  private wear(mesh: THREE.InstancedMesh, g: THREE.BufferGeometry, ...also: THREE.InstancedMesh[]) {
+    const old = mesh.geometry
+    for (const m of [mesh, ...also]) { m.geometry = g; m.boundingSphere = null; m.boundingBox = null }
+    if (old !== g) old.dispose()
+  }
+
+  private painted: Partial<Record<PaneName, string>> = {}
+  /** Repaints only the windows whose pattern has changed, and lets the old glass stand until the new is ready. */
+  private paintGlass = latest(async (jobs: { k: PaneName; plan: TraceryPlan; kind: BayDesign['glass']; seed: number; key: string }[]) => {
+    for (const j of jobs) {
+      if (this.painted[j.k] === j.key) continue
+      const image = await this.painter.run('window', j.plan, j.kind, j.seed), t = new THREE.CanvasTexture(image as unknown as HTMLCanvasElement)
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+      const G = this.materials.glass, node = { window: G.highTex, aisle: G.lowTex, wall: G.endTex }[j.k], before = node.value
+      node.value = t; this.painted[j.k] = j.key
       if (before !== G.blank) setTimeout(() => before.dispose(), 500)
+      if (this.lit) this.relight(300)
+      this.invalidate(3)
     }
+  }, () => {})
+
+  private windows() {
+    const b = this.bay!
+    this.materials.glass.setWindows(b.dims, b.window, b.aisleWindow, b.endWindow, this.bays)
+    this.paintGlass(([['window', b.window, 3], ['aisle', b.aisleWindow, 8], ['wall', b.endWindow, 5]] as const).map(([k, plan, seed]) => ({
+      k, plan, seed, kind: this.design.glass, key: JSON.stringify([this.design.glass, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v)),
+    })))
   }
 
-  setBays(n: number) { if (n === this.bays) return; this.bays = n; if (this.bay) { this.windows(this.bay); this.assemble(); this.framed.delete('model') } }
+  setBays(n: number) { if (n === this.bays) return; this.bays = n; if (this.bay) { this.windows(); this.assemble(); this.framed.delete('model') } }
   get bayCount() { return this.bays }
 
   private assemble() {
-    const b = this.bay!, L = b.dims.L, n = this.bays
-    this.group.clear(); this.bodies = []
-    const put = (pieces: Piece[], z: number, turn: number, bay: number, x = 0) => {
-      for (const piece of pieces) {
-        const mesh = new THREE.Mesh(piece.geometry)
-        mesh.position.set(x, 0, z); mesh.rotation.y = turn; mesh.userData.part = piece.finish === 'glass' ? 'window' : piece.part
-        mesh.castShadow = piece.finish !== 'glass'; mesh.receiveShadow = piece.finish !== 'glass'
-        this.group.add(mesh); this.bodies.push({ mesh, piece, bay })
-      }
-    }
-    for (let i = 0; i <= n; i++) for (const t of [0, Math.PI]) put(b.frame, (i - n / 2) * L, t, i - n / 2)
-    for (let i = 0; i < n; i++) {
-      const z = (i - (n - 1) / 2) * L
-      for (const t of [0, Math.PI]) put(b.panel, z, t, i - (n - 1) / 2)
-      put(b.centre, z, 0, i - (n - 1) / 2)
-    }
-    if (n > 1) { put(b.end, (-n / 2) * L, Math.PI / 2, -99); put(b.end, (n / 2) * L, -Math.PI / 2, 99) }
-    this.group.updateMatrixWorld(true)
+    const L = this.bay!.dims.L, n = this.bays
+    const lay = (mesh: THREE.InstancedMesh, set: SetName) => { const at = places(set, L, n); at.forEach((p, i) => mesh.setMatrixAt(i, placeMatrix(p))); mesh.count = at.length; mesh.instanceMatrix.needsUpdate = true }
+    for (const k of SETS) { lay(this.stone[k], k); lay(this.depth[k], k) }
+    for (const k of Object.keys(PANES) as PaneName[]) lay(this.glass[k], PANES[k])
     this.dress(); this.lines()
-    this.wiresStale = true
-    for (const c of [...this.plain.children]) { (c as THREE.Mesh).geometry.dispose(); c.removeFromParent() }
+    this.wiresStale = this.doubleStale = true
     this.castSun(); this.relight(500)
     if (!this.framed.has(this.view)) this.home()
     this.invalidate(4)
   }
 
-  /** Gives every stone the material that suits the current view. */
+  /** Gives the building the material that suits the current view. */
   private dress() {
-    const drawing = isDrawing(this.view), wire = this.view === 'wire'
-    for (const { mesh, piece, bay } of this.bodies) {
-      const look = this.materials.look(this.design, piece.part, piece.finish)
-      mesh.material = drawing ? this.materials.draw(piece.part, piece.finish) : look.live
-      mesh.visible = wire ? false : Math.abs(bay) < 99 || this.view === 'walk'
+    const drawing = isDrawing(this.view), wire = this.view === 'wire', M = this.materials, down = !!this.crash
+    for (const k of SETS) {
+      const on = !wire && this.stone[k].count > 0 && (k !== 'end' || this.view === 'walk')
+      this.stone[k].visible = on; this.stone[k].material = drawing ? M.drawn : down && k !== 'end' ? M.rubble : M.stone
+      this.depth[k].visible = on && !drawing && !down
+    }
+    for (const k of Object.keys(PANES) as PaneName[]) {
+      this.glass[k].visible = !wire && this.glass[k].count > 0 && (k !== 'wall' || this.view === 'walk')
+      this.glass[k].material = drawing ? M.drawnGlass : M.pane(k, down && k !== 'wall')
     }
     this.ground.visible = this.view === 'model' || this.view === 'walk'
     this.wires.visible = wire
   }
 
-  setAnalysis(a: Analysis) { this.analysis = a; this.lines(); this.paint(); this.invalidate() }
+  setAnalysis(a: Analysis) {
+    this.analysis = a; this.lines(); this.paint(); this.invalidate()
+    clearTimeout(this.omen); if (a.status === 'fails') this.omen = setTimeout(() => this.foresee(a.worst.part), 400)
+  }
+  private omen?: ReturnType<typeof setTimeout>
   select(p: Part | null) { this.selected = p; this.paint(); this.invalidate() }
   setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
     const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
-    for (const p of ['pier', 'arcade', 'triforium', 'window', 'wall', 'vault', 'flyer', 'buttress', 'roof', 'floor', 'aisle'] as Part[]) {
-      const m = this.materials.mark(p), s = worst.get(p), on = p === this.selected
-      m.color.value.set(on ? '#5aa9ff' : s ? STATUS_COLOR[s] : '#ffffff')
-      m.amount.value = this.view === 'walk' ? 0 : on ? 0.55 : s ? (isDrawing(this.view) ? 0.6 : 0.5) : 0
+    for (const p of PARTS) {
+      const s = worst.get(p), on = p === this.selected
+      this.materials.mark(p, on ? '#5aa9ff' : s ? STATUS_COLOR[s] : '#ffffff', this.view === 'walk' ? 0 : on ? 0.55 : s ? (isDrawing(this.view) ? 0.6 : 0.5) : 0)
     }
   }
 
@@ -215,19 +252,17 @@ export class Viewer {
     if (this.showForces && this.analysis && !plan && this.view !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
 
-  private rewire() {
-    this.wiresStale = false
-    for (const c of [...this.wires.children]) c.removeFromParent()
-    const edges = new Map<THREE.BufferGeometry, THREE.BufferGeometry>()
-    for (const { mesh, piece, bay } of this.bodies) {
-      if (Math.abs(bay) >= 99 || piece.finish === 'glass') continue
-      let e = edges.get(piece.geometry)
-      if (!e) edges.set(piece.geometry, (e = new THREE.EdgesGeometry(piece.geometry, 20)))
-      const m = this.materials.mark(piece.part), mat = new THREE.LineBasicNodeMaterial({ transparent: true, opacity: 0.16, depthWrite: false }) as N
-      mat.colorNode = mix(vec3(0.42, 0.6, 0.85), m.color, m.amount.mul(1.6).min(1))
-      const l = new THREE.LineSegments(e, mat); l.position.copy(mesh.position); l.rotation.copy(mesh.rotation); this.wires.add(l)
+  /** The frame of creases is traced on another thread too. The last one stays until its successor is ready. */
+  private rewire = latest((stone: Shape['stone']) => this.smith.run('wires', stone), edges => {
+    for (const c of [...this.wires.children]) { (c as THREE.LineSegments).geometry.dispose(); c.removeFromParent() }
+    for (const k of ['frame', 'panel', 'centre'] as const) for (const p of places(k, this.bay!.dims.L, this.bays)) {
+      let g = this.traced.get(edges[k])
+      if (!g) { g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(edges[k].pos, 3)); g.setAttribute('kind', new THREE.BufferAttribute(edges[k].kind, 1)); this.traced.set(edges[k], g) }
+      const l = new THREE.LineSegments(g, this.materials.wire); l.rotation.y = p.turn; l.position.z = p.z; this.wires.add(l)
     }
-  }
+    this.invalidate(3)
+  })
+  private traced = new WeakMap<object, THREE.BufferGeometry>()
 
   // ---- Light -------------------------------------------------------------------------------------
   setTime(t: SkyTime) {
@@ -236,14 +271,16 @@ export class Viewer {
     G.sun.value.copy(dir); G.sunColor.value.copy(L.sun).multiplyScalar(9 * L.power); G.sky.value = L.level
     this.sun.visible = L.power > 0.001
     const old = this.scene.background as THREE.Texture | null, tex = skyTexture(dir)
-    this.scene.background = tex; this.scene.environment = tex
+    this.scene.background = tex; this.day = tex
     if (old) setTimeout(() => old.dispose(), 1000)
     this.castSun(); this.relight(120); this.mood(); this.invalidate(4)
   }
 
+  private day: THREE.Texture | null = null
   private mood() {
     const inside = this.view === 'walk'
-    this.scene.environmentIntensity = inside ? 0 : 0.62
+    // Indoors the open sky is seen only through glass, so its reflection is not worth looking up.
+    this.scene.environment = inside ? null : this.day; this.scene.environmentIntensity = 0.62
     if (this.grid) this.grid.visible = inside
     this.exposure.value = inside ? 2.1 / Math.max(0.35, this.materials.glass.sky.value) : 0.62 / Math.max(0.4, this.materials.glass.sky.value)
   }
@@ -262,7 +299,7 @@ export class Viewer {
   lit = false
 
   private gather() {
-    if (this.view !== 'walk' || !this.bay || this.crash || this.lit) return
+    if (this.view !== 'walk' || !this.bay || this.crash || this.lit || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
       const g = this.bay.dims, w = 2 * (g.outer - 0.7), h = g.H, l = this.bays * g.L
@@ -275,38 +312,33 @@ export class Viewer {
       }
       this.grid.visible = true; this.bake = { pass: 0, at: 0 }
     }
-    if (!this.plain.children.length) this.simplify()
-    const res = this.grid!.resolution, total = res.x * res.y * res.z, step = Math.min(this.bakeStep, total - this.bake.at)
+    if (this.doubleStale) { this.double(this.design); return }
+    const res = this.grid!.resolution, total = res.x * res.y * res.z, step = Math.min(this.pace.probes, total - this.bake.at)
+    // The shadows of the carved building already lie ready, and serve its double as well.
+    const shadow = this.sun.shadow; Object.defineProperty(shadow, 'needsUpdate', { get: () => false, set: () => {}, configurable: true })
     this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1
-    this.grid!.bake(this.renderer, this.scene, { cubemapSize: 16, near: 0.1, far: 200, start: this.bake.at, count: step, pass: this.bake.pass })
-    this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0
-    this.sun.shadow.needsUpdate = true
+    try { this.grid!.bake(this.renderer, this.scene, { cubemapSize: 16, near: 0.1, far: 200, start: this.bake.at, count: step, pass: this.bake.pass }) }
+    finally {
+      this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0
+      Object.defineProperty(shadow, 'needsUpdate', { value: false, writable: true, configurable: true })
+    }
     this.bake.at += step
     if (this.bake.at >= total) { this.bake = { pass: this.bake.pass + 1, at: 0 }; if (this.bake.pass > 2) { this.bake = null; this.lit = true } }
     this.onLight?.(this.lit ? 1 : (this.bake!.pass * total + this.bake!.at) / (3 * total))
     this.invalidate()
   }
-  bakeStep = 36
+  pace = new Pace()
   /** Pixels by which the middle of the free space lies left of the middle of the window. */
   aside = 50
 
-  private simplify() {
-    const sets = new Map<THREE.Material, THREE.BufferGeometry[]>(), g = this.bay!.dims, d = this.design
-    for (const { mesh, piece } of this.bodies) {
-      if (piece.finish === 'dressed' || piece.part === 'buttress' || piece.part === 'flyer') continue
-      const m = this.materials.look(d, piece.part, piece.finish).live
-      if (!sets.has(m)) sets.set(m, [])
-      sets.get(m)!.push(piece.geometry.clone().applyMatrix4(mesh.matrixWorld))
-    }
-    const core = this.materials.look(d, 'pier', 'dressed').live, piers: THREE.BufferGeometry[] = []
-    for (let i = 0; i <= this.bays; i++) for (const q of [1, -1]) piers.push(new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 10, 1, true).translate(q * g.a, g.capital / 2, (i - this.bays / 2) * g.L))
-    sets.set(core, [...(sets.get(core) ?? []), ...piers])
-    for (const [m, list] of sets) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), m); list.forEach(x => x.dispose())
-      mesh.castShadow = mesh.receiveShadow = !(m as THREE.MeshBasicMaterial).isMeshBasicMaterial && !(m as unknown as { isMeshBasicNodeMaterial?: boolean }).isMeshBasicNodeMaterial
-      this.plain.add(mesh)
-    }
-  }
+  private double = latest((d: BayDesign) => this.painter.run('double', d, this.bays), (made, d) => {
+    if (d !== this.design) return
+    for (const c of [...this.plain.children]) { (c as THREE.Mesh).geometry.dispose(); c.removeFromParent() }
+    // One mesh for each bay, so that a probe looking east need not draw the west.
+    for (const p of made.stone) { const m = new THREE.Mesh(toGeometry(p), this.materials.plain); m.receiveShadow = true; this.plain.add(m) }
+    for (const k of Object.keys(PANES) as PaneName[]) if (made.glass[k].idx.length) this.plain.add(new THREE.Mesh(toGeometry(made.glass[k]), this.materials.pane(k)))
+    this.doubleStale = false; this.invalidate()
+  })
 
   // ---- Views -------------------------------------------------------------------------------------
   setView(v: View) {
@@ -348,7 +380,7 @@ export class Viewer {
     this.drawOrbit.dispose()
     this.drawOrbit = Object.assign(new OrbitControls(c, this.renderer.domElement), { enableRotate: false, screenSpacePanning: true })
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-    this.drawOrbit.addEventListener('change', () => this.invalidate())
+    this.drawOrbit.addEventListener('change', () => this.move())
     this.drawOrbit.target.copy(t)
     const { clientWidth: W, clientHeight: H } = this.host
     // Leave room for the panels at either side.
@@ -371,7 +403,11 @@ export class Viewer {
 
   get exposureNow(): number { return this.exposure.value }
   get currentDesign() { return this.design }
-  stones() { return this.bodies.filter(b => b.mesh.visible) }
+  /** Every piece on its own, for the still renderer. */
+  stones(): { matrix: THREE.Matrix4; piece: Piece }[] {
+    const b = buildBay(this.design), sets = this.view === 'walk' ? SETS : SETS.filter(k => k !== 'end')
+    return sets.flatMap(k => places(k, b.dims.L, this.bays).flatMap(p => { const matrix = placeMatrix(p); return b[k].map(piece => ({ matrix, piece })) }))
+  }
 
   get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera { return isDrawing(this.view) ? this.ortho : this.persp }
 
@@ -389,7 +425,7 @@ export class Viewer {
     addEventListener('keydown', e => { if (this.view === 'walk' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) && /^(Key[WASD]|Arrow|Shift)/.test(e.code)) { this.keys.add(e.code); if (e.code.startsWith('Arrow') && document.activeElement === el) e.preventDefault() } })
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear())
   }
-  private look() { this.persp.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.persp.updateMatrixWorld(); this.invalidate() }
+  private look() { this.persp.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.persp.updateMatrixWorld(); this.move() }
 
   private stride(dt: number) {
     const k = this.keys, on = (...c: string[]) => (c.some(x => k.has(x)) ? 1 : 0)
@@ -402,43 +438,50 @@ export class Viewer {
     // Piers push you round them.
     const R = g.D * 0.75 + 0.35
     for (let i = 0; i <= this.bays; i++) for (const q of [1, -1]) { const dx = p.x - q * g.a, dz = p.z - (i - this.bays / 2) * g.L, d = Math.hypot(dx, dz); if (d < R && d > 1e-3) { p.x += (dx / d) * (R - d); p.z += (dz / d) * (R - d) } }
-    this.persp.position.copy(p); this.invalidate()
+    this.persp.position.copy(p); this.move()
   }
 
   private pick(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(), cut = this.materials.cut.value as THREE.Vector4, slab = this.materials.slab.value as THREE.Vector4
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera)
     const side = (v: THREE.Vector4, p: THREE.Vector3) => v.x * p.x + v.y * p.y + v.z * p.z
-    const drawing = isDrawing(this.view), meshes = this.bodies.filter(b => Math.abs(b.bay) < 99).map(b => b.mesh)
-    const seen = meshes.map(m => m.visible); meshes.forEach(m => { m.visible = true })
-    if (drawing) for (const m of meshes) (m.material as THREE.Material).side = THREE.DoubleSide
+    if (this.crash) return
+    const drawing = isDrawing(this.view), meshes: THREE.Object3D[] = [...SETS.slice(0, 3).map(k => this.stone[k]), this.glass.window, this.glass.aisle]
+    const was = meshes.map(m => m.visible); meshes.forEach(m => { m.visible = true })
     const hit = ray.intersectObjects(meshes, false).find(h => !drawing || (side(cut, h.point) > cut.w && side(slab, h.point) < slab.w))
-    meshes.forEach((m, i) => { m.visible = seen[i] })
-    this.onPick?.((hit?.object.userData.part as Part) ?? null)
+    meshes.forEach((m, i) => { m.visible = was[i] })
+    this.onPick?.(!hit ? null : hit.object === this.glass.window || hit.object === this.glass.aisle ? 'window' : partAt((hit.object as THREE.Mesh).geometry, hit.face!.a))
   }
 
   // ---- Collapse ----------------------------------------------------------------------------------
-  collapse(cause: PartId) {
+  /** Breaks the bay up ahead of time, so that it falls the moment Test is pressed. */
+  foresee(cause: PartId) {
+    if (!this.design || (this.wreck?.design === this.design && this.wreck.cause === cause)) return
+    this.wreck = { design: this.design, cause, made: this.painter.run('shatter', this.design, cause) }
+  }
+
+  async collapse(cause: PartId) {
     if (!this.bay) return
+    this.foresee(cause)
+    const { made, design } = this.wreck!, w = await made
+    if (design !== this.design || this.crash) return
     if (isDrawing(this.view) || this.view === 'wire') this.setView('model')
     this.crash = { t: 0, cause }
-    const cut = new Map<THREE.BufferGeometry, THREE.BufferGeometry>()
-    for (const b of this.bodies) {
-      const at = falls(cause, b.piece.part)
-      if (at === undefined || Math.abs(b.bay) >= 99) continue
-      let g = cut.get(b.piece.geometry)
-      if (!g) cut.set(b.piece.geometry, (g = shatter(b.piece.geometry, at, b.piece.finish !== 'glass' && b.piece.finish !== 'lead')))
-      b.mesh.geometry = g; b.mesh.material = this.materials.look(this.design, b.piece.part, b.piece.finish).collapse
-      b.mesh.frustumCulled = false
+    const ground = (r: Rubble, set: SetName) => {
+      const g = new THREE.BufferGeometry(), at = places(set, this.bay!.dims.L, this.bays), put = (n: string, a: Float32Array, k: number) => g.setAttribute(n, new THREE.BufferAttribute(a, k))
+      put('position', r.pos, 3); put('normal', r.nor, 3); put('uv', r.uv, 2); put('kind', r.kind, 1); put('chunk', r.chunk, 4); put('chunkSeed', r.seed, 4); put('chunkKind', r.tag, 1)
+      g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(p => [p.z, Math.cos(p.turn), Math.sin(p.turn)])), 3))
+      return g
     }
-    fall.time.value = 0; this.lines()
+    for (const k of ['frame', 'panel', 'centre'] as const) if (w.stone[k]) this.stone[k].geometry = ground(w.stone[k], k)
+    for (const k of ['window', 'aisle'] as const) if (w.glass[k]) this.glass[k].geometry = ground(w.glass[k], 'panel')
+    fall.time.value = 0; this.dress(); this.lines(); this.invalidate(4)
   }
   reset() {
     if (!this.crash) return
-    this.crash = null; fall.time.value = 0
-    const cut = new Set<THREE.BufferGeometry>()
-    for (const b of this.bodies) if (b.mesh.geometry !== b.piece.geometry) { cut.add(b.mesh.geometry); b.mesh.geometry = b.piece.geometry }
-    cut.forEach(g => g.dispose())
+    this.crash = null; fall.time.value = 0; this.wreck = null
+    for (const k of SETS) this.wear(this.stone[k], this.depth[k].geometry)
+    for (const k of ['window', 'aisle'] as const) this.wear(this.glass[k], toGeometry(this.bay!.glass[k]))
     this.dress(); this.lines(); this.castSun(); this.invalidate(4)
   }
   get fallen() { return !!this.crash }
@@ -450,13 +493,19 @@ export class Viewer {
     if (this.view === 'walk') this.stride(dt); else if (isDrawing(this.view)) this.drawOrbit.update(); else this.orbit.update()
     if (this.crash) {
       this.crash.t += dt
-      if (this.crash.t < 9) { fall.time.value = this.crash.t; this.sun.shadow.needsUpdate = true; this.invalidate() }
+      if (this.crash.t < 9) { fall.time.value = this.crash.t; this.sun.shadow.needsUpdate = true; this.move() }
     }
-    if (this.view === 'wire' && this.wiresStale) this.rewire()
+    if (this.view === 'wire' && this.wiresStale) { this.wiresStale = false; this.rewire(this.bay.stone) }
+    // Never let frames queue up behind the graphics card: that is felt as lag.
+    if (this.pace.waiting > 1) return
+    const scale = this.pace.scale(performance.now()), ratio = this.sharp * scale
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 1e-3) { this.renderer.setPixelRatio(ratio); this.invalidate() }
+    const baking = !!this.bake
     this.gather()
     if (this.dirty <= 0 && now > this.busy) return
     this.dirty--
     this.draw()
+    this.pace.time((this.renderer.backend as unknown as { device: GPUDevice }).device.queue, baking)
   }
 
   draw() {
@@ -488,7 +537,7 @@ export class Viewer {
     occ.resolutionScale = 0.5; occ.radius.value = 1.1; occ.scale.value = 1.15
     let c: N = color.rgb.mul(mix(float(1), occ.getTextureNode().r, kind === 'walk' ? 0.8 : 0.7))
     if (kind === 'walk') {
-      const air = gaussianBlur(rtt(this.beams(depth, cam), null, null, { resolutionScale: 0.5, type: THREE.HalfFloatType } as never), vec2(1), 3) as N
+      const air = gaussianBlur(rtt(this.beams(depth, cam), null, null, { resolutionScale: 0.25, type: THREE.HalfFloatType } as never), vec2(1), 2) as N
       c = c.add(air.rgb)
     }
     const glow = bloom(vec4(c, 1), kind === 'walk' ? 0.32 : 0.06, 0.75, 0.55) as N
@@ -504,7 +553,7 @@ export class Viewer {
     const G = this.materials.glass
     return Fn(() => {
       const uv = screenUV, vp = getViewPosition(uv, depth.sample(uv).r, inv), end = world.mul(vec4(vp, 1)).xyz, eye = world.mul(vec4(0, 0, 0, 1)).xyz
-      const ray = end.sub(eye).toConst(), len = min(ray.length(), 70).toConst(), dir = ray.normalize().toConst(), sum = vec3(0).toVar(), steps = 22
+      const ray = end.sub(eye).toConst(), len = min(ray.length(), 70).toConst(), dir = ray.normalize().toConst(), sum = vec3(0).toVar(), steps = 16
       const jitter = interleavedGradientNoise(screenCoordinate)
       Loop(steps, ({ i }: { i: N }) => {
         const p = eye.add(dir.mul(len.mul(float(i).add(jitter).div(steps)))).toConst(), h = sm.mul(vec4(p, 1)), s = h.xyz.div(h.w).toConst()
