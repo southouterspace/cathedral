@@ -10,6 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { analyseBelfry } from '../belfry/analyse'
 import { BELFRY_DEFAULT, type BelfryDesign } from '../belfry/design'
 import { recommend } from '../belfry/guide'
+import { ringOf } from '../belfry/ring'
 import type { BellSound } from '../belfry/listen'
 import { BelfryPanel } from '../belfry/BelfryPanel'
 import { flag } from '../flags'
@@ -92,6 +93,7 @@ export default function App() {
     const a = requestAnimationFrame(() => viewer.current?.setDesign(design))
     return () => cancelAnimationFrame(a)
   }, [design, ready])
+  const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
   const bellsound = useBells(section === 'belfry')
@@ -238,7 +240,7 @@ export default function App() {
         </>}
       </footer>
 
-{view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} />}
+{view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} ring={ring} />}
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}

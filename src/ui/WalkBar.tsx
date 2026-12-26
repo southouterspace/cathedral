@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Music, Playing, Sound } from '../sound'
+import type { Music, Playing, Ring, Sound } from '../sound'
 import { iconById } from '../view/icons'
 import type { Reading } from '../view/procession'
 import type { Viewer } from '../view/viewer'
@@ -16,7 +16,7 @@ function Medallion({ id }: { id: string }) {
 }
 
 /** Everything a walker may want, kept to one quiet strip that leaves with the pointer. */
-export function WalkBar({ viewer, time, onTime, light, locked }: { viewer: Viewer; time: SkyTime; onTime: (t: SkyTime) => void; light: number; locked: boolean }) {
+export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer: Viewer; /** The bells that hang in the towers, once a belfry is designed. */ ring?: Ring; time: SkyTime; onTime: (t: SkyTime) => void; light: number; locked: boolean }) {
   const sound = useRef<Sound | null>(null), [on, setOn] = useState<Record<Music, boolean>>({ bells: false, organ: false, chant: false })
   const [playing, setPlaying] = useState<Playing | null>(null), [read, setRead] = useState<{ r: Reading; more?: number } | null>(null), [led, setLed] = useState<'way' | 'tale' | null>(null), [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -25,11 +25,12 @@ export function WalkBar({ viewer, time, onTime, light, locked }: { viewer: Viewe
     viewer.onSpace = s => sound.current?.setSpace(s)
     return () => { viewer.onRead = viewer.onLed = viewer.onStep = viewer.onPlace = viewer.onSpace = undefined; viewer.lead(null); sound.current?.dispose(); sound.current = null }
   }, [viewer])
+  useEffect(() => { if (ring) sound.current?.setBells(ring) }, [ring])
   /** Sound may only begin from a click, and its code is fetched then. */
   const wake = async () => {
     if (sound.current) return sound.current
     const { Sound } = await import('../sound'), s = (sound.current = new Sound())
-    s.onPlaying = setPlaying; const room = viewer.space(); if (room) s.setSpace(room); s.setPlace(viewer.stand())
+    s.onPlaying = setPlaying; const room = viewer.space(); if (room) s.setSpace(room); s.setPlace(viewer.stand()); if (ring) s.setBells(ring)
     await s.start(); return s
   }
   const play = async (m: Music, want: boolean) => { setOn(o => ({ ...o, [m]: want })); try { (await wake()).play(m, want, 0.8) } catch (e) { console.error(e); setFailed(true); setOn(o => ({ ...o, [m]: false })) } }
