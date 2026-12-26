@@ -36,7 +36,8 @@ function stain(tracer: WebGPUPathTracer, g: GlassLight) {
       let uv = vec2f( ( along + win.x ) / ( win.x * 2.0 ), ( h.y - win.y ) / win.z );
       if ( any( uv < vec2f( 0.0 ) ) || any( uv > vec2f( 1.0 ) ) || ( ${axis === 'x' ? 'abs( h.z ) > bay.w' : 'bay.z < 0.5'} ) ) { return vec3f( 1.0 ); }
       let lod = log2( max( 1.0, t * 0.012 / ( win.x * 2.0 / 512.0 ) ) );
-      return textureSampleLevel( ${p.t}, ${p.s}, uv, lod ).rgb * 0.95 + 0.012;
+      let c = textureSampleLevel( ${p.t}, ${p.s}, uv, lod ).rgb;
+      return mix( c, vec3f( dot( c, vec3f( 0.2126, 0.7152, 0.0722 ) ) ), 0.25 ) * 0.95 + 0.012;
     }`
   const a = through('stainHigh', hi, 'x', u.hi), b = through('stainLow', lo, 'x', u.lo), c = through('stainEnd', en, 'z', u.en)
   info.sampleLight = tag`
@@ -46,6 +47,12 @@ function stain(tracer: WebGPUPathTracer, g: GlassLight) {
       return rec;
     }`
 }
+
+/**
+ * Light that has bounced between red and blue panes leaves the stone deep rose. A photographer sets the camera's white
+ * balance against it, and so does this, in part.
+ */
+const BALANCE = new THREE.Color(0.76, 1.2, 0.94)
 
 export class Still {
   private tracer: WebGPUPathTracer
@@ -72,7 +79,7 @@ export class Still {
       let material = v.materials.look(v.currentDesign, piece.part, piece.finish).still as THREE.MeshStandardMaterial
       if (piece.finish === 'glass' && inside) {
         const map = v.materials.paneMap(piece.part)
-        if (!panes.has(map)) { const m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(map, m); this.own.push(m) }
+        if (!panes.has(map)) { const m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: BALANCE, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(map, m); this.own.push(m) }
         material = panes.get(map)!
       }
       const m = new THREE.Mesh(piece.geometry, material)
@@ -85,7 +92,7 @@ export class Still {
       this.own.push(soil.geometry, soil.material); scene.add(soil)
       scene.background = v.scene.background; scene.environment = v.scene.environment; scene.environmentIntensity = v.scene.environmentIntensity
     } else scene.background = new THREE.Color(0)
-    const sun = new THREE.DirectionalLight(new THREE.Color().copy(G.sunColor.value), 1)
+    const sun = new THREE.DirectionalLight(new THREE.Color().copy(G.sunColor.value).multiply(inside ? BALANCE : new THREE.Color(1, 1, 1)), 1)
     sun.position.copy(G.sun.value).multiplyScalar(100); scene.add(sun, sun.target)
     scene.updateMatrixWorld(true)
     tracer.maxBounces = 7; tracer.maxSamples = samples; tracer.renderDelay = 0; tracer.dynamicLowRes = false; tracer.clampIndirect = 12

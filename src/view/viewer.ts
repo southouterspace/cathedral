@@ -69,6 +69,7 @@ export class Viewer {
   private haze = uniform(0.03) as N
   private showForces = true; private showGeometry = true
   private framed = new Set<View>()
+  private framedH = 1
   private wiresStale = true
   private observer?: ResizeObserver
   time: SkyTime = { place: 'chartres', month: 6, day: 21, hour: 15 }
@@ -133,6 +134,8 @@ export class Viewer {
     this.assemble()
     if (old) for (const p of [...old.frame, ...old.panel, ...old.centre, ...old.end]) p.geometry.dispose()
     if (this.crash) this.reset()
+    // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
+    if (Math.abs(this.bay.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
   }
 
   private glassKey = ''
@@ -331,7 +334,7 @@ export class Viewer {
   home() {
     if (!this.bay) return
     const g = this.bay.dims, c = this.ortho, w = g.outer + g.bd
-    this.framed.add(this.view)
+    this.framed.add(this.view); this.framedH = this.bay!.dims.H
     if (this.view === 'walk') { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2; this.persp.position.copy(this.pos); this.look(); return }
     if (!isDrawing(this.view)) {
       const h = g.wallTop + g.roofRise
