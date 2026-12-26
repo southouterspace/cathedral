@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
-import type { Finish, Part } from '../build/bay'
+import type { Finish, Part } from '../build/pieces'
 import type { TraceryPlan } from '../build/shapes'
 import type { BayDesign, Dims } from '../model/params'
 import { LAYERS, PARTS, stoneOf, surfaceFor, TONES, toneOf } from '../build/stone'
@@ -78,7 +78,7 @@ const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0
 
 const kindOfVertex = () => {
   const k = round(varying(attribute('kind', 'float'))).toInt().toConst()
-  return { part: k.bitAnd(15), layer: k.shiftRight(4).bitAnd(15), tone: k.shiftRight(8) }
+  return { part: k.bitAnd(31), layer: k.shiftRight(5).bitAnd(15), tone: k.shiftRight(9) }
 }
 
 export class Materials {

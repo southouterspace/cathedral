@@ -1,0 +1,132 @@
+import * as THREE from 'three'
+import { archY, vaultY, type BayDesign, type Dims } from '../model/params'
+import { lay, type Plan } from '../model/plan'
+import { buildBay, type Bay, type Traces } from './bay'
+import { wedge } from './chevet'
+import { crossing } from './crossing'
+import { furnish, type Fitted } from './fittings'
+import { ends, front, pinnacle, type Niche, type Yard } from './front'
+import type { Vec3 } from './mesh'
+import { Pieces, vaultCell, type Piece } from './pieces'
+import { planTracery, ribProfile, type TraceryPlan } from './shapes'
+
+/** One copy of a set: where it stands, how it is turned, and the name by which it can be singled out. */
+export interface Place { x: number; z: number; turn: number; id: string }
+export interface Group { pieces: Piece[]; at: Place[] }
+export type Scope = 'bay' | 'church'
+export interface Building {
+  scope: Scope
+  dims: Dims
+  plan: Plan
+  groups: Record<string, Group>
+  windows: Record<string, TraceryPlan>
+  traces: Traces
+  niches: Niche[]
+  fitted: Fitted
+  /** Half sizes and centre of everything, for framing it and for the shadow of the sun. */
+  box: { min: [number, number, number]; max: [number, number, number] }
+}
+
+const H = Math.PI / 2
+/** Three bays or so, side by side and closed at the ends, for studying one bay closely. */
+function study(d: BayDesign, n: number, coarse: boolean): Building {
+  const b = buildBay(d, coarse), g = b.dims, l = lay(d), both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
+  const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
+  const half = (n * g.L) / 2, far = g.outer + g.bd
+  return {
+    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], fitted: { steps: [], lamps: [] },
+    windows: { window: b.window, aisle: b.aisleWindow, wall: b.endWindow },
+    groups: {
+      frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: sides }, floor: { pieces: b.floor, at: sides },
+      centre: { pieces: b.centre, at: mids.map((z, i) => ({ x: 0, z, turn: 0, id: `bay ${i + 1}` })) },
+      end: { pieces: b.end, at: n > 1 ? [{ x: 0, z: -half, turn: H, id: 'east' }, { x: 0, z: half, turn: -H, id: 'west' }] : [] },
+    },
+    box: { min: [-far, 0, -half - 1.4], max: [far, g.wallTop + g.roofRise, half + 1.4] },
+  }
+}
+
+function whole(d: BayDesign, coarse: boolean): Building {
+  const l = lay(d), g = l.g, common = buildBay(d, coarse), same = Math.abs(g.A - g.L) < 0.01
+  const corner: Bay = same ? common : buildBay(d, coarse, { dims: l.cornerBay, pane: 'corner' }), blind = buildBay(d, coarse, { blind: true })
+  const narrow = l.side / g.L, apse = buildBay({ ...d, lights: Math.min(2, d.lights), triforiumArches: Math.max(1, Math.round(d.triforiumArches * narrow)), triforiumRise: Math.max(d.triforiumRise, 1.7) }, coarse, { dims: l.apseBay, pane: 'apse', roofless: true })
+  const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [] })
+  const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
+  const make = (name: string, at: Place[], work: (y: Yard) => void) => {
+    const y = yard(); work(y); add(name, y.p.build(), at)
+    for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
+  }
+
+  // ---- Pier lines and bays along each arm. `t` runs outwards from the crossing.
+  type Arm = { name: string; n: number; end: number; at: (t: number, side: 1 | -1) => Place; mid: (t: number) => Place }
+  const arms: Arm[] = [
+    { name: 'nave', n: l.nave, end: l.west, at: (t, s) => ({ x: 0, z: t, turn: s > 0 ? 0 : Math.PI, id: s > 0 ? 'south' : 'north' }), mid: t => ({ x: 0, z: t, turn: 0, id: '' }) },
+    { name: 'choir', n: l.choir, end: l.east, at: (t, s) => ({ x: 0, z: -t, turn: s > 0 ? 0 : Math.PI, id: s > 0 ? 'south' : 'north' }), mid: t => ({ x: 0, z: -t, turn: 0, id: '' }) },
+    { name: 'south arm', n: l.transept, end: l.south, at: (t, s) => ({ x: t, z: 0, turn: s > 0 ? -H : H, id: s > 0 ? 'west' : 'east' }), mid: t => ({ x: t, z: 0, turn: H, id: '' }) },
+    { name: 'north arm', n: l.transept, end: l.south, at: (t, s) => ({ x: -t, z: 0, turn: s > 0 ? -H : H, id: s > 0 ? 'west' : 'east' }), mid: t => ({ x: -t, z: 0, turn: H, id: '' }) },
+  ]
+  const frame: Place[] = [], flyer: Place[] = [], mass: Place[] = [], panel: Place[] = [], aisle: Place[] = [], centre: Place[] = [], first: Place[] = [], firstMid: Place[] = [], tower: Place[] = []
+  for (const a of arms) for (const s of [1, -1] as const) {
+    const put = (list: Place[], t: number, id: string) => { const p = a.at(t, s); list.push({ ...p, id: `${a.name}, ${id}, ${p.id} side` }) }
+    for (let i = 0; i <= a.n; i++) {
+      const t = l.corner + i * g.L, id = `pier ${i + 1}`, front = a.name !== 'choir' && i === a.n, underTower = a.name === 'nave' && i >= a.n - 1
+      put(frame, t, id)
+      if (!front && !underTower) { put(flyer, t, id); if (i > 0 || a.n === 0) put(mass, t, id) }
+    }
+    for (let i = 0; i < a.n; i++) { const t = l.corner + (i + 0.5) * g.L, id = `bay ${i + 2}`; put(a.name === 'nave' && i === a.n - 1 ? tower : panel, t, id); put(aisle, t, id); if (s > 0) centre.push({ ...a.mid(t), id: `${a.name}, ${id}` }) }
+    put(first, g.a + g.A / 2, 'bay 1'); if (s > 0) firstMid.push({ ...a.mid(g.a + g.A / 2), id: `${a.name}, bay 1` })
+  }
+  for (let i = 1; i < l.sides; i++) { const p = { x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, pier ${i}` }; frame.push(p); flyer.push(p); mass.push(p) }
+  const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}` }))
+  add('frame', common.frame, frame); add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
+  if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
+  add('panel', common.panel, panel); add('aisle', common.aisle, aisle); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
+  add('apse panel', apse.panel, gores); make('apse', gores, wedge)
+  // Solid stone between the apse walls, where they turn.
+  make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => { const w = g.tw * Math.tan(l.half) + 0.12; p.get('wall', 'wall').box([g.a - 0.1, g.capital + 0.28, -w], [g.a / Math.cos(l.half) + g.tw / 2 + 0.12, g.wallTop + 1, w]) })
+
+  // ---- The four squares where aisle meets aisle, and the pier outside each that catches the arches of two arms.
+  const mid = (g.a + g.tw / 2 + l.corner) / 2, quarter = [0, 1, 2, 3].map(i => ({ x: 0, z: 0, turn: i * H, id: ['south-west', 'south-east', 'north-east', 'north-west'][i] + ' corner' }))
+  make('corner', quarter, ({ p }) => {
+    const half = l.corner - mid
+    // The square vault is the aisle's own, made as long as it is wide.
+    squareVault(p, d, l, mid, half, coarse)
+    const aTop = g.arcadeTop + 0.6, rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55), xo = g.a + g.tw / 2, oy = g.outer + 0.7, lead = p.get('roof', 'lead')
+    lead.quad([oy, aTop, oy], [xo, rl, xo], [xo, rl, oy], [xo, rl, oy]); lead.quad([oy, aTop, oy], [oy, rl, xo], [xo, rl, xo], [xo, rl, xo])
+    const c = l.corner + 0.55, r = 1.35, b = p.get('buttress', 'wall'), e = p.get('buttress', 'dressed')
+    b.box([c - r, 0, c - r], [c + r, g.buttressTop - 1, c + r], true); e.frustum([c, c], [r + 0.18, r + 0.18], 0, [r, r], 1.1); e.frustum([c, c], [r + 0.12, r + 0.12], g.buttressTop - 1.1, [r * 0.72, r * 0.72], g.buttressTop + 0.3)
+    cornerPinnacle(p, d, c, g.buttressTop + 0.2, Math.max(4, g.pinnacle * 1.25), coarse)
+  })
+  make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing)
+
+  // ---- The three fronts, the furniture and the floor
+  make('west front', [{ x: 0, z: l.west, turn: -H, id: 'west front' }], y => front(y, 'west', new THREE.Matrix4())); make('transept front', [{ x: l.south, z: 0, turn: 0, id: 'south front' }, { x: -l.south, z: 0, turn: Math.PI, id: 'north front' }], y => front(y, 'transept', new THREE.Matrix4()))
+  let fitted: Fitted = { steps: [], lamps: [] }
+  make('fittings', [{ x: 0, z: 0, turn: 0, id: 'fittings' }], y => { fitted = furnish(y) })
+
+  const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248)
+  const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }
+  if (!same) windows.corner = corner.window
+  if (te.lancet) windows.lancet = te.lancet
+  const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
+  return { scope: 'church', dims: g, plan: l, groups, windows, traces: common.traces, niches, fitted, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+}
+
+/** The same proportions as the windows cut in front.ts and chevet.ts, for painting their glass. */
+function sideWindow(d: BayDesign, l: Plan, bar: number) { const g = l.g, h = Math.max(0.5, Math.min(1.7, (g.outer - g.a - g.tw / 2) / 2 - 1.1)); return planTracery(h, 3, g.arcadeTop - 2.4 - h * 1.5, 1.5, 2, 6, bar) }
+function chapelWindow(d: BayDesign, l: Plan) {
+  const y: Yard = { d, l, p: new Pieces(), coarse: true, niches: [] }
+  let seen: TraceryPlan | null = null
+  wedge(y, t => { seen = t })
+  return seen!
+}
+
+function squareVault(p: Pieces, d: BayDesign, l: Plan, mid: number, half: number, coarse: boolean) {
+  const g = l.g, spr = g.arcadeTop - g.aisleRise - 0.25, web = p.get('aisle', 'web'), ribs = p.get('aisle', 'dressed'), rib = Math.min(0.26, g.rib * 0.75), diag = half * Math.SQRT2
+  vaultCell(web, web, half, half, mid, (x, z) => spr + vaultY(half, half, g.aisleRise, x, z), 0.2, coarse, (x, z) => [x, z + mid])
+  if (coarse) return
+  for (const s of [1, -1]) ribs.sweep(Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * H); return [mid + half * t, spr + archY(diag, g.aisleRise, t * diag), mid + s * half * t] as Vec3 }), [s, 0, -1], ribProfile(rib * 0.45, rib, d.ribShape))
+  ribs.lathe([[0, spr + g.aisleRise - rib * 1.3], [rib * 0.8, spr + g.aisleRise - rib * 1.1], [rib, spr + g.aisleRise - rib * 0.4], [rib * 0.9, spr + g.aisleRise]], mid, mid, 14)
+}
+function cornerPinnacle(p: Pieces, d: BayDesign, c: number, y: number, h: number, coarse: boolean) { pinnacle(p.get('buttress', 'dressed'), c, c, y, h, 0.8, d.crockets, coarse) }
+
+export const build = (d: BayDesign, scope: Scope, bays: number, coarse = false): Building => (scope === 'church' ? whole(d, coarse) : study(d, bays, coarse))

@@ -1,23 +1,49 @@
 import * as THREE from 'three'
 import type { BayDesign, Dims } from '../model/params'
-import { buildBay, type Bay, type Part, type Piece, type Traces } from './bay'
+import type { Plan } from '../model/plan'
+import type { Traces } from './bay'
+import { build, type Place, type Scope } from './church'
+import type { Fitted } from './fittings'
+import type { Niche } from './front'
+import type { Part } from './pieces'
 import type { TraceryPlan } from './shapes'
 import { kindOf, partOfKind } from './stone'
 
 /** Plain arrays, so that a worker can hand them over without copying. */
 export interface Packed { pos: Float32Array; nor: Float32Array; uv: Float32Array; kind: Float32Array; idx: Uint32Array }
-export type SetName = 'frame' | 'panel' | 'centre' | 'end'
-export type PaneName = 'window' | 'aisle' | 'wall'
-export const SETS: SetName[] = ['frame', 'panel', 'centre', 'end']
+/** Which layers of the glass hold the pictures of one kind of window. */
+export interface Sheet { base: number; count: number }
 export interface Shape {
+  scope: Scope
   dims: Dims
-  window: TraceryPlan; aisleWindow: TraceryPlan; endWindow: TraceryPlan
-  stone: Record<SetName, Packed>
-  glass: Record<PaneName, Packed>
+  plan: Plan
+  stone: Record<string, Packed>
+  /** Glass by set, and flames by set, standing wherever that set stands. */
+  glass: Record<string, Packed>
+  flame: Record<string, Packed>
+  places: Record<string, Place[]>
+  windows: Record<string, TraceryPlan>
+  sheets: Record<string, Sheet>
   traces: Traces
+  niches: Niche[]
+  fitted: Fitted
+  box: { min: [number, number, number]; max: [number, number, number] }
 }
-/** A plain double of the whole building, already placed, for gathering bounced light. */
-export interface Double { stone: Packed[]; glass: Record<PaneName, Packed> }
+/** Where a walker may stand: 1 marks stone. Rows run along z. */
+export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array }
+/** A plain double of the whole building, already placed, for gathering bounced light and for feeling one's way about. */
+export interface Double { stone: Packed[]; glass: Packed[]; ground: Ground }
+
+/** How many different pictures are painted for each kind of window, before they repeat. */
+const PICTURES: Record<string, number> = { window: 5, aisle: 5, corner: 1, apse: 3, chapel: 5, rose: 1, rose2: 1, lancet: 3, side: 1, wall: 1 }
+export function sheetsFor(windows: Record<string, TraceryPlan>) {
+  const out: Record<string, Sheet> = {}; let base = 0
+  for (const k of Object.keys(windows)) { out[k] = { base, count: PICTURES[k] ?? 1 }; base += out[k].count }
+  return out
+}
+/** The picture a pane shows is its own turn plus the turn of the place it stands in. */
+const paneCode = (s: Sheet | undefined, turn: number) => (s ? s.base * 1024 + s.count * 32 + (turn % s.count) : 32)
+export const layerOf = (code: number, pick: number) => { const base = Math.floor(code / 1024), rest = code - base * 1024, count = Math.max(1, Math.floor(rest / 32)); return base + (((rest % 32) + pick) % count) }
 
 export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.Matrix4 }[]): Packed {
   let n = 0, m = 0
@@ -40,38 +66,57 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.
   }
   return out
 }
-
-const paneOf = (part: Part): PaneName => (part === 'aisle' ? 'aisle' : part === 'wall' ? 'wall' : 'window')
-
-export function packBay(d: BayDesign, b: Bay = buildBay(d)): Shape {
-  const stone = {} as Shape['stone'], glass = {} as Shape['glass']
-  for (const s of SETS) {
-    stone[s] = merge(b[s].filter(p => p.finish !== 'glass').map(p => ({ g: p.geometry, kind: kindOf(d, p.part, p.finish) })))
-    for (const p of b[s]) if (p.finish === 'glass') glass[paneOf(p.part)] = merge([{ g: p.geometry, kind: 0 }])
+export function packShape(d: BayDesign, scope: Scope, bays: number): Shape {
+  const b = build(d, scope, bays), sheets = sheetsFor(b.windows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
+  for (const [name, { pieces, at }] of Object.entries(b.groups)) {
+    places[name] = at
+    const solid = pieces.filter(p => p.finish !== 'glass' && p.finish !== 'flame'), panes = pieces.filter(p => p.finish === 'glass'), fire = pieces.filter(p => p.finish === 'flame')
+    if (solid.length) stone[name] = merge(solid.map(p => ({ g: p.geometry, kind: kindOf(d, p.part, p.finish) })))
+    if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
+    if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { dims: b.dims, window: b.window, aisleWindow: b.aisleWindow, endWindow: b.endWindow, stone, glass, traces: b.traces }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, box: b.box }
 }
 
-/** Where each set stands in a building of n bays: the turn about the vertical, and the distance along the nave. */
-export function places(set: SetName, L: number, n: number): { z: number; turn: number }[] {
-  const both = (z: number) => [{ z, turn: 0 }, { z, turn: Math.PI }]
-  if (set === 'frame') return Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * L)).flat()
-  if (set === 'end') return n > 1 ? [{ z: (-n / 2) * L, turn: Math.PI / 2 }, { z: (n / 2) * L, turn: -Math.PI / 2 }] : []
-  const mid = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * L)
-  return set === 'panel' ? mid.flatMap(both) : mid.map(z => ({ z, turn: 0 }))
-}
-export const placeMatrix = (p: { z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(0, 0, p.z)
+export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)
 
 /** Walls, webs, floor and glass in few triangles, with a drum for each pier. Carving hardly changes the light it returns. */
-export function packDouble(d: BayDesign, bays: number): Double {
-  const b = buildBay(d, true), g = b.dims, stone = Array.from({ length: bays + 1 }, () => [] as Parameters<typeof merge>[0]), glass = { window: [], aisle: [], wall: [] } as Record<PaneName, Parameters<typeof merge>[0]>
-  const keep = (p: Piece) => p.finish !== 'dressed' && p.part !== 'buttress' && p.part !== 'flyer'
-  for (const s of SETS) for (const place of places(s, g.L, bays)) {
-    const at = placeMatrix(place), here = stone[Math.min(bays, Math.max(0, Math.round(place.z / g.L + bays / 2)))]
-    for (const p of b[s]) if (keep(p)) (p.finish === 'glass' ? glass[paneOf(p.part)] : here).push({ g: p.geometry, kind: kindOf(d, p.part, p.finish), at })
-    if (s === 'frame') here.push({ g: new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0), kind: kindOf(d, 'pier', 'dressed'), at })
+export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
+  const b = build(d, scope, bays, true), g = b.dims, sheets = sheetsFor(b.windows), CELL = 14
+  type List = Parameters<typeof merge>[0]
+  const stone = new Map<string, List>(), glass = new Map<string, List>(), all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[] = []
+  const into = (m: Map<string, List>, off: THREE.Matrix4, x: List[number]) => { const e = off.elements, k = `${Math.round(e[12] / CELL)},${Math.round(e[14] / CELL)}`; (m.get(k) ?? m.set(k, []).get(k)!).push(x) }
+  for (const [name, { pieces, at }] of Object.entries(b.groups)) at.forEach((p, i) => {
+    const place = placeMatrix(p), here = placeMatrix(p).multiply(new THREE.Matrix4().makeTranslation(g.a, 0, 0))
+    for (const q of pieces) {
+      if (q.finish === 'flame') continue
+      if (q.finish !== 'glass') all.push({ g: q.geometry, at: place })
+      if (q.finish === 'glass') { const s = sheets[q.pane!], code = paneCode(s, 0), turn = ((q.turn ?? 0) + i) % s.count; into(glass, here, { g: q.geometry, kind: code + turn, at: place }) }
+      else if (!(q.finish === 'dressed' && name in { frame: 1, panel: 1, aisle: 1, 'corner panel': 1, 'apse panel': 1, 'tower panel': 1, centre: 1, 'corner centre': 1 }) && q.part !== 'buttress' && q.part !== 'flyer' && q.part !== 'spire') into(stone, here, { g: q.geometry, kind: kindOf(d, q.part, q.finish), at: place })
+    }
+    if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(d, 'pier', 'dressed'), at: place }) }
+  })
+  return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: feel(all, b.box) }
+}
+
+/** Marks every spot where stone stands between a walker's shin and head. */
+function feel(all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[], box: Shape['box']): Ground {
+  const cell = 0.14, edge = 60, x = box.min[0] - 4, z = box.min[2] - 4, w = Math.ceil((box.max[0] + 4 - x) / cell), h = Math.ceil((box.max[2] + edge - z) / cell), solid = new Uint8Array(w * h), lo = 0.62, hi = 1.55
+  const line = (ax: number, az: number, bx: number, bz: number) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (cell * 0.7))); for (let i = 0; i <= n; i++) { const c = Math.floor((ax + ((bx - ax) * i) / n - x) / cell), r = Math.floor((az + ((bz - az) * i) / n - z) / cell); if (c >= 0 && c < w && r >= 0 && r < h) solid[r * w + c] = 1 } }
+  const v = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  for (const { g, at } of all) {
+    const P = g.attributes.position.array, I = g.index!.array, e = at.elements
+    for (let t = 0; t < I.length; t += 3) {
+      for (let k = 0; k < 3; k++) { const i = I[t + k] * 3; v[k * 3] = e[0] * P[i] + e[8] * P[i + 2] + e[12]; v[k * 3 + 1] = P[i + 1]; v[k * 3 + 2] = e[2] * P[i] + e[10] * P[i + 2] + e[14] }
+      if (Math.max(v[1], v[4], v[7]) < lo || Math.min(v[1], v[4], v[7]) > hi) continue
+      for (const y of [lo, 1.1, hi]) {
+        const hit: number[] = []
+        for (let k = 0; k < 3; k++) { const a = k * 3, b = ((k + 1) % 3) * 3; if (v[a + 1] > y !== v[b + 1] > y) { const s = (y - v[a + 1]) / (v[b + 1] - v[a + 1]); hit.push(v[a] + (v[b] - v[a]) * s, v[a + 2] + (v[b + 2] - v[a + 2]) * s) } }
+        if (hit.length === 4) line(hit[0], hit[1], hit[2], hit[3])
+      }
+    }
   }
-  return { stone: stone.filter(l => l.length).map(merge), glass: { window: merge(glass.window), aisle: merge(glass.aisle), wall: merge(glass.wall) } }
+  return { x, z, cell, w, h, solid }
 }
 
 /** Creases and borders, as pairs of points, each with its part's number. */
@@ -108,5 +153,5 @@ export function toGeometry(p: Packed) {
   return g
 }
 /** Which part a corner of a packed set belongs to. */
-export const partAt = (g: THREE.BufferGeometry, vertex: number) => partOfKind(g.attributes.kind.getX(vertex))
+export const partAt = (g: THREE.BufferGeometry, vertex: number): Part => partOfKind(g.attributes.kind.getX(vertex))
 export const buffers = (...p: Packed[]) => p.flatMap(q => [q.pos.buffer, q.nor.buffer, q.uv.buffer, q.kind.buffer, q.idx.buffer] as ArrayBuffer[])

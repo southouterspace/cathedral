@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
 import type { PartId } from '../structure/analyse'
 import type { BayDesign } from '../model/params'
-import { buildBay, type Part } from './bay'
+import { buildBay, type Part } from './pieces'
 import { kindOf } from './stone'
 import type { SetName } from './pack'
 

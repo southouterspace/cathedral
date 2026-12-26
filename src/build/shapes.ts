@@ -3,8 +3,9 @@ import { archY } from '../model/params'
 import type { P2 } from './mesh'
 
 /** Half-roll with fillets, the common Gothic rib. w is the half width, d the depth. Runs from one side to the other. */
-export function ribProfile(w: number, d: number, plain = false): P2[] {
-  if (plain) return [[-w, 0], [-w, d * 0.6], [-w * 0.6, d], [w * 0.6, d], [w, d * 0.6], [w, 0]]
+export function ribProfile(w: number, d: number, shape: 'roll' | 'keel' | 'chamfer' = 'roll'): P2[] {
+  if (shape === 'chamfer') return [[-w, 0], [-w, d * 0.6], [-w * 0.6, d], [w * 0.6, d], [w, d * 0.6], [w, 0]]
+  if (shape === 'keel') return [[-w, -0.05], [-w, d * 0.3], [-w * 0.7, d * 0.38], [-w * 0.62, d * 0.55], [-w * 0.4, d * 0.72], [-w * 0.16, d * 0.92], [0, d], [w * 0.16, d * 0.92], [w * 0.4, d * 0.72], [w * 0.62, d * 0.55], [w * 0.7, d * 0.38], [w, d * 0.3], [w, -0.05]]
   const out: P2[] = [[-w, -0.05], [-w, d * 0.32], [-w * 0.86, d * 0.4]]
   for (let i = 0; i <= 3; i++) { const a = (i / 3) * (Math.PI / 2); out.push([-w * (0.86 - 0.34 * Math.sin(a)), d * (0.62 - 0.22 * Math.cos(a))]) }
   for (let i = 0; i <= 8; i++) { const a = Math.PI * (1.1 - (i / 8) * 1.2); out.push([w * 0.5 * Math.cos(a), d * (0.72 + 0.28 * Math.sin(a))]) }
@@ -47,7 +48,7 @@ export function foil(cx: number, cy: number, r: number, n: number, seg = 7): P2[
   return ccw(out)
 }
 
-export interface TraceryPlan { half: number; sill: number; spring: number; rise: number; holes: P2[][]; rims: { path: P2[]; closed: boolean }[]; lancets: { c: number; half: number; spring: number; rise: number }[]; roses: { x: number; y: number; r: number }[] }
+export interface TraceryPlan { half: number; sill: number; spring: number; rise: number; holes: P2[][]; rims: { path: P2[]; closed: boolean }[]; lancets: { c: number; half: number; spring: number; rise: number }[]; roses: { x: number; y: number; r: number }[]; petals?: { a: number; r0: number; r1: number; w0: number; w1: number }[] }
 
 /** Lays out the stone net of a window by halving, as the masons did: lancets below, foiled circles where they leave room. */
 export function planTracery(half: number, sill: number, spring: number, ratio: number, lights: number, foils: number, bar: number): TraceryPlan {
@@ -95,4 +96,31 @@ function largestCircle(c: number, spring: number, half: number, rise: number, be
     if (r < half && r > best.r) best = { x: c, y, r }
   }
   return best
+}
+
+/** A wheel of tracery: an eye, petals that open outwards, and rings of circles between them, all in a round of radius R. */
+export function planRose(cy: number, R: number, petals: number, rings: number, bar: number): TraceryPlan {
+  const plan: TraceryPlan = { half: R, sill: cy - R, spring: cy, rise: R, holes: [], rims: [], lancets: [], roses: [], petals: [] }
+  const n = Math.max(3, Math.round(petals)), step = Math.PI / n, at = (r: number, a: number): P2 => [Math.sin(a) * r, cy + Math.cos(a) * r]
+  const round = (r: number, a: number, q: number, foils = 0) => {
+    if (q < 0.08) return
+    const [x, y] = at(r, a)
+    plan.holes.push(foils ? foil(x, y, q * 0.95, foils) : foil(x, y, q * 0.95, 0)); plan.roses.push({ x, y, r: q })
+    plan.rims.push({ path: Array.from({ length: 28 }, (_, i) => { const t = (i / 28) * Math.PI * 2; return [x + Math.cos(t) * q, y + Math.sin(t) * q] as P2 }), closed: true })
+  }
+  const eye = R * 0.17; round(0, 0, eye - bar * 0.4, n >= 6 ? Math.min(12, n) : 6)
+  const two = rings > 1, outer = R - bar * 0.7
+  // The outermost circles touch the rim and one another; petals reach up between them.
+  const q = Math.min(R * 0.17, (outer * Math.sin(step)) / (1 + Math.sin(step)) - bar * 0.35), d = outer - q
+  const reach = rings > 0 ? d * Math.cos(step) + q * (two ? -0.2 : 0.35) : outer - bar * 0.3
+  for (let k = 0; k < n; k++) {
+    const a = 2 * k * step, wide = (r: number) => Math.max(0.05, r * Math.tan(step) - bar * 0.5), r0 = eye + bar * 0.7, r1 = reach - wide(reach) * 0.9, w0 = wide(r0), w1 = Math.min(wide(r1), R * 0.2)
+    const c = Math.cos(a), s = Math.sin(a), put = (r: number, t: number): P2 => [s * r + c * t, cy + c * r - s * t]
+    const path = [put(r0, -w0), put(r1, -w1), ...Array.from({ length: 9 }, (_, i) => { const t = Math.PI - ((i + 1) / 10) * Math.PI; return put(r1 + Math.sin(t) * w1 * 1.15, Math.cos(t) * w1) }), put(r1, w1), put(r0, w0)]
+    plan.holes.push(ccw(path)); plan.rims.push({ path, closed: true }); plan.petals!.push({ a, r0, r1: r1 + w1 * 1.15, w0, w1 })
+    if (rings > 0) round(d, a + step, q, 8)
+    // Small quatrefoils fill what is left against the rim.
+    if (two) { const space = outer - reach - bar * 0.6; round(outer - space / 2, a, Math.min(space / 2, d * Math.sin(step) * 2 - q * 2 > 0 ? (d * Math.sin(step) * 2 - q) * 0.42 : space / 2) - bar * 0.12, 4) }
+  }
+  return plan
 }

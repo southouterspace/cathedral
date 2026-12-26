@@ -1,18 +1,22 @@
 import * as THREE from 'three'
 import { archY, derive, m, vaultY, type BayDesign, type Dims } from '../model/params'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
-import { MeshBuilder, type P2, type Vec3 } from './mesh'
+import type { MeshBuilder, P2, Vec3 } from './mesh'
+import { addWindow, atticBase, blindTracery, capital, lift, Pieces, shaft, vaultCell, type Piece } from './pieces'
 import { archPoints, ccw, foil, opening, planTracery, poly, ribProfile, rollProfile, type TraceryPlan } from './shapes'
 
-export type Part = 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
-export type Finish = 'wall' | 'dressed' | 'web' | 'lead' | 'paving' | 'glass' | 'timber'
-export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry }
 export interface Bay {
   dims: Dims
-  /** Repeats at every pier line, on one side. */
+  /** Pier, shafts and cross ribs. Repeats at every pier line, on one side. */
   frame: Piece[]
-  /** Repeats in every bay, on one side. */
+  /** The arches that lean on the wall there, and the mass they land on. */
+  flyer: Piece[]
+  buttress: Piece[]
+  /** Arcade, gallery and high window. Repeats in every bay, on one side. */
   panel: Piece[]
+  /** The aisle beside it, with its outer wall. */
+  aisle: Piece[]
+  floor: Piece[]
   /** Repeats in every bay, across the nave. */
   centre: Piece[]
   /** Closes the nave at either end, so that all light comes through glass. Built facing -x, spanning z. */
@@ -24,68 +28,17 @@ export interface Bay {
   traces: Traces
 }
 /** Paths in the space of one set of pieces. */
-export interface Trace { set: 'frame' | 'panel' | 'centre'; path: Vec3[] }
+export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle' | 'centre'; path: Vec3[] }
 export type Traces = Partial<Record<keyof BayDesign, Trace[]>>
 
-class Pieces {
-  map = new Map<string, { part: Part; finish: Finish; b: MeshBuilder }>()
-  get(part: Part, finish: Finish) {
-    const k = part + finish
-    let v = this.map.get(k)
-    if (!v) this.map.set(k, (v = { part, finish, b: new MeshBuilder() }))
-    return v.b
-  }
-  build(): Piece[] { return [...this.map.values()].filter(v => v.b.idx.length).map(v => ({ part: v.part, finish: v.finish, geometry: v.b.build() })) }
-}
-
-const atticBase = (r: number, y: number, h: number): P2[] => {
-  const p: P2[] = [[r * 1.42, y], [r * 1.42, y + h * 0.18]]
-  for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + (i / 5) * Math.PI; p.push([r * (1.26 + 0.15 * Math.cos(a)), y + h * (0.32 + 0.14 * Math.sin(a))]) }
-  for (let i = 0; i <= 4; i++) { const a = (i / 4) * Math.PI; p.push([r * (1.2 - 0.1 * Math.sin(a)), y + h * (0.48 + 0.24 * (i / 4))]) }
-  for (let i = 0; i <= 4; i++) { const a = -Math.PI / 2 + (i / 4) * Math.PI; p.push([r * (1.08 + 0.08 * Math.cos(a)), y + h * (0.82 + 0.1 * Math.sin(a))]) }
-  p.push([r, y + h])
-  return p
-}
-
-/** A bell capital with two rings of curled leaves under a moulded abacus. */
-function capital(b: MeshBuilder, r: number, y: number, h: number, cx: number, cz: number, seg = 24, leaves = 8) {
-  // A leaf a hand high needs fewer facets than one a man could stand on.
-  const small = r < 0.3, steps = small ? 5 : 7
-  const bell: P2[] = [[r * 1.12, y - h * 0.08], [r * 1.12, y], [r, y + 0.01]]
-  for (let i = 1; i <= 6; i++) { const t = i / 6; bell.push([r * (1 + 0.42 * t * t * t), y + h * 0.78 * t]) }
-  bell.push([r * 1.55, y + h * 0.8], [r * 1.62, y + h * 0.88], [r * 1.62, y + h], [r * 0.6, y + h])
-  b.lathe(bell, cx, cz, seg)
-  for (let ring = 0; ring < 2; ring++) for (let k = 0; k < leaves; k++) {
-    const a = ((k + ring * 0.5) / leaves) * Math.PI * 2, y0 = y + h * (0.05 + ring * 0.3), top = y + h * (0.46 + ring * 0.33)
-    const dir = [Math.cos(a), Math.sin(a)], perp: Vec3 = [-dir[1], 0, dir[0]]
-    const path: Vec3[] = []
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, curl = Math.max(0, t - 0.7) / 0.3
-      const R = r * (1.04 + 0.42 * (ring * 0.35 + t * 0.75) ** 2.4) + r * 0.17 * Math.sin(curl * Math.PI * 0.8)
-      path.push([cx + dir[0] * R, y0 + (top - y0) * (t - curl * 0.13), cz + dir[1] * R])
-    }
-    const w = ((r * Math.PI) / leaves) * 0.72
-    b.sweep(path, perp, small ? [[-w, 0], [0, r * 0.11], [w, 0]] : [[-w, 0], [-w * 0.4, r * 0.07], [0, r * 0.11], [w * 0.4, r * 0.07], [w, 0]])
-    b.lathe([[0, top - r * 0.13], [r * 0.1, top - r * 0.07], [r * 0.12, top], [r * 0.07, top + r * 0.08], [0, top + r * 0.1]], path[steps][0] + dir[0] * r * 0.03, path[steps][2] + dir[1] * r * 0.03, small ? 5 : 7)
-  }
-}
-
-function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number } = {}) {
-  const base = o.base ?? r * 1.5, cap = o.cap ?? r * 2.6, seg = o.seg ?? 14
-  if (base) b.lathe(atticBase(r, y0, base), x, z, seg)
-  b.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg)
-  b.bed(r, y0 + base, x, z, seg)
-  for (const y of o.rings ?? []) if (y > y0 + 0.5 && y < y1 - cap - 0.3) b.lathe([[r, y - 0.12], [r * 1.35, y - 0.06], [r * 1.35, y + 0.06], [r, y + 0.12]], x, z, seg)
-  if (cap) capital(b, r, y1 - cap, cap, x, z, seg, o.leaves ?? 6)
-}
-
-const lift = (pts: P2[], x: number): Vec3[] => pts.map(([s, y]) => [x, y, s])
+/** A bay that differs from its neighbours: other sizes, no glass in its high window, or no roof of its own. */
+export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; pane?: string }
 
 /** `coarse` gives the same masses in few triangles, for the double that gathers bounced light. */
-export function buildBay(d: BayDesign, coarse = false): Bay {
+export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): Bay {
   const ARC = coarse ? 4 : 18, HEAD = coarse ? 3 : 16
-  const g = derive(d)
-  const frame = new Pieces(), panel = new Pieces(), centre = new Pieces()
+  const g = variant.dims ?? derive(d)
+  const frame = new Pieces(), panel = new Pieces(), centre = new Pieces(), aisle = new Pieces(), flyers = new Pieces(), mass = new Pieces(), floor = new Pieces()
   const xi = g.a - g.tw / 2, xo = g.a + g.tw / 2, hb = g.L / 2
   const traces: Traces = {}
   const note = (keys: (keyof BayDesign)[], set: Trace['set'], ...paths: Vec3[][]) => { if (!coarse) for (const k of keys) (traces[k] ??= []).push(...paths.map(path => ({ set, path }))) }
@@ -110,18 +63,20 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   // ---- Pier: core, attached shafts, capitals -------------------------------------------------
   const pier = frame.get('pier', 'dressed')
   const R = g.D / 2, r = Math.min(m(d.shaftDiameter) / 2, R * 0.45)
-  const plinth = 0.45, capH = Math.min(1.25, R * 0.95)
+  const plinth = 0.45, capH = Math.min(1.25, R * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], 0, [R * 1.5, R * 1.5], plinth * 0.7)
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], plinth * 0.7, [R * 1.4, R * 1.4], plinth)
-  pier.lathe(atticBase(R, plinth, 0.5), g.a, 0, 40)
-  pier.lathe([[R, plinth + 0.5], [R, g.capital - capH]], g.a, 0, 40)
-  pier.bed(R, plinth + 0.5, g.a, 0, 40)
-  capital(pier, R, g.capital - capH, capH, g.a, 0, 40, 16)
+  pier.lathe(atticBase(R, plinth, foot), g.a, 0, 40)
+  pier.lathe([[R, plinth + foot], [R, g.capital - capH]], g.a, 0, 40)
+  pier.bed(R, plinth + foot, g.a, 0, 40)
+  capital(pier, R, g.capital - capH, capH, g.a, 0, 40, Math.round(d.leafCount), d)
+  note(['leafRows', 'leafCount', 'leafCurl', 'capitalSize'], 'frame', ring(R * 1.62, g.capital, g.a), ring(R, g.capital - capH, g.a))
+  note(['baseSize'], 'frame', ring(R * 1.42, plinth, g.a), ring(R, plinth + foot, g.a))
   note(['pierDiameter'], 'frame', ring(R, plinth + 0.5, g.a), ring(R, g.capital - capH, g.a), ...sides(R, plinth + 0.5, g.capital - capH, g.a, 0))
   const ns = Math.max(0, Math.round(d.pierShafts))
   for (let i = 0; i < ns; i++) {
     const a = (i / ns) * Math.PI * 2, q = R + r * 0.35
-    shaft(pier, r, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { cap: capH * 0.8, seg: 16 })
+    shaft(pier, r, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { cap: capH * 0.8 / d.capitalSize, seg: 16, carving: d })
     note(['pierShafts', 'shaftDiameter'], 'frame', ring(r, plinth + 0.3, g.a + Math.cos(a) * q, Math.sin(a) * q), ring(r, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q), ...sides(r, plinth + 0.3, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q))
   }
   // Square block that gathers arches, wall and vault shafts above the capital.
@@ -131,7 +86,8 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   const wr = Math.min(0.2, r * 0.75), cap = 0.62
   const cluster: [number, number, number][] = [[xi - wr * 1.6, 0, wr * 1.45], [xi - wr * 0.8, wr * 2.3, wr], [xi - wr * 0.8, -wr * 2.3, wr], [xi - wr * 0.1, wr * 4.1, wr * 0.8], [xi - wr * 0.1, -wr * 4.1, wr * 0.8]]
   frame.get('wall', 'dressed').box([xi - 0.06, g.capital + 0.28, -wr * 5], [xi + 0.3, g.spring - 0.1, wr * 5])
-  for (const [x, z, q] of cluster) shaft(pier, q, g.capital + 0.28, g.spring, x, z, { base: 0.3, cap, seg: 12, rings: [g.arcadeTop, g.triTop], leaves: 6 })
+  for (const [x, z, q] of cluster) shaft(pier, q, g.capital + 0.28, g.spring, x, z, { base: 0.3, cap, seg: 12, rings: [g.arcadeTop, g.triTop], leaves: 6, carving: d })
+  note(['ringSize'], 'frame', ...[g.arcadeTop, g.triTop].map(y => ring(wr * 2, y, xi - wr * 1.6)))
   pier.box([xi - wr * 4, g.spring, -wr * 6], [xi + 0.3, g.spring + 0.16, wr * 6])
 
   // Solid wall between the openings, at the pier line.
@@ -157,7 +113,8 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   for (const x of [xi, xo]) arc.sweep(lift(archPoints(outerHalf + 0.16, outerRise + 0.16, arcSpring, ARC), x), [1, 0, 0], rollProfile(0.09), false)
 
   // String courses mark the storeys.
-  for (const y of [g.arcadeTop, g.triTop]) dressed.sweep([[xi, y, -hb], [xi, y, hb]], [0, 1, 0], [[-0.13, 0], [-0.05, -0.12], [0.05, -0.16], [0.12, -0.16], [0.14, 0]].map(([a, b]) => [a, -b] as P2))
+  if (d.stringSize > 0.05) for (const y of [g.arcadeTop, g.triTop]) dressed.sweep([[xi, y, -hb], [xi, y, hb]], [0, 1, 0], [[-0.13, 0], [-0.05, -0.12], [0.05, -0.16], [0.12, -0.16], [0.14, 0]].map(([a, b]) => [a * d.stringSize, -b * d.stringSize] as P2))
+  note(['stringSize'], 'panel', ...[g.arcadeTop, g.triTop].map(y => [[xi - 0.16, y, -hb], [xi - 0.16, y, hb]] as Vec3[]))
 
   // ---- Triforium -----------------------------------------------------------------------------
   const tri = panel.get('triforium', 'dressed'), triH = g.triTop - g.arcadeTop
@@ -181,7 +138,7 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   for (let i = 0; i < n; i++) tri.sweep(lift(archPoints(ah + 0.02, arise + 0.02, aspring, 9, -gal + w * (2 * i + 1)), xi + 0.1), [1, 0, 0], rollProfile(0.05, 6))
   for (let i = 0; i <= n; i++) {
     const z = -gal + w * 2 * i, q = Math.min(0.085, w * 0.2)
-    shaft(tri, q, ty0, aspring, xi + 0.1 + plate / 2, Math.max(-gal + q, Math.min(gal - q, z)), { base: 0.16, cap: Math.min(0.34, triH * 0.1), seg: 10, leaves: 5 })
+    shaft(tri, q, ty0, aspring, xi + 0.1 + plate / 2, Math.max(-gal + q, Math.min(gal - q, z)), { base: 0.16, cap: Math.min(0.34, triH * 0.1), seg: 10, leaves: 5, carving: d })
   }
 
   // ---- Clerestory window ---------------------------------------------------------------------
@@ -193,20 +150,23 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   for (let k = 0; k < 40 && archPoints(wh, wh * ratio, wspring, 12).some(([s, y]) => y > g.spring + vaultY(g.va, g.vb, g.vaultRise, g.va, s) - 0.35 && y > g.spring); k++) wspring -= 0.2
   wspring = Math.max(sill + 0.8, wspring)
   const bar = 0.11 + 0.17 * d.tracery
-  const point = (t: TraceryPlan, x: number, foils: number) => {
+  const point = (t: TraceryPlan, x: number, foils: number, on: Trace['set'] = 'panel') => {
     const all = (pts: P2[]) => lift([...pts, pts[0]], x), frameOf = all(opening(t.half, t.sill, t.spring, t.rise, HEAD))
-    note(['windowWidth'], 'panel', frameOf)
-    note(['windowRise'], 'panel', lift(archPoints(t.half, t.rise, t.spring, HEAD), x), ...t.lancets.map(l => lift(archPoints(l.half, l.rise, l.spring, 9, l.c), x)))
-    note(['lights'], 'panel', ...t.lancets.map(l => all(opening(l.half, t.sill + bar, l.spring, l.rise, 9, l.c))))
-    note(['foils'], 'panel', ...t.roses.map(r => all(foil(r.x, r.y, r.r * 0.93, r.r < 0.3 ? Math.min(foils, 4) : foils))))
-    note(['tracery'], 'panel', ...t.rims.map(r => (r.closed ? all(r.path) : lift(r.path, x))))
-    note(['glass'], 'panel', frameOf, ...t.holes.map(all))
+    note(['windowWidth'], on, frameOf)
+    note(['windowRise'], on, lift(archPoints(t.half, t.rise, t.spring, HEAD), x), ...t.lancets.map(l => lift(archPoints(l.half, l.rise, l.spring, 9, l.c), x)))
+    note(['lights'], on, ...t.lancets.map(l => all(opening(l.half, t.sill + bar, l.spring, l.rise, 9, l.c))))
+    note(['foils'], on, ...t.roses.map(r => all(foil(r.x, r.y, r.r * 0.93, r.r < 0.3 ? Math.min(foils, 4) : foils))))
+    note(['tracery', 'barRoll'], on, ...t.rims.map(r => (r.closed ? all(r.path) : lift(r.path, x))))
+    note(['glass'], on, frameOf, ...t.holes.map(all))
   }
   const win = planTracery(wh, sill, wspring, ratio, d.lights, d.foils, bar)
   const cw = poly(new THREE.Shape(), ccw([[-hb, g.triTop], [hb, g.triTop], [hb, g.wallTop], [-hb, g.wallTop]]))
-  cw.holes.push(poly(new THREE.Path(), opening(wh, sill, wspring, wh * ratio, HEAD)))
+  if (!variant.blind) cw.holes.push(poly(new THREE.Path(), opening(wh, sill, wspring, wh * ratio, HEAD)))
   wall.slab(cw, xi + 0.02, xo, 0, 1)
-  addWindow(panel, win, xi + g.tw * 0.5, xi + 0.02); point(win, xi + g.tw * 0.5, d.foils)
+  // Against a tower the same tracery is carved on solid wall.
+  if (variant.blind) blindTracery(panel, win, xi + 0.02, d.barRoll)
+  else addWindow(panel, win, xi + g.tw * 0.5, xi + 0.02, { pane: variant.pane, bar: d.barRoll, coarse })
+  point(win, xi + g.tw * 0.5, d.foils)
   // Parapet
   dressed.sweep([[xo, g.wallTop, hb], [xo, g.wallTop, -hb]], [0, 1, 0], [[-0.35, 0], [-0.2, 0.2], [0.05, 0.28], [0.25, 0.28], [0.25, 0]])
   wall.box([xo - 0.25, g.wallTop, -hb], [xo + 0.1, g.wallTop + 1, hb])
@@ -222,7 +182,7 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
     return pts
   }
   const rw = rib * 0.42
-  for (const s of [1, -1]) ribs.sweep(arch(g.va, s * g.vb, diag), [s * g.vb, 0, -g.va], ribProfile(rw, rib * 0.85))
+  for (const s of [1, -1]) ribs.sweep(arch(g.va, s * g.vb, diag), [s * g.vb, 0, -g.va], ribProfile(rw, rib * 0.85, d.ribShape))
   // Boss
   ribs.lathe([[0, g.H - rib * 1.25], [rib * 0.55, g.H - rib * 1.2], [rib * 0.95, g.H - rib], [rib * 1.05, g.H - rib * 0.7], [rib * 0.95, g.H - rib * 0.3], [rib * 0.9, g.H + 0.05]], 0, 0, 20)
   for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; ribs.lathe([[0, g.H - rib * 1.32], [rib * 0.17, g.H - rib * 1.24], [rib * 0.2, g.H - rib * 1.1], [0, g.H - rib]], Math.cos(a) * rib * 0.62, Math.sin(a) * rib * 0.62, 8) }
@@ -230,26 +190,26 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   const tr = frame.get('vault', 'dressed')
   const half = arch(g.va, 0, g.va).slice(seg)
   const arcs = [1, -1].map(s => arch(g.va, s * g.vb, diag)), lower = (p: Vec3[], by: number) => p.map(([x, y, z]) => [x, y - by, z] as Vec3)
-  note(['vaultRise'], 'frame', half)
+  note(['vaultRise'], 'frame', half); note(['ribShape'], 'centre', ...arcs)
   note(['ribDepth'], 'centre', ...arcs, ...arcs.map(p => lower(p, rib * 0.85))); note(['ribDepth'], 'frame', half, lower(half, rib * 1.05))
   note(['webThickness'], 'frame', half, lower(half, -g.web))
-  tr.sweep([...half].reverse(), [0, 0, 1], ribProfile(rw * 1.35, rib * 1.05))
+  tr.sweep([...half].reverse(), [0, 0, 1], ribProfile(rw * 1.35, rib * 1.05, d.ribShape))
   const wallRib: Vec3[] = []
   for (let i = -seg; i <= seg; i++) { const t = Math.sin((i / seg) * (Math.PI / 2)) * g.vb; wallRib.push([xi, Y(g.va, t), t]) }
-  panel.get('vault', 'dressed').sweep(wallRib, [1, 0, 0], ribProfile(rw * 0.7, rib * 0.45, true))
+  panel.get('vault', 'dressed').sweep(wallRib, [1, 0, 0], ribProfile(rw * 0.7, rib * 0.45, 'chamfer'))
 
   // ---- Aisle ---------------------------------------------------------------------------------
   const ax = xo + g.aisleHalf + 0.05, aspr = g.arcadeTop - g.aisleRise - 0.25
-  const aw = panel.get('aisle', 'web'), ar = panel.get('aisle', 'dressed')
+  const aw = aisle.get('aisle', 'web'), ar = aisle.get('aisle', 'dressed')
   const AY = (x: number, z: number) => aspr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z)
   vaultCell(aw, aw, g.aisleHalf, g.vb, ax, AY, 0.2, coarse)
   const ad = Math.hypot(g.aisleHalf, g.vb), arb = Math.min(0.26, rib * 0.75)
-  for (const s of [1, -1]) ar.sweep(arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr), [s * g.vb, 0, -g.aisleHalf], ribProfile(arb * 0.45, arb))
+  for (const s of [1, -1]) ar.sweep(arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr), [s * g.vb, 0, -g.aisleHalf], ribProfile(arb * 0.45, arb, d.ribShape))
   ar.lathe([[0, aspr + g.aisleRise - arb * 1.3], [arb * 0.8, aspr + g.aisleRise - arb * 1.1], [arb, aspr + g.aisleRise - arb * 0.4], [arb * 0.9, aspr + g.aisleRise]], ax, 0, 14)
   const af = frame.get('aisle', 'dressed')
-  af.sweep(arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], ribProfile(arb * 0.62, arb * 1.2))
+  af.sweep(arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], ribProfile(arb * 0.62, arb * 1.2, d.ribShape))
   const ox = g.outer - g.outerWall / 2
-  for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(af, q, 0.3, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12 })
+  for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(af, q, 0.3, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d })
   if (g.capital < aspr) af.box([xo - 0.1, g.capital, -0.4], [xo + 0.25, aspr, 0.4])
   // Outer wall
   const aTop = g.arcadeTop + 0.6, awh = Math.max(0.35, Math.min(hb - 0.75, hb * d.windowWidth * 0.86)), aSill = Math.min(2.6, g.arcadeTop * 0.22)
@@ -257,22 +217,22 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   const awin = planTracery(awh, aSill, aSpring, ratio, Math.min(4, d.lights), Math.min(6, d.foils), bar * 0.85)
   const os = poly(new THREE.Shape(), ccw([[-hb, 0], [hb, 0], [hb, aTop], [-hb, aTop]]))
   os.holes.push(poly(new THREE.Path(), opening(awh, aSill, aSpring, awh * ratio, HEAD)))
-  panel.get('aisle', 'wall').slab(os, ox, g.outer + g.outerWall / 2, 0, 1)
-  addWindow(panel, awin, g.outer, ox, 'aisle'); point(awin, g.outer, Math.min(6, d.foils))
-  panel.get('aisle', 'dressed').sweep([[ox, aSill - 0.35, -hb], [ox, aSill - 0.35, hb]], [0, 1, 0], [[-0.1, 0], [-0.04, 0.1], [0.05, 0.13], [0.1, 0]])
+  aisle.get('aisle', 'wall').slab(os, ox, g.outer + g.outerWall / 2, 0, 1)
+  addWindow(aisle, awin, g.outer, ox, { pane: 'aisle', bar: d.barRoll, coarse }); point(awin, g.outer, Math.min(6, d.foils), 'aisle')
+  aisle.get('aisle', 'dressed').sweep([[ox, aSill - 0.35, -hb], [ox, aSill - 0.35, hb]], [0, 1, 0], [[-0.1, 0], [-0.04, 0.1], [0.05, 0.13], [0.1, 0]])
 
   // ---- Flying buttresses ---------------------------------------------------------------------
-  const fl = frame.get('flyer', 'wall'), fd = frame.get('flyer', 'dressed')
+  const fl = flyers.get('flyer', 'wall'), fd = flyers.get('flyer', 'dressed')
   for (const t of g.tiers) {
     const soffit = flyerSoffit(g, t), span = g.flyX1 - g.flyX0, pts: P2[] = []
     for (let i = 0; i <= 22; i++) { const x = (span * i) / 22; pts.push([g.flyX0 + x, soffit(x)]) }
     const x0 = g.flyX0 - 0.12
     pts.push([g.flyX1, t.y + t.depth - g.slope * span], [x0, t.y + t.depth + g.slope * 0.12], [x0, soffit(0)])
     const face = (z: number) => loop(...pts.map(([x, y]) => [x, y, z] as Vec3)), z = g.fw / 2
-    note(['flyerTiers', 'flyerDepth'], 'frame', face(0))
-    note(['flyerWidth'], 'frame', face(z), face(-z))
-    note(['flyerSlope'], 'frame', [[g.flyX1, t.y + t.depth - g.slope * span, 0], [g.flyX0, t.y + t.depth, 0]])
-    note(['flyerReach'], 'frame', loop([g.flyX0, soffit(0), -z], [g.flyX0, t.y + t.depth, -z], [g.flyX0, t.y + t.depth, z], [g.flyX0, soffit(0), z]))
+    note(['flyerTiers', 'flyerDepth'], 'flyer', face(0))
+    note(['flyerWidth'], 'flyer', face(z), face(-z))
+    note(['flyerSlope'], 'flyer', [[g.flyX1, t.y + t.depth - g.slope * span, 0], [g.flyX0, t.y + t.depth, 0]])
+    note(['flyerReach'], 'flyer', loop([g.flyX0, soffit(0), -z], [g.flyX0, t.y + t.depth, -z], [g.flyX0, t.y + t.depth, z], [g.flyX0, soffit(0), z]))
     fl.slabZ(poly(new THREE.Shape(), ccw(pts)), -g.fw / 2, g.fw / 2, 1)
     // Weathered coping
     const c: Vec3[] = [[g.flyX1 + 0.1, t.y + t.depth - g.slope * (span + 0.1), 0], [x0, t.y + t.depth + g.slope * 0.12, 0]]
@@ -280,10 +240,10 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   }
 
   // ---- Buttress ------------------------------------------------------------------------------
-  const bu = frame.get('buttress', 'wall'), bd = frame.get('buttress', 'dressed'), stages = buttressStages(g), hw = g.bw / 2
+  const bu = mass.get('buttress', 'wall'), bd = mass.get('buttress', 'dressed'), stages = buttressStages(g), hw = g.bw / 2
   const profile: P2[] = [[stages[0].x0, 0], ...stages.flatMap(s => [[s.x1, s.y0], [s.x1, s.y1]] as P2[]), [stages[2].x0, stages[2].y1]]
-  note(['buttressDepth'], 'frame', loop(...profile.map(([x, y]) => [x, y, 0] as Vec3)))
-  note(['buttressWidth'], 'frame', ...[hw, -hw].map(z => profile.slice(1, -1).map(([x, y]) => [x, y, z] as Vec3)), loop([g.outer, 0, -hw], [g.outer + g.bd, 0, -hw], [g.outer + g.bd, 0, hw], [g.outer, 0, hw]))
+  note(['buttressDepth'], 'buttress', loop(...profile.map(([x, y]) => [x, y, 0] as Vec3)))
+  note(['buttressWidth'], 'buttress', ...[hw, -hw].map(z => profile.slice(1, -1).map(([x, y]) => [x, y, z] as Vec3)), loop([g.outer, 0, -hw], [g.outer + g.bd, 0, -hw], [g.outer + g.bd, 0, hw], [g.outer, 0, hw]))
   stages.forEach((s, i) => {
     bu.box([s.x0, i ? s.y0 : 1.1, -hw], [s.x1, s.y1, hw], i > 0)
     const next = stages[i + 1]
@@ -297,7 +257,7 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   if (g.pinnacle > 0.4) {
     const q = Math.min(hw * 0.8, 0.85), body = g.pinnacle * 0.38, y0 = topY
     bd.box([pc - q, y0, -q], [pc + q, y0 + body, q])
-    note(['pinnacleHeight'], 'frame', ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [[pc + a * q, y0, b * q], [pc + a * q, y0 + body, b * q], [pc, y0 + g.pinnacle, 0]] as Vec3[]))
+    note(['pinnacleHeight'], 'buttress', ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [[pc + a * q, y0, b * q], [pc + a * q, y0 + body, b * q], [pc, y0 + g.pinnacle, 0]] as Vec3[]))
     bd.frustum([pc, 0], [q + 0.1, q + 0.1], y0 + body, [q * 0.86, q * 0.86], y0 + body + 0.25)
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const gh = q * 1.9, base: P2 = [pc + dx * q * 0.98, dz * q * 0.98]
@@ -305,7 +265,8 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
     }
     const s0 = y0 + body + 0.25, s1 = y0 + g.pinnacle
     bd.lathe([[q * 0.98, s0], [0.07, s1 - 0.25], [0.2, s1 - 0.18], [0.22, s1 - 0.08], [0.05, s1], [0, s1 + 0.2]], pc, 0, 8)
-    const crockets = Math.max(2, Math.floor((s1 - s0) / 0.6))
+    const crockets = Math.floor(((s1 - s0) / 0.6) * d.crockets)
+    note(['crockets'], 'buttress', [[pc, s0, 0], [pc, s1, 0]])
     for (let i = 1; i < crockets; i++) for (let k = 0; k < 4; k++) {
       const t = i / crockets, a = (k / 4) * Math.PI * 2 + Math.PI / 4, rr = (q * 0.98 + (0.07 - q * 0.98) * t) + 0.05, y = s0 + (s1 - 0.25 - s0) * t
       bd.lathe([[0, y - 0.09], [0.09, y - 0.03], [0.11, y + 0.05], [0, y + 0.13]], pc + Math.cos(a) * rr, Math.sin(a) * rr, 6)
@@ -313,21 +274,21 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   }
 
   // ---- Roofs ---------------------------------------------------------------------------------
-  const lead = panel.get('roof', 'lead'), ex = xo + 0.05, ry = g.wallTop + 0.15
+  const lead = panel.get('roof', 'lead'), low = aisle.get('roof', 'lead'), ex = xo + 0.05, ry = g.wallTop + 0.15
   const rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55), oy = g.outer + g.outerWall / 2 + 0.15
   /** A lead-covered slope with its boards, closed at the ends so that a section shows its thickness. */
-  const slope = (x0: number, y0: number, x1: number, y1: number, t: number) => {
+  const slope = (lead: MeshBuilder, x0: number, y0: number, x1: number, y1: number, t: number) => {
     lead.quad([x0, y0, hb], [x0, y0, -hb], [x1, y1, -hb], [x1, y1, hb])
     lead.quad([x1, y1 - t, hb], [x1, y1 - t, -hb], [x0, y0 - t, -hb], [x0, y0 - t, hb])
     lead.quad([x0, y0 - t, hb], [x0, y0, hb], [x1, y1, hb], [x1, y1 - t, hb]); lead.quad([x1, y1 - t, -hb], [x1, y1, -hb], [x0, y0, -hb], [x0, y0 - t, -hb])
     lead.quad([x0, y0 - t, -hb], [x0, y0, -hb], [x0, y0, hb], [x0, y0 - t, hb])
   }
-  slope(ex, ry, 0, ry + g.roofRise, 0.35)
-  slope(oy, aTop, xo, rl, 0.25)
+  if (!variant.roofless) slope(lead, ex, ry, 0, ry + g.roofRise, 0.35)
+  slope(low, oy, aTop, xo, rl, 0.25)
 
   // ---- Floor ---------------------------------------------------------------------------------
   const fx = g.outer + g.outerWall / 2
-  panel.get('floor', 'paving').quad([0, 0, hb], [fx, 0, hb], [fx, 0, -hb], [0, 0, -hb])
+  floor.get('floor', 'paving').quad([0, 0, hb], [fx, 0, hb], [fx, 0, -hb], [0, 0, -hb])
 
   // ---- End wall --------------------------------------------------------------------------------
   const end = new Pieces(), eh = Math.min(g.va * 0.62, (g.H - g.arcadeTop * 0.5) * 0.4), eSill = g.arcadeTop * 0.5
@@ -337,41 +298,8 @@ export function buildBay(d: BayDesign, coarse = false): Bay {
   const es = poly(new THREE.Shape(), ccw(gable))
   es.holes.push(poly(new THREE.Path(), opening(eh, eSill, eSpring, eWin.rise, HEAD)))
   end.get('wall', 'wall').slab(es, 0, 1.4, 0, 1)
-  addWindow(end, eWin, 0.7, 0, 'wall')
+  addWindow(end, eWin, 0.7, 0, { pane: 'wall', part: 'wall', bar: d.barRoll, coarse })
 
-  return { dims: g, frame: frame.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces }
+  return { dims: g, frame: frame.build(), flyer: flyers.build(), buttress: mass.build(), aisle: aisle.build(), floor: floor.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces }
 }
 
-function addWindow(p: Pieces, t: TraceryPlan, x: number, face: number, pane: Part = 'window') {
-  const stone = p.get('window', 'dressed'), glass = p.get(pane, 'glass')
-  const outline = opening(t.half + 0.03, t.sill - 0.02, t.spring, t.rise + 0.03, 16)
-  const shape = poly(new THREE.Shape(), outline)
-  for (const h of t.holes) shape.holes.push(poly(new THREE.Path(), h))
-  stone.slab(shape, x - 0.13, x + 0.13, 0.05, 1)
-  for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.12), [1, 0, 0], rollProfile(0.045, 5), r.closed)
-  for (let i = 0; i < 2; i++) stone.sweep([[face + i * 0.24, t.sill, -t.half], ...lift(archPoints(t.half, t.rise, t.spring, 16), face + i * 0.24), [face + i * 0.24, t.sill, t.half]], [1, 0, 0], rollProfile(0.1 - i * 0.03, 7))
-  stone.quad([face - 0.12, t.sill - 0.12, -t.half - 0.1], [face - 0.12, t.sill - 0.12, t.half + 0.1], [x, t.sill + 0.12, t.half + 0.1], [x, t.sill + 0.12, -t.half - 0.1])
-  const w = t.half * 2, h = t.spring + t.rise - t.sill
-  const geo = new THREE.ShapeGeometry(poly(new THREE.Shape(), outline), 1)
-  const u = geo.attributes.uv
-  for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) + t.half) / w, (u.getY(i) - t.sill) / h)
-  // Seen from inside, so it faces the nave (-x).
-  glass.addGeometry(geo, (a, b) => [x, b, a], () => [-1, 0, 0])
-}
-
-/** Four severies meeting on the diagonals, intrados and extrados. */
-function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: number, cx: number, Y: (x: number, z: number) => number, thick: number, coarse = false) {
-  const nu = coarse ? 4 : 16, nv = coarse ? 4 : 14
-  for (const dir of [0, 1, 2, 3]) {
-    const f = (lift: number) => (u: number, v: number): Vec3 => {
-      const s = Math.max(1e-4, Math.sin(u * Math.PI / 2)), t = Math.sin((v - 0.5) * Math.PI)
-      let x: number, z: number
-      if (dir < 2) { const k = dir ? -1 : 1; x = k * s * a; z = k * s * t * b } else { const k = dir === 2 ? 1 : -1; z = k * s * b; x = -k * s * t * a }
-      return [cx + x, Y(x, z) + lift, z]
-    }
-    const len = dir < 2 ? a : b, wide = dir < 2 ? b : a
-    const uv = (u: number, v: number): P2 => [Math.sin(u * Math.PI / 2) * len, (v - 0.5) * wide * 2.4]
-    under.surface(nu, nv, f(0), uv, false)
-    if (!coarse) over.surface(8, 8, f(thick), uv, true)
-  }
-}

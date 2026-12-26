@@ -63,6 +63,50 @@ export interface BayDesign {
   footingSpread: number
   /** Mean wind at roof level, km/h. */
   wind: number
+
+  // ---- The plan of the whole church. Bays are counted from the crossing outwards.
+  naveBays: number
+  choirBays: number
+  transeptBays: number
+  apseSides: number
+  /** Depth of the chapels round the apse, against their usual size. 0 leaves a plain wall. */
+  chapelDepth: number
+
+  // ---- West front, towers and spires
+  portalDepth: number
+  portalOrders: number
+  portalGable: number
+  roseSize: number
+  rosePetals: number
+  roseRings: number
+  kings: number
+  /** Ground to the parapet of the west towers. */
+  towerHeight: number
+  belfryLights: number
+  spireHeight: number
+  crossingPier: number
+  flecheHeight: number
+
+  // ---- Carving, the same wherever it recurs
+  leafRows: number
+  leafCount: number
+  leafCurl: number
+  capitalSize: number
+  baseSize: number
+  ringSize: number
+  stringSize: number
+  ribShape: 'roll' | 'keel' | 'chamfer'
+  crockets: number
+  barRoll: number
+
+  // ---- What the church is furnished with
+  choirScreen: 'rood' | 'screen' | 'open'
+  altarSteps: number
+  altarCandles: number
+  stalls: 'yes' | 'no'
+  labyrinth: 'yes' | 'no'
+  corona: number
+  floorPattern: 'plain' | 'chequer' | 'cosmati'
 }
 
 export const DEFAULT: BayDesign = {
@@ -77,6 +121,10 @@ export const DEFAULT: BayDesign = {
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
   soil: 'gravel', footingSpread: 1.7, wind: 120,
+  naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
+  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
+  leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
+  choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',
 }
 
 /** Approximate bays, read from published sections. They calibrate the model; they are not surveys. */
@@ -150,6 +198,12 @@ export function derive(d: BayDesign) {
   }
 }
 export type Dims = ReturnType<typeof derive>
+
+/** A bay of another length in the same church: the storeys, capitals and springings stay level with its neighbours. */
+export function bayOf(d: BayDesign, L: number, patch: Partial<Dims> = {}): Dims {
+  const g = derive(d), q = derive({ ...d, bayLength: L / PIED })
+  return { ...q, H: g.H, capital: g.capital, arcadeRise: g.arcadeRise, aisleRise: g.aisleRise, ...patch }
+}
 
 /** Two-centred arch height at distance t from the axis. Falls back to a segment when rise < half. */
 export function archY(half: number, rise: number, t: number) {

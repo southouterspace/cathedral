@@ -8,12 +8,19 @@ export class MeshBuilder {
   pos = new Float32Array(3 * 512); nor = new Float32Array(3 * 512); uv = new Float32Array(2 * 512)
   idx: number[] = []
   count = 0
+  /** While set, everything is laid as if from here. Turns and moves only. */
+  at: THREE.Matrix4 | null = null
   private v(p: Vec3, n: Vec3, u: number, w: number) { return this.put(p[0], p[1], p[2], n[0], n[1], n[2], u, w) }
   private put(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, w: number) {
     const i = this.count++, k = i * 3
     if (k >= this.pos.length) {
       const grow = (a: Float32Array<ArrayBuffer>) => { const b = new Float32Array(a.length * 2); b.set(a); return b }
       this.pos = grow(this.pos); this.nor = grow(this.nor); this.uv = grow(this.uv)
+    }
+    if (this.at) {
+      const e = this.at.elements, px = x, py = y, pz = z, a = nx, b = ny, c = nz
+      x = e[0] * px + e[4] * py + e[8] * pz + e[12]; y = e[1] * px + e[5] * py + e[9] * pz + e[13]; z = e[2] * px + e[6] * py + e[10] * pz + e[14]
+      nx = e[0] * a + e[4] * b + e[8] * c; ny = e[1] * a + e[5] * b + e[9] * c; nz = e[2] * a + e[6] * b + e[10] * c
     }
     this.pos[k] = x; this.pos[k + 1] = y; this.pos[k + 2] = z; this.nor[k] = nx; this.nor[k + 1] = ny; this.nor[k + 2] = nz
     this.uv[i * 2] = u; this.uv[i * 2 + 1] = w
