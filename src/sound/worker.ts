@@ -1,20 +1,21 @@
-import { bell, BELLS } from './bells'
 import { CHANTS, read } from './chants'
-import type { Stereo } from './dsp'
-import { echo, type Space } from './echo'
-import { mannerFor, organLine } from './organ'
-import { step, type Floor } from './steps'
-import { choirFor, chantLine } from './voice'
+import { stereo, type Stereo } from './dsp'
+import { echo, minster, type Space } from './echo'
+import { mannerFor, organLine, stock, type Bank } from './organ'
 
-const lines = (piece: number, verse: number) => read(CHANTS[piece].verses[verse], CHANTS[piece].clef)
+let bank: Bank | null = null, clap: Stereo | null = null
 
 /** Everything that has to be worked out before it can be heard. It runs in the background, so that walking stays smooth. */
 export const jobs = {
-  echo: (rate: number, s: Space): Stereo => echo(s, rate),
-  chant: (rate: number, piece: number, verse: number, line: number) => chantLine(CHANTS[piece], lines(piece, verse)[line], choirFor(verse, CHANTS[piece].verses.length, line), rate, piece * 100 + verse * 10 + line + 1),
-  organ: (rate: number, piece: number, verse: number, line: number) => organLine(CHANTS[piece], lines(piece, verse)[line], mannerFor(verse, CHANTS[piece].verses.length), rate, piece * 100 + verse * 10 + line + 1),
-  bell: (rate: number, which: number): Stereo => bell(BELLS[which].hz, rate, which + 1),
-  step: (rate: number, floor: Floor, seed: number): Stereo => step(floor, rate, seed),
+  /** Takes in the echo recorded in York Minster. Until then echoes are worked out from numbers alone. */
+  clap: (_rate: number, left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>): Stereo => { clap = { left, right }; return stereo(0, 1) },
+  echo: (rate: number, s: Space): Stereo => (clap ? minster(clap, s, rate) : echo(s, rate)),
+  /** Takes in the recorded pipes. */
+  pipes: (rate: number, sound: Float32Array<ArrayBuffer>, zero: number): Stereo => { bank = stock(sound, zero * rate, rate); return stereo(0, 1) },
+  organ: (rate: number, piece: number, verse: number, line: number, doh = CHANTS[piece].doh) => {
+    if (!bank) throw new Error('The pipes have not arrived')
+    const c = CHANTS[piece]; return organLine({ doh }, read(c.verses[verse], c.clef)[line], mannerFor(verse, c.verses.length), rate, bank, piece * 100 + verse * 10 + line + 1)
+  },
 }
 export type Jobs = typeof jobs
 type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never

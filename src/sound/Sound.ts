@@ -1,8 +1,11 @@
-import { BELLS } from './bells'
+import { FOUR, sample, strokes, type Bell, type Occasion, type Ring, type Stroke } from './bells'
 import { BREATH, CHANTS, read } from './chants'
-import type { Stereo } from './dsp'
+import { chance, type Stereo } from './dsp'
 import { reach, type Space } from './echo'
-import { LEAD_IN } from './voice'
+import STEPS from './recorded/steps.json'
+import STRUCK from './recorded/bells.json'
+import { clapper, load, TAPES, type Load, type Taken, type Tape } from './recordings'
+import { SONGS } from './songs'
 import type { Args, Jobs, Render } from './worker'
 
 export type Music = 'organ' | 'chant' | 'bells'
@@ -15,17 +18,17 @@ export type Spots = Record<Music, Spot>
 export interface SpaceAt extends Space {
   /** Where each sound comes from. Left out, the altar is taken to be at -z and the west front at +z. */
   spots?: Partial<Spots> }
-/** What is being sung or played now, to show to the listener. */
-export interface Playing { by: 'organ' | 'chant'; id: string; title: string; about: string; verse: number; verses: number }
+/** What is being sung or played now, to show to the listener. `credit` names the singers and must be shown wherever their recording is heard. */
+export interface Playing { by: 'organ' | 'chant'; id: string; title: string; about: string; verse: number; verses: number; credit?: string }
 
 /** A cathedral about the size of Notre-Dame, until the real one is given. */
 export const DEFAULT_SPACE: Space = { volume: 84000, surface: 26000, length: 127, height: 33 }
 const EAR = 1.65, AHEAD = 7
 /** How loud each kind is at full level, matched by measurement so that none drowns another. */
-const LOUD: Record<Music, number> = { organ: 0.58, chant: 0.62, bells: 1.05 }
+const LOUD: Record<Music, number> = { organ: 0.58, chant: 0.62, bells: 1.25 }
 /** Bells strike in the open; the other two inside. */
 const OUTDOORS: Record<Music, boolean> = { organ: false, chant: false, bells: true }
-const KINDS: Music[] = ['organ', 'chant', 'bells']
+const KINDS = ['organ', 'chant'] as const
 
 export function spotsFor(s: SpaceAt): Spots {
   return {
@@ -54,11 +57,16 @@ function hand(): { render: Render; end: () => void } {
 }
 
 interface Channel { group: GainNode; tone: BiquadFilterNode; direct: GainNode; pan: StereoPannerNode; send: GainNode }
-interface Graph { out: GainNode; bus: GainNode; wet: GainNode; veil: BiquadFilterNode; feet: GainNode; feetSend: GainNode; on: Record<Music, Channel> }
+interface Graph { ceiling: AudioNode; out: GainNode; bus: GainNode; wet: GainNode; veil: BiquadFilterNode; feet: GainNode; feetSend: GainNode; on: Record<'organ' | 'chant', Channel> }
+/** A bell in its place in the tower. */
+interface Hung { bell: Bell; ch: Channel }
 /** One performance. Dropping it fades it and lets the echo finish the phrase. */
 interface Cue { gain: GainNode; over: boolean }
 
-/** The sound of a walk through the cathedral. Nothing is recorded: every pipe, voice and bell is worked out from numbers. */
+/** What a test puts in the browser's place. */
+export interface Seams { context?: () => AudioContext; render?: Render; load?: Load }
+
+/** The sound of a walk through the cathedral: real voices, pipes, bells and footsteps, heard in an echo shaped to the building. */
 export class Sound {
   /** Called when the music moves to another verse, and with null when it ends. */
   onPlaying: ((p: Playing | null) => void) | null = null
@@ -66,6 +74,7 @@ export class Sound {
   private hand: { render: Render; end: () => void } | null = null
   private g!: Graph
   private running = false
+  private furnished = false
   private space: SpaceAt = DEFAULT_SPACE
   private built: string | null = null
   private wanted = 0
@@ -76,31 +85,46 @@ export class Sound {
   private placeTimer: ReturnType<typeof setTimeout> | undefined
   private state: Record<Music, { on: boolean; level: number }> = { organ: { on: false, level: 0.8 }, chant: { on: false, level: 0.8 }, bells: { on: false, level: 0.8 } }
   private cue: Cue | null = null
-  private ringing: Cue | null = null
-  private at = { piece: 0, verse: 0 }
-  private bronze: Promise<AudioBuffer[]> | null = null
-  private treads: Record<'stone' | 'grass', AudioBuffer[]> = { stone: [], grass: [] }
+  private ringing: { over: boolean } | null = null
+  /** Where the organ is among its chants, and where the choir is among its songs. */
+  private at = { piece: 0, verse: 0, song: 0, clip: 0 }
+  private tapes = new Map<string, Promise<Taken>>()
+  private piped: Promise<unknown> | null = null
+  private ringOf: Ring | null = null
+  private hung: Hung[] = []
+  private occasion: Occasion = 'feast'
+  private trial: { over: boolean; gain: GainNode } | null = null
+  private steps: Taken | null = null
   private foot = 0
   private told: Playing | null = null
   private resting: ReturnType<typeof setTimeout> | undefined
-  private seams: { context?: () => AudioContext; render?: Render }
+  private seams: Seams
 
   /** `seams` lets a test stand in for the browser. */
-  constructor(seams: { context?: () => AudioContext; render?: Render } = {}) { this.seams = seams }
+  constructor(seams: Seams = {}) { this.seams = seams }
 
-  /** Browsers stay silent until the listener clicks, so call this from a click. */
-  async start() {
+  private async wake() {
     clearTimeout(this.resting)
     if (!this.ctx) {
       this.ctx = this.seams.context?.() ?? new AudioContext({ latencyHint: 'interactive' })
       this.hand = this.seams.render ? { render: this.seams.render, end: () => {} } : hand()
-      this.g = this.wire(this.ctx)
-      this.buildEcho(0); this.arrange(true); void this.shoe()
+      this.g = this.wire(this.ctx); this.hang(); this.arrange(true); void this.furnish()
     }
-    const first = !this.running; this.running = true
     // A closed laptop or a phone call can leave the sound waiting, so this is asked every time.
     if (this.ctx.state !== 'running') await this.ctx.resume()
-    if (!first || !this.running) return
+  }
+  /** Fetches the steps and the Minster's echo, which every walk needs. Without them the walk goes on, with a plainer echo and silent feet. */
+  private async furnish() {
+    const echo = this.tape('minster').then(({ buffer: b }) => this.make('clap', b.getChannelData(0).slice(), b.getChannelData(b.numberOfChannels - 1).slice())).catch(e => this.failed(e)).then(() => { this.furnished = true; this.buildEcho(0) })
+    await Promise.all([echo, this.tape('steps').then(t => { this.steps = t }, e => this.failed(e))])
+  }
+  private rest() { const ctx = this.ctx; clearTimeout(this.resting); if (ctx && !this.running && !this.trial) this.resting = setTimeout(() => { if (!this.running && !this.trial) void ctx.suspend() }, 1600) }
+
+  /** Browsers stay silent until the listener clicks, so call this from a click. */
+  async start() {
+    const first = !this.running; this.running = true
+    await this.wake()
+    if (!first || !this.running || !this.ctx) return
     this.ramp(this.g.out.gain, 1, 0.25)
     this.perform(); this.ring()
   }
@@ -109,15 +133,15 @@ export class Sound {
   stop() {
     if (!this.ctx || !this.running) return
     this.running = false
-    this.drop(this.cue, 0.3); this.drop(this.ringing, 0.3); this.cue = this.ringing = null; this.tell(null)
+    this.drop(this.cue, 0.3); this.hush(); this.cue = null; this.tell(null)
     this.ramp(this.g.out.gain, 0, 0.25)
-    const ctx = this.ctx; this.resting = setTimeout(() => { if (!this.running) void ctx.suspend() }, 1600)
+    this.rest()
   }
 
   /** Lets go of everything. The object cannot be used again. */
   dispose() {
     this.running = false; for (const t of [this.resting, this.echoTimer, this.placeTimer]) clearTimeout(t)
-    this.drop(this.cue, 0.05); this.drop(this.ringing, 0.05); this.cue = this.ringing = null
+    this.drop(this.cue, 0.05); this.hush(); this.cue = null; if (this.trial) this.trial.over = true
     this.hand?.end(); void this.ctx?.close(); this.ctx = null; this.hand = null
   }
 
@@ -125,7 +149,7 @@ export class Sound {
   setSpace(s: SpaceAt) {
     if (![s.volume, s.surface, s.length, s.height].every(v => Number.isFinite(v) && v > 0)) return
     this.space = { ...s }
-    if (this.ctx) { this.arrange(); this.buildEcho(250) }
+    if (this.ctx) { this.arrange(); if (this.furnished) this.buildEcho(250) }
   }
 
   /** Moves the listener. Cheap enough to call on every frame. */
@@ -142,21 +166,60 @@ export class Sound {
     const s = this.state[kind], turned = s.on !== on
     s.on = on; if (Number.isFinite(level)) s.level = Math.min(1, Math.max(0, level))
     if (!this.ctx) return
-    this.ramp(this.g.on[kind].group.gain, this.loud(kind), 0.15)
+    if (kind === 'bells') for (const h of this.hung) this.ramp(h.ch.group.gain, this.loud(kind), 0.15)
+    else this.ramp(this.g.on[kind].group.gain, this.loud(kind), 0.15)
     if (!turned || !this.running) return
     if (kind === 'bells') this.ring(); else this.perform()
+  }
+
+  /** Hangs the tower's bells. The newest set wins, and an empty one is silence. Until it is called four bells hang where `Spots` says. */
+  setBells(r: Ring) {
+    const bells = r.bells.filter(b => b.hz > 0 && [b.hz, b.x, b.y, b.z, b.diameter, b.period].every(Number.isFinite)).slice(0, 12), open = Number.isFinite(r.open) ? Math.min(1, Math.max(0, r.open)) : 1, was = this.ringOf
+    this.ringOf = { bells: bells.map(b => ({ ...b })), open }
+    if (!this.ctx) return
+    // Only the louvres moved: the ringers need not stop.
+    if (was && JSON.stringify(was.bells) === JSON.stringify(this.ringOf.bells)) { this.arrange(); return }
+    this.hang(); this.arrange(true)
+    if (this.ringing) { this.hush(); this.ring() }
+  }
+
+  /** What the bells ring for when they are switched on. */
+  setOccasion(o: Occasion) { if (o === this.occasion) return; this.occasion = o; if (this.ringing) { this.hush(); this.ring() } }
+
+  /**
+   * Lets someone hear bells while choosing them, close by and without the echo. `one` strikes the first bell, `each` goes
+   * through them, `peal` rings them together. Call it from a click: it wakes the sound if nothing has. A new hearing ends the last.
+   */
+  previewBells(bells: Bell[], how: 'one' | 'peal' | 'each', open = 1): { stop: () => void } {
+    this.endTrial()
+    const trial = { over: false, gain: null as unknown as GainNode }, end = () => { if (this.trial === trial) this.endTrial(); else trial.over = true }
+    void (async () => {
+      this.trial = trial
+      await this.wake(); if (trial.over || !this.ctx) return
+      const tone = this.ctx.createBiquadFilter(); trial.gain = this.ctx.createGain(); trial.gain.gain.value = 0.9
+      tone.type = 'lowpass'; tone.Q.value = 0.5; tone.frequency.value = 2500 * (18000 / 2500) ** Math.min(1, Math.max(0, open)); trial.gain.connect(tone); tone.connect(this.g.ceiling)
+      const tape = await this.tape('bells'), from = this.ctx.currentTime + 0.06; let last = 0
+      for (const s of sample(bells, how, chance(bells.length + 7))) { if (!(await this.until(from + s.at - 0.6, trial))) return; this.strike(tape, bells[s.bell], s.hit, from + s.at, trial.gain); last = s.at }
+      if (await this.until(from + last + 9, trial)) end()
+    })().catch(e => { this.failed(e); end() })
+    return { stop: end }
+  }
+  private endTrial() {
+    const t = this.trial; if (!t) return
+    this.trial = null; t.over = true; if (t.gain && this.ctx) { this.ramp(t.gain.gain, 0, 0.12); setTimeout(() => t.gain.disconnect(), 1500) }
+    this.rest()
   }
 
   /** One footstep, on stone inside and grass outside. Left and right follow each other. */
   footstep() {
     if (!this.ctx || !this.running) return
-    const kind = this.place.inside > 0.5 ? 'stone' : 'grass', set = this.treads[kind]
-    if (!set.length) return
+    const tape = this.steps, set = STEPS[this.place.inside > 0.5 ? 'stone' : 'grass']
+    if (!tape) return
     // Never the same step twice running, and always the other foot.
     this.foot = (this.foot + 1 + 2 * Math.floor(Math.random() * (set.length / 2 - 1))) % set.length
-    const n = this.ctx.createBufferSource(), v = this.ctx.createGain()
-    n.buffer = set[this.foot]; n.playbackRate.value = 0.95 + Math.random() * 0.1; v.gain.value = 0.3 + Math.random() * 0.1
-    n.connect(v); v.connect(this.g.feet); v.connect(this.g.feetSend); n.onended = () => { n.disconnect(); v.disconnect() }; n.start()
+    const n = this.ctx.createBufferSource(), v = this.ctx.createGain(), [from, long] = set[this.foot]
+    n.buffer = tape.buffer; n.playbackRate.value = 0.95 + Math.random() * 0.1; v.gain.value = 0.16 + Math.random() * 0.05
+    n.connect(v); v.connect(this.g.feet); v.connect(this.g.feetSend); n.onended = () => { n.disconnect(); v.disconnect() }; n.start(0, tape.zero + from, long)
   }
 
   private tell(p: Playing | null) { if (p || this.told) { this.told = p; this.onPlaying?.(p) } }
@@ -172,20 +235,33 @@ export class Sound {
     ceiling.curve = curve; ceiling.connect(ctx.destination)
     const out = gain(0, gain(0.25, ceiling)), wet = gain(1, out), veil = ctx.createBiquadFilter(), bus = gain(1)
     veil.type = 'lowpass'; veil.Q.value = 0.5; veil.frequency.value = 16000; veil.connect(wet)
-    const on = Object.fromEntries(KINDS.map(k => {
-      const group = gain(this.loud(k)), tone = ctx.createBiquadFilter(), direct = gain(0), pan = ctx.createStereoPanner(), send = gain(0, bus)
-      tone.type = 'lowpass'; tone.Q.value = 0.5; group.connect(tone); tone.connect(direct); direct.connect(pan); pan.connect(out)
-      // Bells reach the nave through stone, so their echo is as dull as they are.
-      ;(OUTDOORS[k] ? tone : group).connect(send)
-      return [k, { group, tone, direct, pan, send }]
-    })) as unknown as Record<Music, Channel>
-    return { out, bus, wet, veil, feet: gain(1, out), feetSend: gain(0, bus), on }
+    return { ceiling: gain(0.25, ceiling), out, bus, wet, veil, feet: gain(1, out), feetSend: gain(0, bus), on: { organ: this.channel('organ', ctx, out, bus), chant: this.channel('chant', ctx, out, bus) } }
+  }
+
+  private channel(k: Music, ctx: AudioContext, out: AudioNode, bus: AudioNode): Channel {
+    const group = ctx.createGain(), tone = ctx.createBiquadFilter(), direct = ctx.createGain(), pan = ctx.createStereoPanner(), send = ctx.createGain()
+    group.gain.value = this.loud(k); direct.gain.value = send.gain.value = 0
+    tone.type = 'lowpass'; tone.Q.value = 0.5; group.connect(tone); tone.connect(direct); direct.connect(pan); pan.connect(out); send.connect(bus)
+    // Bells reach the nave through stone, so their echo is as dull as they are.
+    ;(OUTDOORS[k] ? tone : group).connect(send)
+    return { group, tone, direct, pan, send }
+  }
+
+  /** Gives every bell its own place to be heard from. The old ones are left to die away first. */
+  private hang() {
+    const old = this.hung, s = spotsFor(this.space).bells
+    if (old.length) setTimeout(() => { for (const { ch } of old) for (const n of [ch.group, ch.tone, ch.direct, ch.pan, ch.send]) n.disconnect() }, 30000)
+    const bells = this.ringOf?.bells ?? FOUR.map((b, i) => ({ ...b, x: s.x + (i % 2 ? 1.4 : -1.4), y: s.y, z: s.z + (i > 1 ? 1.2 : -1.2) }))
+    this.hung = bells.map(bell => ({ bell, ch: this.channel('bells', this.ctx!, this.g.out, this.g.bus) }))
   }
 
   private arrange(now = false) {
     clearTimeout(this.placeTimer); this.placeTimer = undefined; this.placed = performance.now()
     const spots = spotsFor(this.space), set = (p: AudioParam, v: number) => { if (now) p.value = v; else this.ramp(p, v, 0.09) }, inside = Math.min(1, Math.max(0, this.place.inside))
-    for (const k of KINDS) { const h = hear(k, this.place, spots[k], this.space), c = this.g.on[k]; set(c.direct.gain, h.direct); set(c.send.gain, h.send); set(c.tone.frequency, h.tone); set(c.pan.pan, h.pan) }
+    const put = (c: Channel, h: ReturnType<typeof hear>, send = 1, open = 1) => { set(c.direct.gain, h.direct * (0.3 + 0.7 * open)); set(c.send.gain, h.send * send * (0.3 + 0.7 * open)); set(c.tone.frequency, h.tone * (0.25 + 0.75 * open)); set(c.pan.pan, h.pan) }
+    // A choir recorded in a church brings some echo of its own.
+    for (const k of KINDS) put(this.g.on[k], hear(k, this.place, spots[k], this.space), k === 'chant' ? SONGS[this.at.song].send : 1)
+    for (const { bell, ch } of this.hung) put(ch, hear('bells', this.place, this.ringOf ? bell : { ...spots.bells, x: spots.bells.x + (bell.hz % 3) - 1 }, this.space), 1, this.ringOf?.open ?? 1)
     // From outside, the music is heard through the doors.
     set(this.g.wet.gain, 0.12 + 0.88 * inside); set(this.g.veil.frequency, 450 * (16000 / 450) ** inside); set(this.g.feetSend.gain, 0.22 * inside)
   }
@@ -212,24 +288,28 @@ export class Sound {
   private buffer(s: Stereo) { const b = this.ctx!.createBuffer(2, s.left.length, this.ctx!.sampleRate); b.copyToChannel(s.left, 0); b.copyToChannel(s.right, 1); return b }
   private failed(e: unknown) { if (this.ctx) console.error('Sound:', e) }
 
-  private async shoe() {
-    try { for (const k of ['stone', 'grass'] as const) for (let i = 0; i < 8; i++) { const s = await this.make('step', k, i); if (!this.ctx) return; this.treads[k].push(this.buffer(s)) } } catch (e) { this.failed(e) }
+  /** A recording, fetched once. One that failed is asked for again next time. */
+  private tape(name: Tape | string): Promise<Taken> {
+    const url = name in TAPES ? TAPES[name as Tape] : name, had = this.tapes.get(url); if (had) return had
+    const got = (this.seams.load ?? load)(url, this.ctx!).then(buffer => ({ buffer, zero: name === 'organ' || name === 'bells' ? clapper(buffer) : 0 }))
+    this.tapes.set(url, got); got.catch(() => this.tapes.delete(url)); return got
+  }
+  /** Hands the recorded pipes to the working thread. */
+  private pipework() {
+    return (this.piped ??= this.tape('organ').then(t => { this.tapes.delete(TAPES.organ); return this.make('pipes', t.buffer.getChannelData(0).slice(), t.zero) }).catch(e => { this.piped = null; throw e }))
   }
 
-  private open(k: Music): Cue { const gain = this.ctx!.createGain(); gain.connect(this.g.on[k].group); return { gain, over: false } }
+  private open(k: 'organ' | 'chant'): Cue { const gain = this.ctx!.createGain(); gain.connect(this.g.on[k].group); return { gain, over: false } }
   private drop(c: Cue | null, slow = 0.5) { if (!c || c.over) return; c.over = true; if (this.ctx) this.ramp(c.gain.gain, 0, slow); setTimeout(() => c.gain.disconnect(), slow * 8000) }
   /** Waits by the sound's own clock, which stops when it is suspended. False means the performance was dropped. */
-  private async until(t: number, c: Cue) {
+  private async until(t: number, c: { over: boolean }) {
     while (!c.over && this.ctx && this.ctx.currentTime < t) await new Promise(r => setTimeout(r, Math.min(400, Math.max(20, (t - this.ctx!.currentTime) * 1000))))
     return !c.over && !!this.ctx
   }
-  private sound(b: AudioBuffer, c: Cue, at: number, level = 1, bright = 0) {
-    const ctx = this.ctx!, n = ctx.createBufferSource(), nodes: AudioNode[] = [n]; n.buffer = b
-    if (level !== 1) { const v = ctx.createGain(); v.gain.value = level; nodes.push(v) }
-    if (bright) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = bright; nodes.push(f) }
-    nodes.reduce((a, d) => { a.connect(d); return d }).connect(c.gain)
-    n.onended = () => nodes.forEach(x => x.disconnect())
-    // A phrase that is worked out late starts from where it should already be.
+  private sound(b: AudioBuffer, to: AudioNode, at: number, level = 1) {
+    const ctx = this.ctx!, n = ctx.createBufferSource(), v = ctx.createGain(); n.buffer = b; v.gain.value = level; n.connect(v); v.connect(to)
+    n.onended = () => { n.disconnect(); v.disconnect() }
+    // A phrase that comes late starts from where it should already be.
     const late = Math.max(0, ctx.currentTime - at); if (late < b.duration) n.start(Math.max(ctx.currentTime, at), late)
   }
 
@@ -244,65 +324,96 @@ export class Sound {
   }
 
   private async recite(cue: Cue, organ: boolean, chant: boolean) {
-    const gains: Partial<Record<Music, GainNode>> = { [chant ? 'chant' : 'organ']: cue.gain }
-    if (organ && chant) {
-      // The organ gets a gain of its own that follows the performance.
-      const o = this.ctx!.createGain(); o.connect(this.g.on.organ.group); gains.organ = o
-    }
     let t = this.ctx!.currentTime + 0.35, missed = 0
-    const speak = async (by: 'organ' | 'chant', only = Infinity) => {
-      const { piece, verse } = this.at, c = CHANTS[piece], lines = read(c.verses[verse], c.clef), count = Math.min(only, lines.length), lead = by === 'chant' ? LEAD_IN : 0
+    const gains = { organ: cue.gain, chant: cue.gain }
+    // With both, the organ gets a gain of its own that follows the performance.
+    if (organ && chant) { gains.organ = this.ctx!.createGain(); gains.organ.connect(this.g.on.organ.group) }
+    const say = (p: Playing, when: number) => void this.until(when, cue).then(ok => { if (ok) this.tell(p) })
+    /** Plays some lines of a chant on the organ. False means that the performance was dropped, or that nothing works. */
+    const play = async (piece: number, verse: number, only = Infinity, doh?: number) => {
+      const c = CHANTS[piece], lines = read(c.verses[verse], c.clef), count = Math.min(only, lines.length)
       for (let l = 0; l < count; l++) {
         if (!(await this.until(t - AHEAD, cue))) return false
         // One bad line is passed over. Several in a row mean something is broken.
-        const p = await this.make(by, piece, verse, l).catch(e => { this.failed(e); return null })
+        const p = await this.pipework().then(() => this.make('organ', piece, verse, l, doh)).catch(e => { this.failed(e); return null })
         if (cue.over || !this.ctx) return false
         if (!p) { if (++missed > 3) return false; continue }
         missed = 0
         // A slow machine delays the music; it never swallows the start of a line.
-        t = Math.max(t, this.ctx.currentTime + lead + 0.08)
-        this.sound(this.buffer(p), { gain: gains[by]!, over: false }, t - lead)
-        if (l === 0) { const say = { by, id: c.id, title: c.title, about: c.about, verse: verse + 1, verses: c.verses.length }; void this.until(t, cue).then(ok => { if (ok) this.tell(say) }) }
+        t = Math.max(t, this.ctx.currentTime + 0.08); this.sound(this.buffer(p), gains.organ, t)
+        if (l === 0) say({ by: 'organ', id: c.id, title: c.title, about: c.about, verse: verse + 1, verses: c.verses.length }, t)
         t += p.length
       }
       return true
     }
+    /** Lets the choir sing one stretch of a song. */
+    const sing = async (song: number, clip: number) => {
+      const s = SONGS[song], c = s.clips[clip]
+      if (!(await this.until(t - AHEAD, cue))) return false
+      const take = await this.tape(c.url).catch(e => { this.failed(e); return null })
+      this.tapes.delete(c.url)
+      if (cue.over || !this.ctx) return false
+      if (!take) return ++missed <= 3
+      missed = 0; t = Math.max(t, this.ctx.currentTime + 0.08); this.sound(take.buffer, gains.chant, t, s.level)
+      say({ by: 'chant', id: s.id, title: s.title, about: s.about, verse: clip + 1, verses: s.clips.length, credit: s.credit }, t)
+      t += c.next; return true
+    }
     try {
       for (;;) {
-        if (organ && !(await speak('organ', chant ? 1 : Infinity))) return
-        if (chant) { if (organ) t += BREATH[';']; if (!(await speak('chant'))) return }
-        const last = this.at.verse === CHANTS[this.at.piece].verses.length - 1
-        // After a chant the echo is left to die in silence before the next.
-        t += last ? 9 : 1.4
-        // The next verse is chosen only when this one has been heard, so that a change takes up here.
+        // The next piece is chosen only when this one has been heard, so that a change takes up here.
         if (!(await this.until(t - AHEAD, cue))) return
-        this.at = last ? { piece: (this.at.piece + 1) % CHANTS.length, verse: 0 } : { ...this.at, verse: this.at.verse + 1 }
+        if (chant) {
+          const { song, clip } = this.at, s = SONGS[song]; this.arrange()
+          // The organ gives out the melody at the singers' own pitch.
+          if (organ && clip === 0 && s.organ) { if (!(await play(s.organ.piece, 0, s.organ.lines, s.organ.doh))) return; t += BREATH[';']; if (this.at.piece === s.organ.piece && !this.at.verse) this.at.piece = (s.organ.piece + 1) % CHANTS.length }
+          // Where it does not know the melody, it plays a little of its own first.
+          else if (organ && clip === 0) {
+            const { piece, verse } = this.at, end = verse === CHANTS[piece].verses.length - 1
+            if (!(await play(piece, verse, 2))) return
+            t += 3; this.at = { ...this.at, piece: (piece + (end ? 1 : 0)) % CHANTS.length, verse: end ? 0 : verse + 1 }
+          }
+          if (!(await sing(song, clip))) return
+          const last = clip === s.clips.length - 1
+          if (last) t += 9
+          if (!(await this.until(t - (last ? 4 : AHEAD), cue))) return
+          this.at = { ...this.at, ...(last ? { song: (song + 1) % SONGS.length, clip: 0 } : { clip: clip + 1 }) }
+        } else {
+          const { piece, verse } = this.at, last = verse === CHANTS[piece].verses.length - 1
+          if (!(await play(piece, verse))) return
+          // After a chant the echo is left to die in silence before the next.
+          t += last ? 9 : 1.4
+          if (!(await this.until(t - AHEAD, cue))) return
+          this.at = { ...this.at, ...(last ? { piece: (piece + 1) % CHANTS.length, verse: 0 } : { verse: verse + 1 }) }
+        }
       }
-    } finally { const o = organ && chant ? gains.organ : null; if (o && this.ctx) { this.ramp(o.gain, 0, 0.5); setTimeout(() => o.disconnect(), 4000) } }
+    } finally { if (organ && chant && this.ctx) { this.ramp(gains.organ.gain, 0, 0.5); setTimeout(() => gains.organ.disconnect(), 4000) } }
   }
 
-  /** The bells join one by one, the smallest first, and stop by being left to swing down. */
+  /** Sets the ringers to work. When they stop, the last strokes are left to die away. */
   private ring() {
-    const on = this.running && this.state.bells.on
-    if (!on) { if (this.ringing) this.ringing.over = true; if (this.ringing && !this.running) this.drop(this.ringing); this.ringing = null; return }
+    if (!this.running || !this.state.bells.on) { this.hush(); return }
     if (this.ringing) return
-    const cue = (this.ringing = this.open('bells'))
-    this.bronze ??= Promise.all(BELLS.map((_, i) => this.make('bell', i))).then(all => all.map(s => this.buffer(s)))
-    this.bronze.then(bells => {
-      if (cue.over || !this.ctx) return
-      const from = this.ctx.currentTime + 0.2
-      for (const [i, b] of BELLS.entries()) void this.swing(cue, bells[i], b, from + (BELLS.length - 1 - i) * 4.3)
-    }).catch(e => { this.bronze = null; this.failed(e) })
+    const cue = (this.ringing = { over: false }), hung = this.hung
+    void (async () => {
+      const tape = await this.tape('bells'), from = this.ctx!.currentTime + 0.2; let late = 0
+      for (const s of strokes(hung.map(h => h.bell), this.occasion, chance(Date.now() % 9973))) {
+        if (!(await this.until(from + late + s.at - 1.2, cue))) return
+        // Should the page fall behind, the ringers wait too, and never catch up in a rush.
+        late += Math.max(0, this.ctx!.currentTime - (from + late + s.at))
+        this.strike(tape, hung[s.bell].bell, s.hit, from + late + s.at, hung[s.bell].ch.group)
+      }
+    })().catch(e => { if (this.ringing === cue) this.ringing = null; this.failed(e) })
   }
+  private hush() { if (this.ringing) this.ringing.over = true; this.ringing = null }
 
-  private async swing(cue: Cue, sound: AudioBuffer, b: (typeof BELLS)[number], from: number) {
-    let t = from
-    for (let n = 0; ; n++) {
-      if (!(await this.until(t - 1.2, cue))) return
-      // The first strokes are light, while the ringers bring the bell up to its full swing.
-      const up = Math.min(1, 0.3 + n * 0.1), hit = up * (0.9 + Math.random() * 0.16) * (n % 2 ? 0.93 : 1)
-      this.sound(sound, cue, Math.max(t, this.ctx!.currentTime + 0.02), b.level * hit, 2200 + 9000 * hit ** 2)
-      t = Math.max(t, this.ctx!.currentTime) + b.swing * (0.93 + 0.07 * up) + (Math.random() - 0.5) * 0.03
-    }
+  /** One blow on a bell. A real bell of nearly this size is heard a little faster or slower, which is just how size changes a bell: pitch, overtones and dying away together. */
+  private strike(tape: Taken, b: Bell, hit: Stroke['hit'], at: number, to: AudioNode) {
+    const ctx = this.ctx!, far = (r: (typeof STRUCK)[number]) => Math.abs(Math.log(r.hz / b.hz)), near = Math.min(...STRUCK.map(far)), takes = STRUCK.filter(r => far(r) < near + 0.02), r = takes[Math.floor(Math.random() * takes.length)]
+    const n = ctx.createBufferSource(), v = ctx.createGain(), f = ctx.createBiquadFilter(), pace = b.hz / r.hz
+    n.buffer = tape.buffer; n.playbackRate.value = pace
+    // Great bells are louder, and a light blow wakes fewer of the high notes.
+    v.gain.value = r.gain * hit * Math.min(1.25, Math.max(0.4, (b.diameter / 1.5) ** 0.7)); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = Math.min(20000, (1800 + 12000 * hit ** 2) * Math.max(0.7, pace))
+    n.connect(v); v.connect(f); f.connect(to); n.onended = () => { n.disconnect(); v.disconnect(); f.disconnect() }
+    n.start(Math.max(at, ctx.currentTime), tape.zero + r.start, r.long)
   }
 }
