@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { crucifix, robed } from './figures'
 import { nicheAt, pinnacle, walled, type Yard } from './front'
 import { labyrinthLines } from './labyrinth'
+import { labyrinthAt } from './surfaces'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { shaft } from './pieces'
 import { archPoints, ccw, foil, opening, poly, rollProfile } from './shapes'
@@ -168,7 +169,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     const x = g.a - g.D * 0.62, light = p.get('floor', 'marble'), dark = p.get('floor', 'dark'), zW = l.west - 0.1
     for (const k of [1, -1]) ribbon(dark, [[k * x, zW], [k * x, -l.east]], 0.22, 0.004)
     if (d.floorPattern !== 'plain') {
-      const t = 0.62, lines = Math.ceil((zW + l.east) / t), across = Math.floor((x * 2 - 0.4) / t), x0 = (-across * t) / 2, R = labR(d.labyrinth, g.a, x), zl = labZ(l)
+      const t = 0.62, lines = Math.ceil((zW + l.east) / t), across = Math.floor((x * 2 - 0.4) / t), x0 = (-across * t) / 2, { r: R, z: zl } = labyrinthAt(d, l)
       for (let i = 0; i < lines; i++) for (let j = 0; j < across; j++) {
         const cx = x0 + (j + 0.5) * t, cz = zW - (i + 0.5) * t, h = t / 2 - 0.004
         if ((R && Math.hypot(cx, cz - zl) < R + 0.5) || cz < zA - 1.6) continue
@@ -181,10 +182,8 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       const put = (cz: number, S: number) => { p.get('floor', 'marble').quad([-S, 0.005, cz + S], [S, 0.005, cz + S], [S, 0.005, cz - S], [-S, 0.005, cz - S]); for (const [a, b, r] of [[0, 0, 0.42], [0.62, 0.62, 0.27], [-0.62, 0.62, 0.27], [0.62, -0.62, 0.27], [-0.62, -0.62, 0.27]]) { disc(a * S, cz + b * S, r * S, 'gold', 0.007); disc(a * S, cz + b * S, r * S * 0.9, 'dark', 0.009); disc(a * S, cz + b * S, r * S * 0.62, 'gold', 0.011); disc(a * S, cz + b * S, r * S * 0.55, 'marble', 0.013); disc(a * S, cz + b * S, r * S * 0.26, 'dark', 0.015) } }
       put(0, g.a * 0.5); put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26))
     }
-    const R = labR(d.labyrinth, g.a, x)
-    if (R) labyrinth(dark, 0, labZ(l), R)
+    const lab = labyrinthAt(d, l)
+    if (lab.r) labyrinth(dark, 0, lab.z, lab.r)
   }
   return { steps, lamps }
 }
-const labR = (on: string, a: number, x: number) => (on === 'yes' ? Math.min(6.45, x * 0.96, a) : 0)
-const labZ = (l: Yard['l']) => l.corner + Math.min(l.nave - 2, Math.max(1, Math.round(l.nave * 0.55))) * l.g.L

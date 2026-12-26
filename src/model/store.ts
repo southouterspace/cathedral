@@ -1,12 +1,19 @@
 import { FINISHES } from './finishes'
 import { readBelfry, type BelfryDesign } from '../belfry/design'
+import type { Placement } from '../mosaic/library'
 import { DEFAULT, type BayDesign } from './params'
 import { readSaints, writeSaints } from './saints'
 
-export interface Version { id: string; name: string; at: number; design: BayDesign; belfry?: BelfryDesign }
+/** What a design holds besides its own figures. */
+export interface Extras { belfry?: BelfryDesign; mosaic?: Placement[] }
+export interface Version extends Extras { id: string; name: string; at: number; design: BayDesign }
 const KEY = 'cathedral.bay.v1'
-interface Saved { design: BayDesign; versions: Version[]; belfry?: BelfryDesign }
-const hungIn = (x: { belfry?: unknown } | null | undefined) => (x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {})
+interface Saved extends Extras { design: BayDesign; versions: Version[] }
+/** Limits for a placement read from a file, so that a damaged one cannot ask for a million stones. */
+const LAID = { tessera: [4, 60, 10], scale: [0.1, 5, 1], x: [-50, 50, 0], y: [-50, 50, 0], borderWidth: [0, 3, 0.3], variety: [0, 1, 0.5], joint: [0, 0.4, 0.06], tilt: [0, 45, 8] } as const
+const readMosaic = (x: unknown): Placement[] => (Array.isArray(x) ? x : []).slice(0, 2000).flatMap(p => (p && typeof p.surface === 'string' && typeof p.design === 'string'
+  ? [{ surface: p.surface, design: p.design, border: String(p.border ?? 'gems'), ground: String(p.ground ?? 'gold'), ...Object.fromEntries(Object.entries(LAID).map(([k, [a, b, c]]) => [k, Number.isFinite(p[k]) ? Math.min(b, Math.max(a, p[k])) : c])) } as unknown as Placement] : []))
+const extrasIn = (x: { belfry?: unknown; mosaic?: unknown } | null | undefined): Extras => ({ ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}) })
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
@@ -42,8 +49,8 @@ export function readDesign(x: unknown): BayDesign | null {
 export function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    const versions = Array.isArray(s?.versions) ? s.versions.flatMap(v => { const design = readDesign(v?.design); return design ? [{ id: String(v.id), name: String(v.name), at: Number(v.at) || 0, design, ...hungIn(v) }] : [] }) : []
-    return { design: readDesign(s?.design) ?? DEFAULT, versions, ...hungIn(s) }
+    const versions = Array.isArray(s?.versions) ? s.versions.flatMap(v => { const design = readDesign(v?.design); return design ? [{ id: String(v.id), name: String(v.name), at: Number(v.at) || 0, design, ...extrasIn(v) }] : [] }) : []
+    return { design: readDesign(s?.design) ?? DEFAULT, versions, ...extrasIn(s) }
   } catch { return { design: DEFAULT, versions: [] } }
 }
 export function save(s: Saved) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private browsing: the file download still works */ } }
@@ -52,7 +59,7 @@ export function download(name: string, blob: Blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
-export const toFile = (name: string, design: BayDesign, belfry?: BelfryDesign) => new Blob([JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name, design, belfry }, null, 2)], { type: 'application/json' })
+export const toFile = (name: string, design: BayDesign, extras: Extras = {}) => new Blob([JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name, design, ...extras }, null, 2)], { type: 'application/json' })
 export function fromFile(text: string) {
-  try { const f = JSON.parse(text) as { design?: unknown; name?: unknown; belfry?: unknown }; const design = readDesign(f.design); return design ? { name: typeof f.name === 'string' ? f.name : 'Opened design', design, ...hungIn(f) } : null } catch { return null }
+  try { const f = JSON.parse(text) as { design?: unknown; name?: unknown; belfry?: unknown; mosaic?: unknown }; const design = readDesign(f.design); return design ? { name: typeof f.name === 'string' ? f.name : 'Opened design', design, ...extrasIn(f) } : null } catch { return null }
 }

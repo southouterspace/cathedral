@@ -2,7 +2,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'rose' | 'crossing' | 'carving' | 'saints' | 'furnish'
+export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -115,6 +115,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'statueAge', label: 'Weathering', kind: 'number', range: [0, 1, 0.05] },
     ],
   },
+  { id: 'mosaic', group: 'The carver', name: 'Mosaic', note: 'Gold and glass on the vaults, walls and floors.', controls: [] },
   {
     id: 'furnish', group: 'The carver', church: true, name: 'Furnishing', note: 'What the liturgy needs, set where the thirteenth century set it.', controls: [
       { key: 'choirScreen', label: 'Choir screen', kind: 'choice', options: [{ value: 'rood', label: 'Rood beam' }, { value: 'screen', label: 'Stone screen' }, { value: 'open', label: 'Open' }] },

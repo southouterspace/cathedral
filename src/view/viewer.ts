@@ -15,6 +15,8 @@ import type { Part, Piece } from '../build/pieces'
 import type { Rubble, Wreck } from '../build/shatter'
 import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
+import type { Placement } from '../mosaic/library'
+import type { Tiles } from './tiles'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
@@ -170,7 +172,7 @@ export class Viewer {
   }
 
   dispose() {
-    this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
+    this.gone = true; this.tiles?.dispose(); this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
     this.observer?.disconnect(); this.renderer?.setAnimationLoop(null); this.renderer?.dispose(); this.renderer?.domElement.remove()
   }
   /** Asks for more frames. Large changes keep drawing for a while, because new materials arrive when they have compiled. */
@@ -191,6 +193,35 @@ export class Viewer {
     this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry })
   }
   private people() { this.saints.set(this.bay!.scope === 'church' ? standing(this.bay!.niches, this.design) : [], this.design.statueAge) }
+  /** Mosaics, once any are asked for. Their engine is fetched only then. */
+  tiles?: Tiles
+  onSurface?: (id: string) => void
+  onTrouble?: (text: string) => void
+  /** Set while a place for mosaic is being chosen, when a click chooses a surface instead of a part. */
+  laying = false
+  private asking = false; private wanted: Placement[] = []
+  setMosaic(value: Placement[], use = value.length > 0) {
+    this.wanted = value
+    if (this.tiles) return this.tiles.set(value)
+    if (!use || this.asking) return
+    this.asking = true
+    void import('./tiles').then(({ Tiles }) => {
+      if (this.gone) return
+      const t = this.tiles = new Tiles(() => this.invalidate(4), e => { console.error(e); this.onTrouble?.('A mosaic could not be laid.') })
+      t.value = this.wanted; this.group.add(t.group); this.scene.add(t.rim)
+      if (this.bay && this.design) t.build(this.bay, this.design)
+      this.onTiles?.()
+    }, e => { this.asking = false; console.error(e); this.onTrouble?.('The mosaics could not be loaded.') })
+  }
+  onTiles?: () => void
+  onBuilt?: () => void
+  private gone = false
+  /** Brings the eye before a surface, as it does before a statue. */
+  seek(id: string) {
+    if (this.view !== 'model') return
+    const s = this.tiles?.stand(id, this.persp.position, this.persp.fov); if (!s) return
+    this.orbit.target.copy(s.to); this.persp.position.copy(s.from); this.orbit.update(); this.closeup = indoors(this.bay!, s.from.x, s.from.y, s.from.z); this.mood(); this.invalidate(4)
+  }
   private belfry: BelfryDesign | null = null
   /** Hangs a belfry in the west towers. */
   setBelfry(b: BelfryDesign | null) { if (b === this.belfry) return; this.belfry = b; if (this.asked) this.setDesign(this.asked, true) }
@@ -204,7 +235,7 @@ export class Viewer {
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
-    this.assemble(); this.people()
+    this.assemble(); this.people(); if (this.tiles) { this.tiles.build(shape, d); this.onBuilt?.() }
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
     if (this.held) this.framedH = shape.dims.H
     else if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
@@ -438,7 +469,7 @@ export class Viewer {
     }
     this.bake.at += step
     }
-    if (this.bake.at >= total) { this.bake = { pass: this.bake.pass + 1, at: 0 }; if (this.bake.pass > 2) { this.bake = null; this.lit = true } }
+    if (this.bake.at >= total) { this.bake = { pass: this.bake.pass + 1, at: 0 }; if (this.bake.pass > 2) { this.bake = null; this.lit = true; if (this.tiles) this.tiles.stale = true } }
     this.onLight?.(this.lit ? 1 : (this.bake!.pass * total + this.bake!.at) / (3 * total))
     this.invalidate()
   }
@@ -729,6 +760,7 @@ export class Viewer {
     const was = meshes.map(m => m.visible); meshes.forEach(m => { m.visible = true; m.boundingSphere = null })
     const hit = ray.intersectObjects(meshes, false).find(h => !drawing || (side(cut, h.point) > cut.w && side(slab, h.point) < slab.w))
     meshes.forEach((m, i) => { m.visible = was[i] })
+    if (this.laying && this.tiles && !drawing) { const s = this.tiles.hit(ray); if (s && (!hit || s.distance < hit.distance + 0.35)) return this.onSurface?.(s.surface.id) }
     if (saint && (!hit || saint.distance < hit.distance)) return this.onSaint?.(saint.object.name)
     if (!hit) return this.onPick?.(null)
     const mesh = hit.object as THREE.InstancedMesh, c = this.sets.get(mesh.name)!, place = this.bay!.places[mesh.name][c.shown[hit.instanceId ?? 0] ?? 0]
@@ -789,6 +821,7 @@ export class Viewer {
     if (Math.abs(this.renderer.getPixelRatio() - ratio) > 1e-3) { this.renderer.setPixelRatio(ratio); this.invalidate() }
     const baking = !!this.bake
     this.gather()
+    if (this.tiles?.tick(dt)) this.invalidate(2)
     if (this.dirty <= 0 && now > this.busy) return
     this.dirty--
     this.draw()
@@ -807,6 +840,13 @@ export class Viewer {
     this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (this.sun.visible ? 1 : 0.15) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }
+    const T = this.tiles
+    if (T) {
+      T.group.visible = !flat && !this.crash; if (flat) T.rim.visible = false
+      T.layer.room.glow.value = 0.35 * (day ? 1 : 0.15)
+      // Gold shows the room about it, so it waits until the room is lit.
+      if (T.stale && (this.lit || (this.bake?.pass && this.bake.at === 0)) && this.view === 'walk' && !T.layer.busy && !shadow.needsUpdate && shadow.map) { this.send(true); T.reflect(this.renderer, this.scene, new THREE.Vector3(0, this.bay!.dims.H * 0.3, this.bay!.scope === 'church' ? this.bay!.plan.corner : 0)) }
+    }
     if (this.saints.group.visible) this.saints.near(this.persp.position)
     this.send(!flat && (shadow.needsUpdate || !shadow.map))
     if (!isDrawing(this.view) && this.view !== 'wire' && !shadow.map) { this.renderer.render(this.scene, this.persp); if (!shadow.map) return this.invalidate(2) }

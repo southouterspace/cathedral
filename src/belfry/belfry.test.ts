@@ -110,6 +110,6 @@ test('the church hangs the chosen belfry in its own towers, in place of the plai
 })
 
 test('a saved file keeps its belfry, and an old one has none', async () => {
-  const d = with_({ count: 7 }); expect(fromFile(await toFile('x', DEFAULT, d).text())).toEqual({ name: 'x', design: DEFAULT, belfry: d })
+  const d = with_({ count: 7 }); expect(fromFile(await toFile('x', DEFAULT, { belfry: d }).text())).toEqual({ name: 'x', design: DEFAULT, belfry: d })
   expect(fromFile(await toFile('x', DEFAULT).text())!.belfry).toBeUndefined()
 })

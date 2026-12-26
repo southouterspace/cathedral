@@ -6,7 +6,7 @@ import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Switch } from '@ui-sdk/react/switch'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analyseBelfry } from '../belfry/analyse'
 import { BELFRY_DEFAULT, type BelfryDesign } from '../belfry/design'
 import { recommend } from '../belfry/guide'
@@ -17,7 +17,7 @@ import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { moveKnot, type Knot } from '../model/figure'
 import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
-import { clamp, download, fromFile, load, save, toFile, type Version } from '../model/store'
+import { clamp, download, fromFile, load, save, toFile, type Extras, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
@@ -30,6 +30,7 @@ import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
 import { Meanings } from './Meanings'
 
+const MosaicSide = lazy(() => import('./MosaicSide'))
 const VIEWS: { id: View; name: string }[] = [
   { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk' },
 ]
@@ -52,6 +53,7 @@ export default function App() {
   // Until someone chooses, the belfry is the one that suits these towers.
   const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(design) : []), [design])
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
+  const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>(), extras = useMemo(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined }), [chosen, mosaic])
   const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
   const [view, setView] = useState<View>('model')
   const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })
@@ -79,6 +81,7 @@ export default function App() {
     const v = new Viewer(host.current!); let gone = false
     v.onPick = p => { if (p) setSection(sectionOf[p]) }
     v.onSaint = id => { setSaint(id); setSection('saints') }
+    v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
     v.onLock = setLocked; v.onLight = setLight
     v.init().then(() => { if (gone) return v.dispose(); viewer.current = v; if (import.meta.env.DEV) (window as unknown as { viewer: Viewer }).viewer = v; setReady('yes') }, e => { console.error(e); if (!gone) setReady('nogpu') })
@@ -94,11 +97,13 @@ export default function App() {
   }, [design, ready])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
+  const laying = section === 'mosaic'
+  useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(mosaic, laying || mosaic.length > 0) } }, [mosaic, laying, ready])
   const bellsound = useBells(section === 'belfry')
   const statics = useRef<((d: BayDesign) => void) | null>(null), mason = useRef<Hand | null>(null)
   useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((d: BayDesign) => h.run('forces', d), setAnalysis); return () => h.end() }, [])
   useEffect(() => { statics.current?.(design) }, [design])
-  useEffect(() => { const t = setTimeout(() => save({ design, versions, belfry: chosen }), 300); return () => clearTimeout(t) }, [design, versions, chosen])
+  useEffect(() => { const t = setTimeout(() => save({ design, versions, ...extras }), 300); return () => clearTimeout(t) }, [design, versions, extras])
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
@@ -150,11 +155,12 @@ export default function App() {
   }
   const mendedNow = mended && JSON.stringify(mended.after) === JSON.stringify(design) ? mended : null
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
-  const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, belfry: chosen }]); setNotice(`Saved as Version ${n}`) }
+  const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []) }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
-    if (got) { replace(got.design); setBelfry(got.belfry); setNotice(`Opened ${got.name}`) } else setNotice('That file is not a saved bay.')
+    if (got) { replace(got.design); take(got); setNotice(`Opened ${got.name}`) } else setNotice('That file is not a saved design.')
   }
 
   return (
@@ -192,7 +198,7 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -204,14 +210,14 @@ export default function App() {
         <div className="files">
           <button onClick={keep}>Save version</button>
           <button onClick={() => setComparing(true)} disabled={!versions.length}>Compare{versions.length ? ` (${versions.length})` : ''}</button>
-          <button onClick={() => download('cathedral-bay.json', toFile('Cathedral bay', design, chosen))}>Save file</button>
+          <button onClick={() => download(scope === 'church' ? 'cathedral.json' : 'cathedral-bay.json', toFile(scope === 'church' ? 'Cathedral' : 'Cathedral bay', design, extras))}>Save file</button>
           <button onClick={() => file.current?.click()}>Open file</button>
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
         </div>
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : <>
+        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
@@ -242,7 +248,7 @@ export default function App() {
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}
-      <Compare open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={v => { replace(v.design); setBelfry(v.belfry); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />
+      <Compare open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={v => { replace(v.design); take(v); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />
     </div>
   )
 }

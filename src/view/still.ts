@@ -83,6 +83,9 @@ export class Still {
       scene.add(m)
     }
     for (const { matrix, geometry, material } of v.saints.still(v.persp.position)) { const m = new THREE.Mesh(geometry, material); m.matrixAutoUpdate = false; m.matrix.copy(matrix); m.matrixWorld.copy(matrix); (m as N).visibleToShadowRays = true; scene.add(m); this.own.push(material) }
+    for (const m of v.tiles?.layer.stills() ?? []) {
+      const s = m.material as THREE.MeshStandardMaterial; this.own.push(s, ...[s.map, s.normalMap, s.roughnessMap].filter(t => !!t)); scene.add(m)
+    }
     if (inside) for (const l of v.bay!.fitted.lamps.slice(0, 4)) { const p = new THREE.PointLight('#ffb066', l.power * 26, 0, 2); p.position.set(l.x, l.y, l.z); scene.add(p) }
     if (!inside) {
       const soil = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2).translate(0, -0.04, 0), new THREE.MeshStandardMaterial({ color: '#8b8a6c', roughness: 1 }))
