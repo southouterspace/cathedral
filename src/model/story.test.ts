@@ -40,6 +40,15 @@ test('every quotation is word for word in its source', () => {
   expect(Object.keys(kept).sort()).toEqual([...new Set(everything.map(s => s.quote!))].sort())
 })
 
+test('modern scholars are reported, not quoted, and can be looked up', () => {
+  const notes = STORY.flatMap(p => p.scholar ?? [])
+  expect(new Set(notes.map(n => n.who)).size).toBe(3)
+  for (const n of notes) {
+    expect(Object.keys(n)).not.toContain('quote'); expect(n.source.startsWith(n.who + ', '), n.source).toBe(true)
+    expect(n.text).toContain(n.who.split(' ')[1]); expect(n.text + n.source).not.toMatch(/['"]/); expect(n.link).toMatch(/^https:/)
+  }
+})
+
 test('the story runs from the first light to Christ in glory, chapter by chapter', () => {
   const chapters = Object.keys(CHAPTERS), order = STORY.map(p => chapters.indexOf(p.chapter))
   expect(order).toEqual([...order].sort((a, b) => a - b))
