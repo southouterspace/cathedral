@@ -1,0 +1,50 @@
+/* The drawing needs more room than the other parts' sliders do. */
+.panel.right:has(> .belfry) { width: min(400px, calc(100vw - 24px)); }
+.belfry { display: grid; gap: 12px; }
+.belfry > * { min-width: 0; margin: 0; }
+.belfry p { margin: 0; color: var(--soft); }
+.belfry .lead { display: flex; justify-content: space-between; align-items: center; } .belfry .lead label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.belfry b { font-weight: 600; }
+.belfry button { padding: 5px 9px; }
+
+.belfry .view { position: sticky; top: -13px; z-index: 3; margin: 0 -13px; padding: 9px 13px 10px; background: #0f1724; border-block: 1px solid var(--line); }
+.belfry .view[data-trying='true'] { border-color: var(--gold); }
+.belfry .section { display: block; width: 100%; height: auto; max-height: 38vh; }
+.belfry .section.louvre { height: auto; background: #0f1724; border-radius: 8px; }
+.belfry figcaption { min-height: 62px; margin-top: 6px; } .belfry figcaption ul { list-style: none; margin: 1px 0 0; padding: 0; color: var(--soft); }
+.belfry li::before { content: '−'; display: inline-block; width: 13px; color: var(--risk); } .belfry li[data-good='true']::before { content: '+'; color: var(--stands); }
+.belfry .section text { font-size: .72px; fill: var(--soft); text-anchor: middle; } .belfry .louvre text { font-size: .125px; } .belfry .louvre .start { text-anchor: start; } .belfry .louvre .end { text-anchor: end; }
+
+.belfry svg .stone { fill: #46546a; } .belfry svg .void { fill: #0b1119; }
+.belfry svg .oak { fill: #8a6238; stroke: #0f1724; stroke-width: .03px; } .belfry svg .brace { fill: none; stroke: #6d4c2b; } .belfry svg .far .oak { fill: #6d4c2b; }
+.belfry svg .bronze { fill: #d6a84c; stroke: #0f1724; stroke-width: .5px; vector-effect: non-scaling-stroke; } .belfry svg .yoke { fill: #a87a48; stroke: #0f1724; stroke-width: .5px; vector-effect: non-scaling-stroke; }
+.belfry svg .axle { fill: #cdd8e6; } .belfry svg .clapper { stroke: #9fb0c4; stroke-linecap: round; }
+.belfry svg .arc { fill: none; stroke: #d6a84c; stroke-opacity: .5; stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-dasharray: 2 3; }
+.belfry svg .board { fill: none; stroke: #b3834f; stroke-width: 1.3px; vector-effect: non-scaling-stroke; } .belfry svg .board.lead { stroke: #a9b8ca; } .belfry .louvre .board, .belfry .glyph .board { vector-effect: none; }
+.belfry svg .rain { fill: none; stroke: #6fa8dc; stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-dasharray: 7 4; } .belfry svg .rain.wet { stroke: var(--fails); }
+.belfry svg .ghost, .belfry svg .ghost * { fill: none; stroke: #e6ebf2; stroke-opacity: .55; stroke-width: 1px; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.belfry svg .torn { fill: #0f1724; }
+.belfry svg .man { fill: #e6ebf2; }
+.belfry .swings { animation: belfry-swing 1s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+@keyframes belfry-swing { from { transform: rotate(calc(-1 * var(--lean))); } to { transform: rotate(var(--lean)); } }
+
+.belfry .acts { display: flex; gap: 6px; flex-wrap: wrap; } .belfry .undo { margin-left: auto; }
+.belfry [aria-pressed='true'] { border-color: var(--gold); } .belfry .listen[aria-pressed='true'] { color: var(--gold); }
+.belfry .start { display: grid; gap: 8px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: rgb(214 168 76 / .08); } .belfry .start b { color: var(--ink); } .belfry .start div, .belfry .check div { display: flex; gap: 6px; flex-wrap: wrap; }
+.belfry .check { display: grid; gap: 5px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--risk); } .belfry .check[data-status='fails'] { border-color: var(--fails); } .belfry .check button { text-align: left; }
+.belfry [data-slot='segmented-control-item'] { flex: 1; padding: 5px 4px; text-align: center; }
+.belfry .roles, .belfry .choice { display: grid; gap: 6px; } .belfry .choice h3 { margin: 6px 0 0; color: var(--ink); font-size: 13px; } .belfry .choice > p { margin-top: -4px; }
+.belfry .option { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 6px 9px 6px 6px; }
+.belfry .option b { display: flex; justify-content: space-between; gap: 6px; } .belfry .option small { display: block; color: var(--soft); font-size: 12px; line-height: 1.35; } .belfry .option .apart { font-style: italic; } .belfry .option .warn { color: var(--ink); margin-top: 2px; }
+.belfry .option[aria-pressed='true'] { background: rgb(214 168 76 / .12); }
+.belfry mark { background: none; color: var(--gold); font-weight: 500; font-size: 12px; }
+.belfry .card { display: flex; gap: 6px; align-items: stretch; } .belfry .card .listen { flex: none; }
+.belfry .glyph { width: 56px; height: 38px; display: block; } .belfry .glyph .bronze { stroke: none; } .belfry .glyph .line { fill: none; stroke: #7d8ea6; stroke-width: 1.3; } .belfry .glyph .faint { stroke: #3a4a60; stroke-width: 1; fill: none; } .belfry .glyph .note { fill: #d6a84c; }
+.belfry .glyph .arrow { fill: none; stroke: #d6a84c; stroke-width: 1.8; stroke-linecap: round; } .belfry .glyph .wood { fill: none; stroke: #b3834f; stroke-width: 2.6; } .belfry .glyph .iron { fill: none; stroke: #cdd8e6; stroke-width: 2.4; stroke-linecap: round; }
+.belfry .about { display: grid; gap: 6px; } .belfry .about dt { font-weight: 550; } .belfry .about dd { margin: 0; color: var(--soft); } .belfry .about button { padding: 1px 7px; }
+.belfry .ring { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .belfry .ring caption { text-align: left; font-weight: 600; padding-bottom: 4px; } .belfry .ring th { text-align: left; font-weight: 500; font-size: 12px; color: var(--soft); } .belfry .ring td { padding: 2px 6px 2px 0; } .belfry .ring input { width: 62px; background: rgb(0 0 0 / .28); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; } .belfry .ring .listen { padding: 2px 8px; }
+.belfry .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.belfry summary { cursor: pointer; color: var(--soft); } .belfry details[open] summary { margin-bottom: 8px; color: var(--ink); }
+.belfry .sound p { margin-bottom: 7px; } .belfry .sound b { color: var(--ink); }
+.belfry .limits { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .belfry .swings { animation: none; } }
