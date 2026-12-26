@@ -23,7 +23,7 @@ const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
   vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'], ribShape: ['roll', 'keel', 'chamfer'],
   statueStone: [...FINISHES], statueInside: [...FINISHES],
-  choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
+  choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], crosses: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
 }
 /** Beyond these the shapes themselves stop making sense, however free the design. */
 const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {

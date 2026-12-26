@@ -121,7 +121,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'choirScreen', label: 'Choir screen', kind: 'choice', options: [{ value: 'rood', label: 'Rood beam' }, { value: 'screen', label: 'Stone screen' }, { value: 'open', label: 'Open' }] },
       { key: 'altarSteps', label: 'Altar steps', kind: 'count', range: [1, 7] }, { key: 'altarCandles', label: 'Altar candles', kind: 'count', range: [2, 7] }, { key: 'stalls', label: 'Choir stalls', kind: 'choice', options: yes },
       { key: 'corona', label: 'Lights of the corona', kind: 'count', range: [0, 48] }, { key: 'floorPattern', label: 'Floor', kind: 'choice', options: [{ value: 'plain', label: 'Plain flags' }, { value: 'chequer', label: 'Chequer' }, { value: 'cosmati', label: 'Cosmati rounds' }] },
-      { key: 'labyrinth', label: 'Labyrinth', kind: 'choice', options: yes },
+      { key: 'labyrinth', label: 'Labyrinth', kind: 'choice', options: yes }, { key: 'crosses', label: 'Consecration crosses', kind: 'choice', options: yes },
     ],
   },
   {
@@ -148,7 +148,7 @@ export const showsSection = (id: Section) => SHOWS[id] ?? null
 const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
   portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], towerWall: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
-  choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
+  choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
 /** What a control changes. A material lights up everything built of it. */
 export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>

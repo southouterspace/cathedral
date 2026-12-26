@@ -153,6 +153,24 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     }
   }
 
+  // ---- Twelve crosses on the walls, anointed when the church was consecrated, each with its light
+  if (d.crosses === 'yes' && !coarse) {
+    // They stand under the aisle windows, six to a side, spread evenly from the doors to the choir.
+    const x = g.outer - g.outerWall / 2, r = 0.3, cy = Math.min(1.75, Math.min(2.6, g.arcadeTop * 0.22) - r - 0.3)
+    const mids = [...Array.from({ length: Math.max(0, l.nave - 2) }, (_, i) => l.corner + (i + 0.5) * g.L).reverse(), ...Array.from({ length: l.choir }, (_, i) => -l.corner - (i + 0.5) * g.L)], many = Math.min(6, mids.length)
+    for (const k of [1, -1]) for (let i = 0; i < many; i++) {
+      const z = mids[many > 1 ? Math.round((i * (mids.length - 1)) / (many - 1)) : 0]
+      p.from(at(k * x, cy, z, k > 0 ? 0 : Math.PI), () => {
+        const face = (f: 'marble' | 'dark' | 'gold', pts: P2[], out: number) => p.get('fitting', f).slab(poly(new THREE.Shape(), ccw(pts)), -out, 0.02, 0, 1), ring = (q: number): P2[] => circle(q, 32).map(c => [c[0], c[2]])
+        face('gold', ring(r), 0.03); face('dark', ring(r * 0.9), 0.036)
+        // Four arms that widen outwards.
+        for (let j = 0; j < 4; j++) { const c = Math.cos((j * Math.PI) / 2), s = Math.sin((j * Math.PI) / 2), T = (u: number, v: number): P2 => [u * c - v * s, u * s + v * c]; face('gold', [T(-r * 0.09, 0), T(r * 0.09, 0), T(r * 0.3, r * 0.8), T(-r * 0.3, r * 0.8)], 0.045) }
+        const arm = p.get('fitting', 'iron'), y = -r - 0.2
+        arm.box([-0.26, y - 0.012, -0.012], [0.02, y + 0.012, 0.012]); arm.lathe([[0.012, y], [0.06, y + 0.03], [0.055, y + 0.04], [0, y + 0.035]], -0.26, 0, 10); candle(-0.26, y + 0.035, 0, 0.22, 0.016)
+      })
+    }
+  }
+
   // ---- The font by the west door
   const fx = -g.a * 0.0, fz = l.west - g.L * 0.62
   if (l.nave > 3) { const b = stone(); void fx; b.lathe([[1.25, 0], [1.25, 0.16], [0.95, 0.16], [0.95, 0.32], [0.42, 0.34], [0.36, 0.42], [0.34, 0.72], [0.62, 0.92], [0.7, 1.0], [0.7, 1.3], [0.58, 1.3], [0.5, 1.12], [0, 1.1]], g.a * 0.52, fz, 8) }
