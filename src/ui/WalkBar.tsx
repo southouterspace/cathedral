@@ -36,11 +36,11 @@ export function WalkBar({ viewer, time, onTime, light, locked }: { viewer: Viewe
   const lead = (how: 'way' | 'tale') => { viewer.lead(how); void (how === 'way' ? play('bells', true).then(() => play('organ', true)) : Promise.resolve()).then(() => play('chant', true)) }
   const r = read?.r
   return <>
-    {r && <figure className="caption" key={r.title}>
+    {r && <figure className={r.scene ? 'caption scene' : 'caption'} key={r.title}>
       {r.scene && <Medallion id={r.scene} />}
       <div>{r.over && <small>{r.over}</small>}<figcaption>{r.title}</figcaption><p>{r.text}</p>{r.quote && <q>{r.quote}</q>}<cite>{r.silent ? 'Searched: ' : ''}{r.source}</cite>
         {r.then && <div className="then"><p>{r.then.text}</p>{r.then.quote && <q>{r.then.quote}</q>}<cite>{r.then.source}</cite></div>}
-        {r.scholar && <div className="then"><p>{r.scholar.who}: {r.scholar.text}</p><cite><a href={r.scholar.link} target="_blank" rel="noreferrer">{r.scholar.source}</a></cite></div>}
+        {r.scholar && <div className="then"><p>{r.scholar.text}</p><cite><a href={r.scholar.link} target="_blank" rel="noreferrer">{r.scholar.source}</a></cite></div>}
         {(read?.more ?? 0) > 1 && <small>Press E for the next scene in this window</small>}</div>
     </figure>}
     <div className="walkbar" data-quiet={locked || !!led}>

@@ -1,4 +1,6 @@
+import { FINISHES } from './finishes'
 import { DEFAULT, type BayDesign } from './params'
+import { readSaints, writeSaints } from './saints'
 
 export interface Version { id: string; name: string; at: number; design: BayDesign }
 const KEY = 'cathedral.bay.v1'
@@ -7,6 +9,7 @@ interface Saved { design: BayDesign; versions: Version[] }
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
   vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'], ribShape: ['roll', 'keel', 'chamfer'],
+  statueStone: [...FINISHES], statueInside: [...FINISHES],
   choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
 }
 /** Beyond these the shapes themselves stop making sense, however free the design. */
@@ -17,7 +20,7 @@ const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
   buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], wind: [0, 400],
   naveBays: [1, 24], choirBays: [0, 12], transeptBays: [0, 8], apseSides: [3, 17], chapelDepth: [0, 4], portalDepth: [1, 30], portalOrders: [1, 12], portalGable: [0, 3], roseSize: [0.2, 1], rosePetals: [3, 48], roseRings: [0, 2], kings: [0, 60],
   towerHeight: [60, 700], belfryLights: [1, 6], spireHeight: [0, 700], crossingPier: [0.6, 4], flecheHeight: [0, 500], leafRows: [0, 6], leafCount: [3, 48], leafCurl: [0, 4], capitalSize: [0.2, 3], baseSize: [0.1, 4], ringSize: [0, 4], stringSize: [0, 4],
-  crockets: [0, 3], barRoll: [0, 4], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],
+  crockets: [0, 3], barRoll: [0, 4], statueAge: [0, 1], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],
 }
 export const clamp = (key: keyof BayDesign, v: number) => { const h = HARD[key]; return h ? Math.min(h[1], Math.max(h[0], v)) : v }
 
@@ -28,6 +31,7 @@ export function readDesign(x: unknown): BayDesign | null {
   let found = 0
   for (const k of Object.keys(DEFAULT) as (keyof BayDesign)[]) {
     const v = src[k]
+    if (k === 'saints') { if (typeof v === 'string') out[k] = writeSaints(readSaints(v)); continue }
     if (typeof DEFAULT[k] === 'number' ? typeof v === 'number' && Number.isFinite(v) : CHOICES[k]?.includes(v as string)) { out[k] = typeof v === 'number' ? clamp(k, v) : v; found++ }
   }
   return found >= 5 ? (out as unknown as BayDesign) : null

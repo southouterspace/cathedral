@@ -2,6 +2,8 @@
 export const PIED = 0.3248
 export const m = (pieds: number) => pieds * PIED
 
+import type { StatueFinish } from './finishes'
+
 export type Stone = 'limestone' | 'sandstone' | 'brick' | 'oak'
 export type Soil = 'rock' | 'gravel' | 'sand' | 'clay'
 export type Scheme = 'quadratum' | 'triangulum' | 'free'
@@ -99,6 +101,14 @@ export interface BayDesign {
   crockets: number
   barRoll: number
 
+  // ---- The saints
+  statueStone: StatueFinish
+  statueInside: StatueFinish
+  /** 0 fresh from the workshop, 1 after eight centuries. */
+  statueAge: number
+  /** Places where the user has chosen for themselves; see saints.ts. */
+  saints: string
+
   // ---- What the church is furnished with
   choirScreen: 'rood' | 'screen' | 'open'
   altarSteps: number
@@ -124,6 +134,7 @@ export const DEFAULT: BayDesign = {
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
   portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
+  statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',
 }
 

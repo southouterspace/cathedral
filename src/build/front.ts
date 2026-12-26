@@ -10,7 +10,7 @@ import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
 import { archPoints, ccw, foil, opening, planRose, planTracery, poly, rollProfile, type TraceryPlan } from './shapes'
 
 /** A place made for a statue: where it stands, which way it faces, how tall it may be, and who belongs there. */
-export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' }
+export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty'; at?: string }
 export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[] }
 
 const move = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)
@@ -115,7 +115,6 @@ function mouthOf({ d, p, coarse, niches }: Yard, zc: number, w: number, lintel: 
       cut.lathe([[r * 2.2, 0], [r * 2.2, plinth - 0.25], [r * 1.5, plinth - 0.12], [r * 1.9, plinth]], xs, z, 8)
       const face = k > 0 ? Math.PI * 0.72 : -Math.PI * 0.72, at = move(xs + r * 0.4, plinth, z, face + (k > 0 ? -Math.PI * 0.22 : Math.PI * 0.22))
       niches.push(slot(frame.clone().multiply(at), tall, 'jamb'))
-      p.from(at, () => robed(p.get('figure', 'dressed'), tall, { seed: i * 3 + (k > 0 ? 1 : 2), halo: p.get('figure', 'dressed') }))
       const y = plinth + tall + 0.12
       cut.lathe([[r * 1.2, y], [r * 2.4, y + 0.12], [r * 2.5, y + 0.34], [r * 1.6, y + 0.46], [r * 1.1, lintel - 0.05], [r * 1.9, lintel + 0.05], [r * 1.9, lintel + 0.16], [0, lintel + 0.16]], xs, z, 8)
     }
@@ -123,15 +122,17 @@ function mouthOf({ d, p, coarse, niches }: Yard, zc: number, w: number, lintel: 
     const q = h + st * 0.5, arc = lift(archPoints(q, q * ratio, lintel, 18, zc), Math.min(depth - 0.05, x))
     cut.sweep(arc, [1, 0, 0], rollProfile(r * 0.75, 6)); cut.sweep(lift(archPoints(h + 0.03, (h + 0.03) * ratio, lintel, 18, zc), x - dx * 0.02), [1, 0, 0], rollProfile(0.07, 5))
     if (i < n - 1) {
-      const count = Math.max(4, Math.round(q * 2.1)), line = archPoints(q, q * ratio, lintel, 40, zc)
+      const count = Math.max(4, Math.round(q * 1.9)), size = Math.min(1, st * 1.75), line = archPoints(q, q * ratio, lintel, 40, zc)
       for (let j = 1; j < count * 2; j += 2) {
-        const f = (j / (count * 2)) * 80, a = line[Math.floor(f)], b = line[Math.min(80, Math.floor(f) + 1)], lean = Math.atan2(a[0] - zc, 5 * w)
-        p.from(new THREE.Matrix4().makeRotationX(-lean).setPosition(x + r * 0.5, (a[1] + b[1]) / 2 - 0.3, (a[0] + b[0]) / 2), () => robed(p.get('figure', 'dressed'), 0.62, { seed: j, wings: i % 2 === 0, plinth: true }))
+        const f = (j / (count * 2)) * 80, a = line[Math.floor(f)], b = line[Math.min(80, Math.floor(f) + 1)], up = j < count ? 1 : -1, lean = Math.atan2((b[0] - a[0]) * up, (b[1] - a[1]) * up)
+        p.from(new THREE.Matrix4().makeRotationX(lean).multiply(move(0, -size / 2, 0)).premultiply(move(Math.min(depth - 0.1, x + 0.1), (a[1] + b[1]) / 2, (a[0] + b[0]) / 2)), () => robed(p.get('figure', 'dressed'), size, { seed: j, wings: i % 2 === 0, plinth: true }))
       }
     }
   }
   // Tympanum: the Lord in glory between the four living creatures, over the Apostles on the lintel.
-  const h = door + st * 0.35, face = 0.14, field = opening(h - 0.02, lintel, lintel + 0.01, h * ratio - 0.02, 14, zc), carve = p.get('figure', 'dressed')
+  const h = door + st * 0.35, face = 0.14, field = opening(h - 0.02, lintel, lintel + 0.01, h * ratio - 0.02, 14, zc)
+  const angel = (tall: number, seed: number) => { const b = p.get('figure', 'dressed'); robed(b, tall, { wings: true, halo: b, plinth: false, seed }) }
+  const sit = (y: number, tall: number) => niches.push(slot(frame.clone().multiply(move(face + 0.16 * tall, y, zc)), tall, 'majesty'))
   cut.slab(walled(field, []), 0, face, 0, 1)
   cut.box([0, lintel - 0.34, zc - h], [face + 0.12, lintel + 0.04, zc + h])
   const rise = h * ratio
@@ -139,18 +140,17 @@ function mouthOf({ d, p, coarse, niches }: Yard, zc: number, w: number, lintel: 
     const cy = lintel + rise * 0.42, R = rise * 0.34
     const mandorla: Vec3[] = Array.from({ length: 33 }, (_, i) => { const a = (i / 32) * Math.PI * 2; return [face + 0.02, cy + Math.sin(a) * R, zc + Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 1.35 * R * 0.62] })
     cut.sweep(mandorla.slice(0, 32), [1, 0, 0], rollProfile(0.055, 5), true)
-    p.from(move(face + 0.06, cy - R * 0.86, zc), () => robed(carve, R * 1.66, { halo: carve, plinth: true }))
-    for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) p.from(move(face + 0.02, cy + b * R * 0.46 - 0.36, zc + a * h * (b > 0 ? 0.42 : 0.62)), () => robed(carve, 0.78, { wings: true, halo: carve, plinth: false, seed: a + b * 2 }))
+    sit(cy - R * 0.9, R * 1.72)
+    for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) p.from(move(face + 0.02, cy + b * R * 0.46 - 0.36, zc + a * h * (b > 0 ? 0.42 : 0.62)), () => angel(b > 0 ? 0.95 : 1.15, a + b * 2))
   } else {
-    p.from(move(face + 0.05, lintel + 0.1, zc), () => robed(carve, rise * 0.66, { halo: carve, crown: true }))
-    for (const k of [1, -1]) p.from(move(face + 0.03, lintel + 0.08, zc + k * h * 0.5), () => robed(carve, rise * 0.4, { wings: true, seed: 2 + k }))
+    sit(lintel + 0.05, rise * 0.7)
+    for (const k of [1, -1]) p.from(move(face + 0.03, lintel + 0.08, zc + k * h * 0.5), () => angel(rise * 0.4, 2 + k))
   }
   // Doors of oak on iron straps, standing open, and in the great door a pillar with the Lord teaching.
   const leaf = h * 0.95, post = main && w > 2.2 ? 0.26 : 0
   if (post) {
     cut.box([-0.35, 0, zc - post], [0.12, lintel - 0.3, zc + post]); cut.frustum([0.05, zc], [0.42, post + 0.12], 0, [0.36, post + 0.06], 0.9)
     const at = move(0.3, 0.9, zc); niches.push(slot(frame.clone().multiply(at), Math.min(2.5, lintel - 1.7), 'trumeau'))
-    p.from(at, () => robed(carve, Math.min(2.5, lintel - 1.7), { halo: carve }))
   }
   for (const k of [1, -1]) p.from(move(-0.5, 0, zc + k * (h - 0.04), k > 0 ? Math.PI - 0.16 : -Math.PI + 0.16), () => {
     const wide = (leaf - post) * 0.98, t = 0.09

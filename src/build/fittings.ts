@@ -128,7 +128,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     if (!coarse) {
       const big = Math.min(6.4, (g.spring - yR) * 0.62), oak = () => p.get('fitting', 'timber')
       p.from(at(0, yR, zR, -Math.PI / 2), () => crucifix(oak(), p.get('fitting', 'gold'), p.get('fitting', 'linen'), p.get('fitting', 'gold'), big))
-      for (const k of [1, -1]) { const m = at(k * big * 0.48, yR, zR, -Math.PI / 2); niches.push(nicheAt(m, big * 0.44, k < 0 ? 'mary' : 'john')); p.from(m, () => robed(p.get('figure', 'timber'), big * 0.44, { halo: p.get('fitting', 'gold'), seed: k + 2 })) }
+      for (const k of [1, -1]) { const m = at(k * big * 0.48, yR, zR, -Math.PI / 2); niches.push(nicheAt(m, big * 0.44, k < 0 ? 'mary' : 'john')) }
       for (let i = -6; i <= 6; i++) if (Math.abs(i) > 0) candle((i * span) / 7, yR, zR + 0.14, 0.4, 0.03)
       lamps.push({ x: 0, y: yR + 1.2, z: zR + 1.4, power: 0.5 })
     }

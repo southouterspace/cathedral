@@ -42,7 +42,7 @@ export function way(s: Shape): Station[] {
 /** Genesis to Christ: from the west door to the altar, turning at every window from the promise to its answer. */
 export function tale(s: Shape): Station[] {
   const l = s.plan, g = l.g, at = rows(l), aisle = s.windows.aisle, mid = aisle.sill + (aisle.spring + aisle.rise - aisle.sill) * 0.5, up = Math.atan2(mid - 1.7, g.outer), out: Station[] = []
-  const fov = Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.42, g.outer) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
+  const fov = Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.52, g.outer) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
   let told: ChapterId | null = null
   at.forEach((z, i) => {
     for (const id of s.story[i]?.pairs ?? []) {

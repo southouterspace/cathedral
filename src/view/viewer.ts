@@ -17,6 +17,8 @@ import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
 import { disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
+import { standing } from '../model/saints'
+import { Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
 import { picturesFor } from './programme'
 import { daylight, skyTexture, sunDirection, type SkyTime } from './sun'
@@ -30,6 +32,8 @@ import { derive, PIED } from '../model/params'
 type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
+/** Choices that change who stands in the niches and nothing else. */
+const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge'])
 const FAINT = 0.26
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
@@ -58,6 +62,8 @@ export class Viewer {
   onPick?: (p: Part | null, place?: string, set?: string) => void
   onLock?: (locked: boolean) => void
   onLight?: (progress: number) => void
+  /** A statue has been clicked. */
+  onSaint?: (id: string) => void
   /** A line of the figure has been moved; `done` when it is let go. */
   onShape?: (p: Partial<BayDesign>, done: boolean) => void
   /** What to say beside the pointer about the line under it. */
@@ -74,6 +80,7 @@ export class Viewer {
   private host: HTMLElement
   private group = new THREE.Group()
   private sets = new Map<string, Company>()
+  readonly saints = new Saints(m => { if ((m as N).envNode !== (this.materials.stone as N).envNode) { (m as N).envNode = (this.materials.stone as N).envNode; m.needsUpdate = true } }, () => { this.sun.shadow.needsUpdate = true; this.invalidate(3) })
   private lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffb066', 0, 60, 2))
   scope: Scope = 'church'
   /** Where a walker can stand. */
@@ -123,7 +130,7 @@ export class Viewer {
     ;(this.ground.material as N).colorNode = meadow()
     ;(this.ground.material as N).opacityNode = smoothstep(390, 150, (TSL as N).positionWorld.xz.length())
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
-    this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, ...this.lamps)
+    this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps)
     this.plain.visible = false
   }
 
@@ -174,7 +181,13 @@ export class Viewer {
   /** The bay is carved on another thread; the newest design always wins. */
   private shape = latest((a: { d: BayDesign; scope: Scope; bays: number }) => this.smith.run('shape', a.d, a.scope, a.bays), (s, a) => this.show(s, a.d))
   private asked?: BayDesign
-  setDesign(d: BayDesign) { this.asked = d; this.shape({ d, scope: this.scope, bays: this.bays }) }
+  setDesign(d: BayDesign) {
+    this.asked = d
+    // A change of saints needs no new stone.
+    if (this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); return }
+    this.shape({ d, scope: this.scope, bays: this.bays })
+  }
+  private people() { this.saints.set(this.bay!.scope === 'church' ? standing(this.bay!.niches, this.design) : [], this.design.statueAge) }
 
   private show(shape: Shape, d: BayDesign) {
     this.reset()
@@ -185,7 +198,7 @@ export class Viewer {
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
-    this.assemble()
+    this.assemble(); this.people()
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
     if (this.held) this.framedH = shape.dims.H
     else if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
@@ -286,7 +299,7 @@ export class Viewer {
       if (c.flame) c.flame.visible = on && !drawing
     }
     this.ground.visible = this.view === 'model' || this.view === 'walk'
-    this.wires.visible = wire
+    this.wires.visible = wire; this.saints.group.visible = !drawing && !wire
     ;(this.scene as N).backgroundNode = drawing || wire ? null : this.heaven?.node ?? null
   }
 
@@ -362,7 +375,7 @@ export class Viewer {
   /** 1 under the vaults, 0 under the sky. */
   private shade = 1
   private mood(at?: number) {
-    const inside = this.view === 'walk'; this.shade = at ?? (inside ? this.shade : 0)
+    const inside = this.view === 'walk'; this.shade = at ?? (inside ? this.shade : this.closeup ? 1 : 0)
     if (this.grid) this.grid.visible = inside
     const sky = this.materials.glass.sky.value, dim = 2.1 / Math.max(0.35, sky), bright = 0.62 / Math.max(0.4, sky)
     // Eyes grow used to the dark by steps of light, not of brightness.
@@ -472,6 +485,18 @@ export class Viewer {
     else if (this.view === 'elevation' && this.face === 'nave') { M.cut.value.set(1, 0, 0, 0.001) }
     else if (this.view === 'plan') M.cut.value.set(0, -1, 0, -Math.min(4.2, g.capital * 0.6))
     else M.cut.value.set(0, 0, 1, -1e6)
+  }
+
+  /** Set while the model is looked at from inside, where the day does not reach. */
+  private closeup = false
+  /** Brings the eye to a statue. */
+  visit(id: string) {
+    const s = this.saints.standing.find(s => s.id === id); if (!s || isDrawing(this.view) || this.view === 'wire') return
+    const n = s.niche, far = n.height * (this.view === 'walk' ? 1.5 : 2.6), x = n.x + Math.cos(n.turn) * far, z = n.z - Math.sin(n.turn) * far, y = n.y + n.height * 0.55
+    if (this.view === 'model') { this.orbit.target.set(n.x, y, n.z); this.persp.position.set(x, y + n.height * 0.15, z); this.orbit.update(); this.closeup = indoors(this.bay!, x, y, z); this.mood() }
+    else if (y > 4) return void this.setView('model')
+    else { this.pos.set(x, this.pos.y, z); this.persp.position.copy(this.pos); this.yaw = Math.atan2(-(n.x - x), -(n.z - z)); this.pitch = Math.atan2(y - this.pos.y, far); this.look(); this.move() }
+    this.invalidate(4)
   }
 
   home() {
@@ -692,10 +717,12 @@ export class Viewer {
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera)
     const side = (v: THREE.Vector4, p: THREE.Vector3) => v.x * p.x + v.y * p.y + v.z * p.z
     if (this.crash) return
+    const saint = this.saints.group.visible ? ray.intersectObjects(this.saints.meshes, false)[0] : undefined
     const drawing = isDrawing(this.view), meshes = [...this.sets].flatMap(([name, c]) => (name === 'end' ? [] : [c.stone, c.glass].filter(m => !!m)))
     const was = meshes.map(m => m.visible); meshes.forEach(m => { m.visible = true; m.boundingSphere = null })
     const hit = ray.intersectObjects(meshes, false).find(h => !drawing || (side(cut, h.point) > cut.w && side(slab, h.point) < slab.w))
     meshes.forEach((m, i) => { m.visible = was[i] })
+    if (saint && (!hit || saint.distance < hit.distance)) return this.onSaint?.(saint.object.name)
     if (!hit) return this.onPick?.(null)
     const mesh = hit.object as THREE.InstancedMesh, c = this.sets.get(mesh.name)!, place = this.bay!.places[mesh.name][c.shown[hit.instanceId ?? 0] ?? 0]
     this.onPick?.(mesh === c.glass ? (mesh.name.endsWith('front') ? 'rose' : 'window') : partAt(mesh.geometry, hit.face!.a), place?.id, mesh.name)
@@ -769,9 +796,11 @@ export class Viewer {
 
   draw() {
     // Until the true light has gathered, a faint even light lets the vault be seen.
-    this.sky.intensity = this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (this.sun.visible ? 1 : 0.15) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
+    if (this.closeup && (this.view !== 'model' || !indoors(this.bay!, this.persp.position.x, this.persp.position.y, this.persp.position.z))) { this.closeup = false; this.mood() }
+    this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (this.sun.visible ? 1 : 0.15) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }
+    if (this.saints.group.visible) this.saints.near(this.persp.position)
     this.send(!flat && (shadow.needsUpdate || !shadow.map))
     if (!isDrawing(this.view) && this.view !== 'wire' && !shadow.map) { this.renderer.render(this.scene, this.persp); if (!shadow.map) return this.invalidate(2) }
     this.pipeline().render()

@@ -20,6 +20,7 @@ import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
 import { partOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Dials, metres, SunDials } from './Dials'
+import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
 import { Meanings } from './Meanings'
 
@@ -61,12 +62,14 @@ export default function App() {
   const [comparing, setComparing] = useState(false)
   const [notice, setNotice] = useState('')
   const [guide, setGuide] = useState<Parameters<NonNullable<Viewer['onGuide']>>[0]>(null)
+  const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
 
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
     v.onPick = p => { if (p) setSection(sectionOf[p]) }
+    v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
     v.onLock = setLocked; v.onLight = setLight
     v.init().then(() => { if (gone) return v.dispose(); viewer.current = v; if (import.meta.env.DEV) (window as unknown as { viewer: Viewer }).viewer = v; setReady('yes') }, e => { console.error(e); if (!gone) setReady('nogpu') })
@@ -203,6 +206,7 @@ export default function App() {
         <DialRoot mode="inline" theme="dark" productionEnabled />
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
+        {section === 'saints' && viewer.current && <SaintsPanel viewer={viewer.current} chosen={saint} onChoose={setSaint} design={design} onChange={change} />}
         <Exact def={def} design={design} onChange={type} />
         <Meanings key={section} def={def} design={design} onChange={replace} />
       </aside>

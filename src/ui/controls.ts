@@ -1,7 +1,8 @@
+import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'rose' | 'crossing' | 'carving' | 'furnish'
+export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'rose' | 'crossing' | 'carving' | 'saints' | 'furnish'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -108,6 +109,12 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
+    id: 'saints', group: 'The carver', church: true, name: 'Saints', note: 'Statues in the portals, beside the Cross and over the chapel altars. Click one in the building to choose who stands there.', controls: [
+      { key: 'statueStone', label: 'Portals', kind: 'choice', options: FINISHES.map(f => ({ value: f, label: FINISH_NAMES[f] })) }, { key: 'statueInside', label: 'Within', kind: 'choice', options: FINISHES.map(f => ({ value: f, label: FINISH_NAMES[f] })) },
+      { key: 'statueAge', label: 'Weathering', kind: 'number', range: [0, 1, 0.05] },
+    ],
+  },
+  {
     id: 'furnish', group: 'The carver', church: true, name: 'Furnishing', note: 'What the liturgy needs, set where the thirteenth century set it.', controls: [
       { key: 'choirScreen', label: 'Choir screen', kind: 'choice', options: [{ value: 'rood', label: 'Rood beam' }, { value: 'screen', label: 'Stone screen' }, { value: 'open', label: 'Open' }] },
       { key: 'altarSteps', label: 'Altar steps', kind: 'count', range: [1, 7] }, { key: 'altarCandles', label: 'Altar candles', kind: 'count', range: [2, 7] }, { key: 'stalls', label: 'Choir stalls', kind: 'choice', options: yes },
@@ -131,13 +138,14 @@ const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] 
   bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
   window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
   plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] },
-  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, furnish: { parts: ['fitting'], keys: [] },
+  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, furnish: { parts: ['fitting'], keys: [] }, saints: { parts: [], keys: [] },
 }
 /** What a name in the parts list stands for in the building. */
 export const showsSection = (id: Section) => SHOWS[id] ?? null
 /** Choices that shape one kind of part and nothing else light up that part. */
 const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
   portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
+  statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
   choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
 /** What a control changes. A material lights up everything built of it. */

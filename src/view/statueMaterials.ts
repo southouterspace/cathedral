@@ -1,14 +1,11 @@
 import * as THREE from 'three/webgpu'
+import { type StatueFinish } from '../model/finishes'
 import * as TSL from 'three/tsl'
 import { MATERIALS } from '../structure/materials'
 import { noiseVolume } from './textures'
 
 /** Finishes a statue can wear. Painted stone is what the portals wore when they were new; time has since taken the colour. */
-export const FINISHES = ['limestone', 'paintedStone', 'marble', 'alabaster', 'bronze', 'oak', 'paintedWood', 'gildedWood'] as const
-export type StatueFinish = (typeof FINISHES)[number]
-export const FINISH_NAMES: Record<StatueFinish, string> = {
-  limestone: 'Limestone', paintedStone: 'Painted limestone', marble: 'White marble', alabaster: 'Alabaster', bronze: 'Bronze', oak: 'Carved oak', paintedWood: 'Painted wood', gildedWood: 'Gilded wood',
-}
+export { FINISHES, FINISH_NAMES, type StatueFinish } from '../model/finishes'
 /** The parts of a figure, in the order the model files number them (tools/statues/build.mjs). */
 export const REGIONS = ['skin', 'hair', 'tunic', 'mantle', 'lining', 'gold', 'silver', 'stone', 'wood', 'leather', 'white', 'red', 'blue', 'eyewhite', 'iris', 'lips'] as const
 export type Region = (typeof REGIONS)[number]
@@ -22,7 +19,7 @@ export const PIGMENTS: Record<Region, string> = {
 const isLeaf = (r: Region) => r === 'gold' || r === 'silver'
 
 /** The walls multiply the quarry's tone by their painted surface, so a statue must be as much darker to stand among them. */
-const LIMESTONE = '#' + new THREE.Color(MATERIALS.limestone.tone).multiplyScalar(0.6).getHexString()
+const LIMESTONE = '#' + new THREE.Color(MATERIALS.limestone.tone).multiplyScalar(0.4).getHexString()
 
 interface Body { base: string; deep: string; crust: string; rough: number; metal: number; grain: number; veins: number }
 /** base: fresh surface; deep: what light becomes in the hollows; crust: what age leaves there. */

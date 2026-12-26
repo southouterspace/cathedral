@@ -59,7 +59,7 @@ function whole(d: BayDesign, coarse: boolean): Building {
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
   const make = (name: string, at: Place[], work: (y: Yard) => void) => {
     const y = yard(); work(y); add(name, y.p.build(), at)
-    for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
+    for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
   }
 
   // ---- Pier lines and bays along each arm. `t` runs outwards from the crossing.

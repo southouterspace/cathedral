@@ -5,7 +5,7 @@ import type { Section, SectionDef } from './controls'
 
 const READS: Record<Section, SymbolPart[]> = {
   plan: ['plan', 'church', 'nave', 'aisles', 'choir', 'ambulatory', 'east'], bay: ['proportion'], pier: ['pier', 'stone'], arcade: ['wall', 'mortar', 'stone'], triforium: ['triforium'], window: ['window', 'glass', 'tracery', 'light'], vault: ['vault'],
-  flyer: ['buttress'], buttress: ['pinnacle', 'buttress'], west: ['westFront', 'portals', 'west'], rose: ['rose', 'window'], towers: ['towers', 'spire', 'cock', 'bells'], crossing: ['crossing', 'roof', 'lead', 'timber'], carving: ['capital'],
+  flyer: ['buttress'], buttress: ['pinnacle', 'buttress'], west: ['westFront', 'portals', 'west'], rose: ['rose', 'window'], towers: ['towers', 'spire', 'cock', 'bells'], crossing: ['crossing', 'roof', 'lead', 'timber'], carving: ['capital'], saints: [],
   furnish: ['altar', 'altarSteps', 'stalls', 'font', 'labyrinth', 'pavement', 'gold', 'consecration'], ground: ['foundation', 'mortar'], light: ['light', 'east'],
 }
 const NUMBERS = SYMBOLS.flatMap(s => (s.part === 'number' && s.value ? [s.value] : []))

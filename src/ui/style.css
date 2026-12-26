@@ -115,5 +115,10 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .now { position: absolute; right: 20px; bottom: 20px; margin: 0; max-width: 300px; text-align: right; font: italic 13px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--soft); text-shadow: 0 1px 3px #000; pointer-events: none; }
 .now:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .caption { animation: none; } .app .bar, .walkbar { transition: none; } }
-.caption:has(canvas) { display: flex; gap: 22px; align-items: center; text-align: left; width: min(820px, 92vw); } .caption canvas { width: 168px; height: 168px; flex: none; }
+.caption.scene { left: auto; right: 22px; top: 76px; bottom: auto; translate: none; width: min(372px, 34vw); max-height: calc(100vh - 190px); overflow: auto; padding: 20px 22px; text-align: left; background: rgb(9 13 20 / 0.82); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 14px; pointer-events: auto; font-size: 16px; }
+.caption.scene::before { content: none; }
+.caption.scene canvas { display: block; width: min(190px, 24vh); height: auto; margin: 0 auto 14px; }
+@media (max-width: 760px) { .caption.scene { left: 10px; right: 10px; top: auto; bottom: 84px; width: auto; max-height: 44vh; } .caption.scene canvas { width: 110px; } }
 .caption small { display: block; font-size: 14px; color: #c3cfdd; } .caption .then { margin-top: 9px; }
+.saints { display: grid; gap: 10px; padding: 4px 0 8px; } .saints > .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; } .saints label { display: grid; gap: 4px; font-size: 13px; }
+.saints select { font: inherit; color: inherit; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .14); border-radius: 8px; padding: 7px 8px; } .saints option { color: #111; } .saints h3 { margin: 6px 0 0; }
