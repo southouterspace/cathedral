@@ -1,1 +1,38 @@
-# cathedral
+# Cathedral
+
+Design cathedrals by the geometry, craft and engineering of their builders. Step 1 is one High Gothic bay: reshape it, see where its forces run, test it, walk under it, and render a still.
+
+```bash
+npm install
+npm run dev      # then open http://localhost:5173/?flags=bay
+npm test
+npm run build
+```
+
+Needs a browser with WebGPU.
+
+## Feature flags
+
+Work lands on `main` switched off. Without a flag the site shows a placeholder.
+
+| Flag | Turns on |
+| --- | --- |
+| `bay` | Step 1, the Gothic bay |
+
+`?flags=bay` turns it on in that browser and is remembered. `?flags=` turns everything off.
+
+## How it fits together
+
+- `src/model`: the design (lengths in pieds du roi, 0.3248 m), presets, saved files, and what the numbers have meant, each with a checked source.
+- `src/structure`: limit analysis of masonry. It searches for a line of thrust that stays inside the stone, in calm and in a storm. A margin of 1 is the edge of collapse.
+- `src/build`: turns a design into stone. Everything is generated; there are no imported models.
+- `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
+- `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
+
+## What the structural model is, and is not
+
+It treats a bay as a plane frame of masonry without tension, with roof, vault, flyers, buttress and pier under self weight and wind, on a soil with a bearing limit. It is calibrated against Robert Mark's published figures for Chartres and Beauvais. Preset dimensions are approximate readings of published sections, not surveys. It does not model settlement over time, mortar, earthquakes, or construction stages, and it is not a tool for judging real buildings.
+
+`src/view/still.ts` reaches into the pinned version of `three-gpu-pathtracer` to colour sunlight through glass. Check a still when upgrading it.
+
+The denoiser weights in `public/oidn` come from Intel Open Image Denoise (Apache 2.0, licence alongside).

@@ -1,0 +1,48 @@
+import { DEFAULT, type BayDesign } from './params'
+
+export interface Version { id: string; name: string; at: number; design: BayDesign }
+const KEY = 'cathedral.bay.v1'
+interface Saved { design: BayDesign; versions: Version[] }
+
+const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
+  scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
+  vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'],
+}
+/** Beyond these the shapes themselves stop making sense, however free the design. */
+const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
+  naveSpan: [8, 160], aisleSpan: [6, 90], bayLength: [6, 90], vaultHeight: [20, 500], arcadeShare: [0.15, 0.7], triforiumShare: [0.03, 0.35], pierDiameter: [0.5, 30], pierShafts: [0, 32],
+  shaftDiameter: [0.2, 6], arcadeRise: [1, 4], wallThickness: [0.5, 30], mouldings: [1, 8], triforiumArches: [1, 16], triforiumRise: [1, 4], lights: [1, 12], foils: [3, 24], windowWidth: [0.1, 0.96],
+  windowRise: [1, 4], tracery: [0.05, 3], vaultRise: [1, 4], webThickness: [0.1, 8], ribDepth: [0.2, 8], flyerTiers: [0, 5], flyerDepth: [0.3, 20], flyerWidth: [0.3, 20], flyerSlope: [5, 70], flyerReach: [0, 1],
+  buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], wind: [0, 400],
+}
+export const clamp = (key: keyof BayDesign, v: number) => { const h = HARD[key]; return h ? Math.min(h[1], Math.max(h[0], v)) : v }
+
+/** Reads a design from anywhere, keeping what makes sense and falling back to the default for the rest. */
+export function readDesign(x: unknown): BayDesign | null {
+  if (!x || typeof x !== 'object') return null
+  const src = x as Record<string, unknown>, out = { ...DEFAULT } as Record<string, unknown>
+  let found = 0
+  for (const k of Object.keys(DEFAULT) as (keyof BayDesign)[]) {
+    const v = src[k]
+    if (typeof DEFAULT[k] === 'number' ? typeof v === 'number' && Number.isFinite(v) : CHOICES[k]?.includes(v as string)) { out[k] = typeof v === 'number' ? clamp(k, v) : v; found++ }
+  }
+  return found >= 5 ? (out as unknown as BayDesign) : null
+}
+
+export function load(): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
+    const versions = Array.isArray(s?.versions) ? s.versions.flatMap(v => { const design = readDesign(v?.design); return design ? [{ id: String(v.id), name: String(v.name), at: Number(v.at) || 0, design }] : [] }) : []
+    return { design: readDesign(s?.design) ?? DEFAULT, versions }
+  } catch { return { design: DEFAULT, versions: [] } }
+}
+export function save(s: Saved) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private browsing: the file download still works */ } }
+
+export function download(name: string, blob: Blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+export const toFile = (name: string, design: BayDesign) => new Blob([JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name, design }, null, 2)], { type: 'application/json' })
+export function fromFile(text: string) {
+  try { const f = JSON.parse(text) as { design?: unknown; name?: unknown }; const design = readDesign(f.design); return design ? { name: typeof f.name === 'string' ? f.name : 'Opened design', design } : null } catch { return null }
+}

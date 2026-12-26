@@ -1,0 +1,247 @@
+import { DialRoot } from 'dialkit'
+import 'dialkit/styles.css'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { Switch } from '@ui-sdk/react/switch'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MEANINGS, PART_READINGS } from '../model/meaning'
+import { derive, PIED, PRESETS, type BayDesign } from '../model/params'
+import { clamp, download, fromFile, load, save, toFile, type Version } from '../model/store'
+import { analyse, type Analysis, type PartId } from '../structure/analyse'
+import type { Still, StillState } from '../view/still'
+import type { SkyTime } from '../view/sun'
+import { isDrawing, Viewer, type View } from '../view/viewer'
+import { partOf, sectionOf, SECTIONS, type Section } from './controls'
+import { Dials, metres, SunDials } from './Dials'
+
+const VIEWS: { id: View; name: string }[] = [
+  { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk inside' },
+]
+const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground' }
+const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
+const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
+
+export default function App() {
+  const [saved] = useState(load)
+  const [design, setDesign] = useState(saved.design)
+  const [versions, setVersions] = useState<Version[]>(saved.versions)
+  const [revision, setRevision] = useState(0)
+  const [section, setSection] = useState<Section>('bay')
+  const [view, setView] = useState<View>('model')
+  const [analysis, setAnalysis] = useState<Analysis>(() => analyse(saved.design))
+  const [overlays, setOverlays] = useState({ forces: true, geometry: true })
+  const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: 15 })
+  const [bays, setBays] = useState(5)
+  const [light, setLight] = useState(1)
+  const [locked, setLocked] = useState(false)
+  const [ready, setReady] = useState<'wait' | 'yes' | 'nogpu'>('wait')
+  const [verdict, setVerdict] = useState<{ fell: boolean; analysis: Analysis } | null>(null)
+  const [rendering, setRendering] = useState(false)
+  const [comparing, setComparing] = useState(false)
+  const [notice, setNotice] = useState('')
+  const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const v = new Viewer(host.current!); let gone = false
+    v.onPick = p => { if (p) setSection(sectionOf[p]) }
+    v.onLock = setLocked; v.onLight = setLight
+    v.init().then(() => { if (gone) return v.dispose(); viewer.current = v; if (import.meta.env.DEV) (window as unknown as { viewer: Viewer }).viewer = v; setReady('yes') }, e => { console.error(e); if (!gone) setReady('nogpu') })
+    return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
+  }, [])
+
+  // The stone follows the hand at once; the arithmetic of the forces follows a moment later.
+  useEffect(() => {
+    if (ready !== 'yes') return
+    const a = requestAnimationFrame(() => viewer.current?.setDesign(design))
+    return () => cancelAnimationFrame(a)
+  }, [design, ready])
+  useEffect(() => { const t = setTimeout(() => setAnalysis(analyse(design)), 70); return () => clearTimeout(t) }, [design])
+  useEffect(() => { const t = setTimeout(() => save({ design, versions }), 300); return () => clearTimeout(t) }, [design, versions])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setView(view) }, [view, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setTime(time) }, [time, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setBays(bays) }, [bays, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.select(partOf[section] ?? null) }, [section, ready])
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
+
+  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...p })); setVerdict(null) }, [])
+  /** For changes that do not come from the dials, which must then be redrawn. */
+  const replace = useCallback((p: Partial<BayDesign>) => { change(p); setRevision(r => r + 1) }, [change])
+
+  const def = SECTIONS.find(s => s.id === section)!, dims = useMemo(() => derive(design), [design])
+  const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
+  const reading = PART_READINGS[section], meanings = MEANINGS.filter(m => def.controls.some(c => c.key === m.key) && (m.key !== 'vaultHeight' || design.scheme === 'free'))
+
+  const test = () => {
+    const now = analyse(design); setAnalysis(now)
+    const fell = now.status === 'fails'
+    setVerdict({ fell, analysis: now })
+    if (fell) { viewer.current?.collapse(now.worst.part); if (isDrawing(view) || view === 'wire') setView('model') }
+  }
+  const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
+  const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design }]); setNotice(`Saved as Version ${n}`) }
+  const open = async (f?: File) => {
+    if (!f) return
+    const got = f.size < 1e6 ? fromFile(await f.text()) : null
+    if (got) { replace(got.design); setNotice(`Opened ${got.name}`) } else setNotice('That file is not a saved bay.')
+  }
+
+  return (
+    <div className="app" data-view={view}>
+      <div className="stage" ref={host} />
+      {ready === 'nogpu' && <div className="hush"><p>This needs a browser with WebGPU. On a Mac, use a current Chrome, Edge or Safari.</p></div>}
+
+      <header className="bar">
+        <h1>Cathedral</h1>
+        <SegmentedControl value={view} onValueChange={v => v && setView(v as View)} aria-label="View">
+          <SegmentedControlIndicator />
+          {VIEWS.map(v => <SegmentedControlItem key={v.id} value={v.id}>{v.name}</SegmentedControlItem>)}
+        </SegmentedControl>
+        <div className="row">
+          <button onClick={() => setRendering(true)} disabled={ready !== 'yes' || isDrawing(view) || view === 'wire' || !!verdict?.fell} title={isDrawing(view) || view === 'wire' ? 'Switch to Model or Walk inside to render' : undefined}>Render</button>
+          <button className="primary" onClick={test} disabled={ready !== 'yes' || !!verdict?.fell}>Test</button>
+        </div>
+      </header>
+
+      <aside className="panel left">
+        <Field>
+          <FieldLabel>Start from</FieldLabel>
+          <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.home() } }}>
+            <SelectTrigger><SelectValue placeholder="Your own design" /><span aria-hidden>▾</span></SelectTrigger>
+            <SelectContent>{PRESETS.map(p => <SelectItem key={p.id} value={p.id}><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <nav aria-label="Parts">
+          {SECTIONS.map(s => {
+            const mine = analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
+            return <button key={s.id} aria-current={s.id === section} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button>
+          })}
+        </nav>
+        <div className="switches">
+          <label><Switch checked={overlays.geometry} onCheckedChange={geometry => setOverlays(o => ({ ...o, geometry }))} />Governing geometry</label>
+          <label><Switch checked={overlays.forces} onCheckedChange={forces => setOverlays(o => ({ ...o, forces }))} />Lines of thrust</label>
+        </div>
+        <div className="files">
+          <button onClick={keep}>Save version</button>
+          <button onClick={() => setComparing(true)} disabled={!versions.length}>Compare{versions.length ? ` (${versions.length})` : ''}</button>
+          <button onClick={() => download('cathedral-bay.json', toFile('Cathedral bay', design))}>Save file</button>
+          <button onClick={() => file.current?.click()}>Open file</button>
+          <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
+        </div>
+      </aside>
+
+      <aside className="panel right">
+        <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
+        {section === 'light'
+          ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
+          : <Dials key={`${section}-${revision}`} section={def} design={design} onChange={change} />}
+        <DialRoot mode="inline" theme="dark" productionEnabled />
+        {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
+        <Exact def={def} design={design} onChange={replace} />
+        {(reading || meanings.length > 0) && <section className="meanings">
+          <h3>What the numbers have meant</h3>
+          {meanings.map(m => {
+            const on = design[m.key] === m.value
+            return <button key={m.key + m.value} aria-pressed={on} onClick={() => replace({ [m.key]: m.value })}><b>{m.title}</b><small className="for">{def.controls.find(c => c.key === m.key)?.label}</small><span>{m.text}</span><cite>{m.source}</cite></button>
+          })}
+          {reading && <blockquote>{reading.text}<cite>{reading.source}</cite></blockquote>}
+        </section>}
+      </aside>
+
+      <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
+        {verdict ? <>
+          <div><b>{verdict.fell ? `It fell. ${verdict.analysis.worst.label} gave way first.` : verdict.analysis.status === 'risk' ? 'It stands, but only just.' : 'It stands.'}</b><p>{verdict.fell || verdict.analysis.status === 'risk' ? `${verdict.analysis.worst.why} ${verdict.analysis.worst.fix}` : `Its own weight and a storm of ${design.wind} km/h pass safely to the ground. The least margin is ${margin(verdict.analysis.safety)}, in: ${verdict.analysis.worst.label.toLowerCase()}.`}</p></div>
+          <button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button>
+        </> : <>
+          <div><b><i data-status={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}</b><p>{analysis.status === 'stands' ? 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.' : `${analysis.worst.why} ${analysis.worst.fix}`}</p></div>
+          <button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button>
+        </>}
+      </footer>
+
+      {view === 'walk' && !locked && !rendering && <p className="hint">Click to look around. W A S D to walk, Shift to hurry, Esc to let go.{light < 1 ? ` Gathering light, ${Math.round(light * 100)}%` : ''}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}
+      <Compare open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={d => { replace(d); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />
+    </div>
+  )
+}
+
+/** Any value may be typed, in pieds, past the span of its slider. */
+function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; design: BayDesign; onChange: (p: Partial<BayDesign>) => void }) {
+  const rows = def.controls.filter(c => c.kind !== 'choice')
+  if (!rows.length) return null
+  return (
+    <details className="exact">
+      <summary>Exact values, past the period’s range if you like</summary>
+      {rows.map(c => {
+        const v = design[c.key] as number, beyond = v < c.range[0] || v > c.range[1]
+        return (
+          <Field key={c.key}>
+            <NumberInput value={v} step={c.kind === 'count' ? 1 : 0.01} onValueCommit={n => { if (n !== null && n !== v) onChange({ [c.key]: clamp(c.key, n) }) }}>
+              <FieldLabel>{c.label}</FieldLabel>
+              <NumberInputGroup><NumberInputControl /></NumberInputGroup>
+              <span className="unit">{c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit ?? '' : ''}{beyond && <em title={`High Gothic work runs from ${c.range[0]} to ${c.range[1]}`}>beyond period</em>}</span>
+            </NumberInput>
+          </Field>
+        )
+      })}
+    </details>
+  )
+}
+
+function Compare({ open, onOpen, design, versions, onLoad, onDelete, onRename }: { open: boolean; onOpen: (o: boolean) => void; design: BayDesign; versions: Version[]; onLoad: (d: BayDesign) => void; onDelete: (id: string) => void; onRename: (id: string, n: string) => void }) {
+  const cols = useMemo(() => (open ? [{ id: 'now', name: 'Now', design }, ...versions].map(v => ({ ...v, a: analyse(v.design), g: derive(v.design) })) : []), [open, design, versions])
+  const controls = SECTIONS.flatMap(s => s.controls), rows = controls.filter(c => new Set(cols.map(v => String(v.design[c.key]))).size > 1)
+  const show = (v: BayDesign[keyof BayDesign], c: (typeof controls)[number]) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label : c.kind === 'length' ? `${v} (${metres(v as number)})` : String(v))
+  return (
+    <Dialog open={open} onOpenChange={onOpen}>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>Versions</DialogTitle>
+        <DialogDescription>Only the choices that differ are listed. Lengths are in pieds, with metres beside them.</DialogDescription>
+        <div className="table"><table>
+          <thead><tr><th />{cols.map(v => <th key={v.id}>{v.id === 'now' ? 'Now' : <input aria-label="Version name" value={v.name} onChange={e => onRename(v.id, e.target.value)} />}</th>)}</tr></thead>
+          <tbody>
+            <tr><th>Verdict</th>{cols.map(v => <td key={v.id}><i data-status={v.a.status} />{WORD[v.a.status]}, {margin(v.a.safety)}</td>)}</tr>
+            <tr><th>Weakest part</th>{cols.map(v => <td key={v.id}>{v.a.worst.label}</td>)}</tr>
+            <tr><th>Vault height</th>{cols.map(v => <td key={v.id}>{v.g.H.toFixed(1)} m</td>)}</tr>
+            {rows.filter(c => c.key !== 'vaultHeight').map(c => <tr key={c.key}><th>{SECTIONS.find(s => s.controls.includes(c))!.name}: {c.label.toLowerCase()}</th>{cols.map(v => <td key={v.id}>{show(v.design[c.key], c)}</td>)}</tr>)}
+            <tr><th />{cols.map(v => <td key={v.id}>{v.id !== 'now' && <><button onClick={() => onLoad(v.design)}>Open</button> <button onClick={() => onDelete(v.id)}>Delete</button></>}</td>)}</tr>
+          </tbody>
+        </table></div>
+        <DialogClose>Close</DialogClose>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const STAGE = { building: 'Measuring every stone', compiling: 'Preparing the light', rendering: 'Following the light', denoising: 'Clearing the grain', done: 'Finished', failed: 'The render could not be made' } as const
+const QUALITY = [{ value: '48', label: 'Sketch' }, { value: '200', label: 'Good' }, { value: '800', label: 'Finest' }]
+
+function RenderPanel({ viewer, onClose }: { viewer: Viewer; onClose: () => void }) {
+  const [quality, setQuality] = useState('200'), [state, setState] = useState<StillState>({ stage: 'building', progress: 0, samples: 0 }), still = useRef<Still | null>(null)
+  useEffect(() => {
+    let gone = false, mine: Still | null = null
+    setState({ stage: 'building', progress: 0, samples: 0 })
+    void import('../view/still').then(async ({ Still }) => {
+      if (gone) return
+      mine = still.current = new Still(viewer); mine.onState = s => { if (!gone) setState(s) }
+      await mine.start(Number(quality), true)
+    }).catch(e => { console.error(e); if (!gone) setState(s => ({ ...s, stage: 'failed' })) })
+    return () => { gone = true; mine?.stop(); still.current = null }
+  }, [viewer, quality])
+  const total = Number(quality), part = state.stage === 'done' ? 1 : state.stage === 'rendering' ? Math.min(1, state.samples / total) : state.progress
+  return (
+    <div className="render" role="dialog" aria-label="Render">
+      <div><b>{STAGE[state.stage]}</b><small>{state.stage === 'rendering' ? `${state.samples} of ${total} passes` : state.stage === 'failed' ? 'Try again, or a smaller window.' : ''}</small></div>
+      <progress max={1} value={part} />
+      <SegmentedControl value={quality} onValueChange={v => v && setQuality(v)} aria-label="Quality"><SegmentedControlIndicator />{QUALITY.map(q => <SegmentedControlItem key={q.value} value={q.value}>{q.label}</SegmentedControlItem>)}</SegmentedControl>
+      <button className="primary" disabled={state.samples < 1 && state.stage !== 'done'} onClick={async () => { const b = await still.current?.png(); if (b) download('cathedral.png', b) }}>Save image</button>
+      <button onClick={onClose}>Back</button>
+    </div>
+  )
+}
