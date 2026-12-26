@@ -8,19 +8,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@ui-sdk/react/switch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MEANINGS, PART_READINGS } from '../model/meaning'
-import { derive, PIED, PRESETS, type BayDesign } from '../model/params'
+import { moveKnot, type Knot } from '../model/figure'
+import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
-import { isDrawing, Viewer, type View } from '../view/viewer'
+import type { Repair } from '../structure/repair'
+import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
-import { partOf, sectionOf, SECTIONS, sectionFor, type Section } from './controls'
+import { partOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Dials, metres, SunDials } from './Dials'
 
 const VIEWS: { id: View; name: string }[] = [
   { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk inside' },
 ]
+const FACES: Partial<Record<View, { id: Face; name: string }[]>> = {
+  elevation: [{ id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }, { id: 'nave', name: 'Nave wall, inside' }],
+  wire: [{ id: 'free', name: 'In the round' }, { id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }],
+}
 const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground' }
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
 const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
@@ -35,6 +41,9 @@ export default function App() {
   const [revision, setRevision] = useState(0)
   const [section, setSection] = useState<Section>('bay')
   const [view, setView] = useState<View>('model')
+  const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })
+  const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean } | null>(null)
+  const [mending, setMending] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis>(() => analyse(saved.design))
   const [overlays, setOverlays] = useState({ forces: true, geometry: true })
   const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: 15 })
@@ -46,15 +55,18 @@ export default function App() {
   const [rendering, setRendering] = useState(false)
   const [comparing, setComparing] = useState(false)
   const [notice, setNotice] = useState('')
+  const [guide, setGuide] = useState<Parameters<NonNullable<Viewer['onGuide']>>[0]>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
 
+  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
     v.onPick = p => { if (p) setSection(sectionOf[p]) }
+    v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
     v.onLock = setLocked; v.onLight = setLight
     v.init().then(() => { if (gone) return v.dispose(); viewer.current = v; if (import.meta.env.DEV) (window as unknown as { viewer: Viewer }).viewer = v; setReady('yes') }, e => { console.error(e); if (!gone) setReady('nogpu') })
     return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
-  }, [])
+  }, [change])
 
   // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
@@ -62,21 +74,38 @@ export default function App() {
     const a = requestAnimationFrame(() => viewer.current?.setDesign(design))
     return () => cancelAnimationFrame(a)
   }, [design, ready])
-  const statics = useRef<((d: BayDesign) => void) | null>(null)
-  useEffect(() => { const h = new Hand(); statics.current = latest((d: BayDesign) => h.run('forces', d), setAnalysis); return () => h.end() }, [])
+  const statics = useRef<((d: BayDesign) => void) | null>(null), mason = useRef<Hand | null>(null)
+  useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((d: BayDesign) => h.run('forces', d), setAnalysis); return () => h.end() }, [])
   useEffect(() => { statics.current?.(design) }, [design])
   useEffect(() => { const t = setTimeout(() => save({ design, versions }), 300); return () => clearTimeout(t) }, [design, versions])
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
-  useEffect(() => { if (ready === 'yes') viewer.current?.setView(view) }, [view, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setTime(time) }, [time, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setBays(bays) }, [bays, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.select(partOf[section] ?? null) }, [section, ready])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
 
-  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   /** For changes that do not come from the dials, which must then be redrawn. */
   const replace = useCallback((p: Partial<BayDesign>) => { change(p); setRevision(r => r + 1) }, [change])
+
+  /** A line of the figure carries the storeys with it, however it is moved. */
+  const type = (p: Partial<BayDesign>) => { const [k, v] = Object.entries(p)[0]; replace(k.startsWith('figure') ? moveKnot(design, k as Knot, v as number) : p) }
+  const bent = (['figureLow', 'figureMid', 'figureHigh'] as const).some(k => Math.abs(design[k] - DEFAULT[k]) > 1e-3)
+  const straighten = () => replace((['figureMid', 'figureLow', 'figureHigh'] as const).reduce<BayDesign>((d, k) => ({ ...d, ...moveKnot(d, k, DEFAULT[k]) }), design))
+
+  const latestDesign = useRef(design); useEffect(() => { latestDesign.current = design }, [design])
+
+  /** The control under the pointer or the keyboard is pointed out in the building. */
+  const hinted = useRef('')
+  const hint = (id: string, what: Parameters<Viewer['setHint']>[0]) => { if (hinted.current !== id) { hinted.current = id; viewer.current?.setHint(what) } }
+  const point = (e: { target: EventTarget }) => {
+    const row = (e.target as Element).closest?.('.dialkit-lock-row, .exact [data-slot="field"], .meanings button')
+    const label = (row?.querySelector('.dialkit-pin')?.getAttribute('aria-label')?.replace(/^\w+ /, '') ?? row?.querySelector('label, .for')?.textContent ?? '').toLowerCase()
+    const c = label ? def.controls.find(c => c.label.toLowerCase() === label) : undefined
+    hint(c?.key ?? '', c ? showsControl(c.key) : null)
+  }
+  const unpoint = () => hint('', null)
 
   const def = useMemo(() => sectionFor(section, design), [section, design]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
@@ -88,6 +117,18 @@ export default function App() {
     setVerdict({ fell, analysis: now })
     if (fell) { void viewer.current?.collapse(now.worst.part); if (isDrawing(view) || view === 'wire') setView('model') }
   }
+  /** Makes the whole bay sound with the least change, and says what was done. */
+  const mend = async () => {
+    if (!mason.current || mending) return
+    const before = design; setMending(true)
+    try {
+      const r: Repair = await mason.current.run('repair', before)
+      if (latestDesign.current !== before) return
+      const text = r.changed.map(k => { const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; return `${c.part}: ${c.label.toLowerCase()} ${before[k]} to ${r.design[k]}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
+      viewer.current?.reset(); replace(r.design); setMended({ before, after: r.design, text, sound: r.sound })
+    } catch (e) { console.error(e); setNotice('The fix could not be worked out.') } finally { setMending(false) }
+  }
+  const mendedNow = mended && JSON.stringify(mended.after) === JSON.stringify(design) ? mended : null
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design }]); setNotice(`Saved as Version ${n}`) }
   const open = async (f?: File) => {
@@ -113,6 +154,11 @@ export default function App() {
         </div>
       </header>
 
+      {FACES[view] && <div className="faces"><SegmentedControl value={faces[view]!} onValueChange={f => f && setFaces(x => ({ ...x, [view]: f as Face }))} aria-label="Which side">
+        <SegmentedControlIndicator />
+        {FACES[view]!.map(f => <SegmentedControlItem key={f.id} value={f.id}>{f.name}</SegmentedControlItem>)}
+      </SegmentedControl></div>}
+
       <aside className="panel left">
         <Field>
           <FieldLabel>Start from</FieldLabel>
@@ -121,10 +167,10 @@ export default function App() {
             <SelectContent>{PRESETS.map(p => <SelectItem key={p.id} value={p.id}><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
           </Select>
         </Field>
-        <nav aria-label="Parts">
+        <nav aria-label="Parts" onPointerLeave={unpoint}>
           {SECTIONS.map(s => {
             const mine = analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
-            return <button key={s.id} aria-current={s.id === section} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button>
+            return <button key={s.id} aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button>
           })}
         </nav>
         <div className="switches">
@@ -140,14 +186,15 @@ export default function App() {
         </div>
       </aside>
 
-      <aside className="panel right">
+      <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
           : <Dials key={`${section}-${revision}-${design.scheme === 'free'}`} section={def} design={design} onChange={change} />}
         <DialRoot mode="inline" theme="dark" productionEnabled />
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
-        <Exact def={def} design={design} onChange={replace} />
+        {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
+        <Exact def={def} design={design} onChange={type} />
         {(reading || meanings.length > 0) && <section className="meanings">
           <h3>What the numbers have meant</h3>
           {meanings.map(m => {
@@ -161,14 +208,18 @@ export default function App() {
       <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
         {verdict ? <>
           <div><b>{verdict.fell ? `It fell. ${verdict.analysis.worst.label} gave way first.` : verdict.analysis.status === 'risk' ? 'It stands, but only just.' : 'It stands.'}</b><p>{verdict.fell || verdict.analysis.status === 'risk' ? `${verdict.analysis.worst.why} ${verdict.analysis.worst.fix}` : `Its own weight and a storm of ${design.wind} km/h pass safely to the ground. The least margin is ${margin(verdict.analysis.safety)}, in: ${verdict.analysis.worst.label.toLowerCase()}.`}</p></div>
-          <button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button>
+          <div className="row">{verdict.analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button></div>
+        </> : mendedNow ? <>
+          <div><b><i data-status={analysis.status} />{mendedNow.sound ? `Fixed. Every part now stands, with a margin of ${margin(analysis.safety)}` : `Better, but not sound. ${analysis.worst.label}: margin ${margin(analysis.safety)}`}</b><p>{mendedNow.text ? `${mendedNow.text}.` : 'Nothing that keeps your proportions would help.'}{!mendedNow.sound && ` ${analysis.worst.fix}`}</p></div>
+          <div className="row"><button onClick={() => replace(mendedNow.before)}>Undo</button><button onClick={() => setMended(null)}>Keep</button></div>
         </> : <>
           <div><b><i data-status={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}</b><p>{analysis.status === 'stands' ? 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.' : `${analysis.worst.why} ${analysis.worst.fix}`}</p></div>
-          <button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button>
+          <div className="row">{analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button></div>
         </>}
       </footer>
 
       {view === 'walk' && !locked && !rendering && <p className="hint">Click to look around. W A S D to walk, Shift to hurry, Esc to let go.{light < 1 ? ` Gathering light, ${Math.round(light * 100)}%` : ''}</p>}
+      {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}
       <Compare open={comparing} onOpen={setComparing} design={design} versions={versions} onLoad={d => { replace(d); setComparing(false) }} onDelete={id => setVersions(v => v.filter(x => x.id !== id))} onRename={(id, name) => setVersions(v => v.map(x => (x.id === id ? { ...x, name } : x)))} />

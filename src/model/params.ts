@@ -13,6 +13,10 @@ export interface BayDesign {
   /** Pier axis to the centre of the aisle wall. */
   aisleSpan: number
   bayLength: number
+  /** Heights of the lines of the governing figure, as shares of the vault height. */
+  figureLow: number
+  figureMid: number
+  figureHigh: number
   /** Crown height of the high vault; only read when the scheme is 'free'. */
   vaultHeight: number
   arcadeShare: number
@@ -63,6 +67,7 @@ export interface BayDesign {
 
 export const DEFAULT: BayDesign = {
   scheme: 'quadratum', naveSpan: 48, aisleSpan: 24, bayLength: 24, vaultHeight: 110,
+  figureLow: 0.25, figureMid: 0.5, figureHigh: 0.75,
   arcadeShare: 0.4, triforiumShare: 0.12,
   pierDiameter: 5, pierShafts: 4, shaftDiameter: 1.1, pierStone: 'limestone',
   arcadeRise: 1.75, wallThickness: 4.5, mouldings: 2,

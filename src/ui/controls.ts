@@ -4,7 +4,7 @@ import type { Part } from '../build/bay'
 export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
-  | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string }
+  | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
   | { key: keyof BayDesign; label: string; kind: 'count'; range: [number, number] }
   | { key: keyof BayDesign; label: string; kind: 'choice'; options: { value: string; label: string }[] }
 
@@ -18,6 +18,9 @@ export const SECTIONS: { id: Section; name: string; note: string; controls: Cont
       { key: 'naveSpan', label: 'Nave span', kind: 'length', range: [30, 54, 0.5] }, { key: 'aisleSpan', label: 'Aisle span', kind: 'length', range: [14, 30, 0.5] },
       { key: 'bayLength', label: 'Bay length', kind: 'length', range: [14, 32, 0.5] }, { key: 'vaultHeight', label: 'Vault height', kind: 'length', range: [60, 150, 1] },
       { key: 'arcadeShare', label: 'Arcade share', kind: 'number', range: [0.28, 0.5, 0.01] }, { key: 'triforiumShare', label: 'Triforium share', kind: 'number', range: [0.06, 0.2, 0.01] },
+      // Moving these moves the storeys too, so they are dragged in the drawing or typed, not dialled.
+      { key: 'figureLow', label: 'Lower line', kind: 'number', range: [0.15, 0.4, 0.01], typed: true }, { key: 'figureMid', label: 'Middle line', kind: 'number', range: [0.33, 0.67, 0.01], typed: true },
+      { key: 'figureHigh', label: 'Upper line', kind: 'number', range: [0.6, 0.85, 0.01], typed: true },
     ],
   },
   {
@@ -77,8 +80,18 @@ export const SECTIONS: { id: Section; name: string; note: string; controls: Cont
 export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay' }
 export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor' }
 
+const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] }>> = {
+  bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
+  window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
+}
+/** What a name in the parts list stands for in the building. */
+export const showsSection = (id: Section) => SHOWS[id] ?? null
+/** What a control changes. A material lights up everything built of it. */
+export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>
+  key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : { parts: [], keys: [key] }
+
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign) => {
   const s = SECTIONS.find(x => x.id === id)!
-  return d.scheme === 'free' ? s : { ...s, controls: s.controls.filter(c => c.key !== 'vaultHeight') }
+  return { ...s, controls: s.controls.filter(c => (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

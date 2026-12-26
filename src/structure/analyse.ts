@@ -57,9 +57,9 @@ export function analyse(d: BayDesign): Analysis {
   const vaultMat = MATERIALS[d.vaultStone], pierMat = MATERIALS[d.pierStone], butMat = MATERIALS[d.buttressStone]
   const wallMat = d.pierStone === 'oak' ? MATERIALS.limestone : pierMat
   const checks: Check[] = [], lines: Line[] = []
-  const add = (part: PartId, label: string, safety: number, why: string, fix: string) => {
-    const s = Number.isFinite(safety) ? Math.max(0, safety) : 0
-    checks.push({ part, label, safety: s, status: statusOf(s), why, fix })
+  const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => {
+    const s = Number.isFinite(safety) ? Math.max(0, safety) : 0, status = statusOf(s)
+    checks.push({ part, label, safety: s, status, why: status === 'risk' ? close : why, fix })
   }
 
   // 1. High vault. Severy loads gather on the diagonal ribs, whose profile carries the thrust.
@@ -95,6 +95,7 @@ export function analyse(d: BayDesign): Analysis {
   const thrust = range ? range[0] * 1.02 : (halfWeight * g.va) / (2.2 * g.vaultRise)
   add('vault', 'High vault', vaultSafety,
     vaultSafety < 1 ? 'No path of force fits inside the ribs and webs, so hinges open and the vault folds.' : 'The path of force stays inside the ribs and webs.',
+    `The path of force only just fits. It needs ${used(vaultSafety)} of the depth of the ribs and webs, so a small shift of the walls could open hinges.`,
     'Give the vault more rise, or deeper ribs.')
   const vaultStress = thrust / (depth * g.L * 0.35) / 1e6
 
@@ -225,26 +226,30 @@ export function analyse(d: BayDesign): Analysis {
   const F = X.slice(1, -1)
   const crushOf = (r: { stress: number }[], strength: number) => strength / (Math.max(...r.map(v => v.stress)) / 1e6)
 
-  const wallSafety = Math.min(low(nave), crushOf(nave, wallMat.strength))
+  const wallCrush = crushOf(nave, wallMat.strength), wallSafety = Math.min(low(nave), wallCrush), when = storm.score <= calm.score ? 'In the storm' : 'Even in still air'
   add('wall', 'Upper wall', wallSafety,
     wallSafety < 1 ? (flyers.length ? 'The vault and the wind push the upper wall over before the flyers can hold it.' : 'Nothing props the wall against the push of the vault.') : 'The flyers hold the wall upright against the vault and the wind.',
+    wallCrush < low(nave) ? `The stone of the wall is loaded to ${used(wallSafety)} of what it can bear.` : `${when} the push of the vault bends the load ${used(wallSafety)} of the way to the edge of the wall. At the edge it goes over.`,
     flyers.length ? 'Raise the top flyer, add a tier, or thicken the wall.' : 'Add flying buttresses.')
 
   if (flyers.length) {
     const worstFlyer = Math.min(...flyers.map((f, i) => Math.min(f.safety, f.range ? (2 * f.crush) / F[i] : 0)))
     add('flyer', 'Flying buttresses', worstFlyer,
       worstFlyer < 1 ? 'The flyer is too thin to hold a line of force across its span, even under its own weight.' : 'Each flyer carries its push from wall to buttress inside its depth.',
+      `The line of force only just fits, using ${used(worstFlyer)} of what the flyer can give.`,
       'Deepen the flyers.')
   }
 
   const butStable = low(but), butCrush = crushOf(but, butMat.strength), butSafety = Math.min(butStable, butCrush)
   add('buttress', 'Buttress', butSafety,
     butSafety < 1 ? (d.buttressStone === 'oak' ? 'Oak weighs a third of stone. It has too little weight to turn the push down into the ground.' : 'The push leaves the outer face, so the buttress tips outward.') : 'Its weight turns the push of the flyers down into the ground.',
+    butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
     d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
 
   const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), pierSafety = Math.min(pierCrush, pierStable)
   add('pier', 'Nave pier', pierSafety,
     pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
+    pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
     !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
 
   const soil = SOILS[d.soil], pierLoad = pier[2].n
@@ -255,6 +260,7 @@ export function analyse(d: BayDesign): Analysis {
     footing(butBase.n, bs.x1 - bs.x0, g.bw, Math.abs(butBase.x - (bs.x0 + bs.x1) / 2)))
   add('ground', 'Ground', soil.bearing / press,
     soil.bearing < press ? `${soil.name} cannot carry this. The foundations sink unevenly and the building tears.` : `${soil.name} carries the foundations.`,
+    `The foundations press on it with ${used(soil.bearing / press)} of what ${soil.name.toLowerCase()} can carry, so some sinking is likely.`,
     'Spread the footings wider, or build on firmer ground.')
 
   // Lines for the drawing.
@@ -269,7 +275,7 @@ export function analyse(d: BayDesign): Analysis {
   lines.push({ part: 'pier', status: statusOf(Math.min(wallSafety, pierSafety)), points: [...nave, ...pier].map(r => [clamp(r.x, g.a - 4, g.a + 5), r.j.y]) })
 
   const vaultCrush = vaultMat.strength / vaultStress
-  if (vaultCrush < vaultSafety) { const c = checks[0]; c.safety = vaultCrush; c.status = statusOf(vaultCrush); if (vaultCrush < 1) c.why = 'The thrust crushes the ribs.' }
+  if (vaultCrush < vaultSafety) { const c = checks[0]; c.safety = vaultCrush; c.status = statusOf(vaultCrush); if (vaultCrush < 1) c.why = 'The thrust crushes the ribs.'; else if (vaultCrush < 1.5) c.why = `The ribs are loaded to ${used(vaultCrush)} of what they can bear.` }
   const worst = checks.reduce((p, c) => (c.safety < p.safety ? c : p))
   const butMass = stages.reduce((s, t) => s + (t.x1 - t.x0) * g.bw * (t.y1 - t.y0) * butMat.density, 0) / 1000
   const flyMass = flyers.reduce((s, f) => s + f.weight, 0) / G / 1000
@@ -281,6 +287,9 @@ export function analyse(d: BayDesign): Analysis {
     },
   }
 }
+
+/** A margin of 1.25 means that four fifths of the strength is spoken for. */
+const used = (safety: number) => `${Math.round(100 / Math.max(1, safety))}%`
 
 const low = (r: { geometric: number }[]) => Math.min(...r.map(v => v.geometric))
 

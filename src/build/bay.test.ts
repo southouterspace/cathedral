@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS, DEFAULT, type BayDesign } from '../model/params'
 import { buildBay, type Piece } from './bay'
+import { SECTIONS } from '../ui/controls'
 
 const variants: [string, BayDesign][] = [
   ...PRESETS.map(p => [p.id, p.design] as [string, BayDesign]),
@@ -36,4 +37,13 @@ describe('bay geometry', () => {
     expect(agree / total).toBeGreaterThan(0.99)
     expect(n[(8 * 17 + 8) * 3 + 1]).toBeLessThan(0)
   })
+})
+
+it('every control can point at what it shapes', () => {
+  const traces = buildBay({ ...DEFAULT, scheme: 'free' }).traces, tinted = ['pierStone', 'buttressStone', 'vaultStone', 'scheme', 'figureLow', 'figureMid', 'figureHigh']
+  for (const c of SECTIONS.flatMap(s => s.controls)) if (!tinted.includes(c.key)) {
+    const t = traces[c.key] ?? []
+    expect(t.length, c.key).toBeGreaterThan(0)
+    expect(t.every(({ path }) => path.length > 1 && path.flat().every(Number.isFinite)), c.key).toBe(true)
+  }
 })

@@ -11,7 +11,8 @@ type SectionDef = (typeof SECTIONS)[number]
 const name = (label: string) => label.split(' ').map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w.toLowerCase())).join('')
 
 /** One DialKit panel for the selected part. It is remounted whenever a value changes from outside it. */
-export function Dials({ section, design, onChange }: { section: SectionDef; design: BayDesign; onChange: (p: Partial<BayDesign>) => void }) {
+export function Dials({ section: whole, design, onChange }: { section: SectionDef; design: BayDesign; onChange: (p: Partial<BayDesign>) => void }) {
+  const section = { ...whole, controls: whole.controls.filter(c => !('typed' in c && c.typed)) }
   const config: DialConfig = {}
   for (const c of section.controls) {
     const v = design[c.key]

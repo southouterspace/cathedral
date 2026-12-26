@@ -10,7 +10,7 @@ const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
 }
 /** Beyond these the shapes themselves stop making sense, however free the design. */
 const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
-  naveSpan: [8, 160], aisleSpan: [6, 90], bayLength: [6, 90], vaultHeight: [20, 500], arcadeShare: [0.15, 0.7], triforiumShare: [0.03, 0.35], pierDiameter: [0.5, 30], pierShafts: [0, 32],
+  naveSpan: [8, 160], aisleSpan: [6, 90], bayLength: [6, 90], vaultHeight: [20, 500], figureLow: [0.05, 0.75], figureMid: [0.22, 0.78], figureHigh: [0.25, 0.95], arcadeShare: [0.15, 0.7], triforiumShare: [0.03, 0.35], pierDiameter: [0.5, 30], pierShafts: [0, 32],
   shaftDiameter: [0.2, 6], arcadeRise: [1, 4], wallThickness: [0.5, 30], mouldings: [1, 8], triforiumArches: [1, 16], triforiumRise: [1, 4], lights: [1, 12], foils: [3, 24], windowWidth: [0.1, 0.96],
   windowRise: [1, 4], tracery: [0.05, 3], vaultRise: [1, 4], webThickness: [0.1, 8], ribDepth: [0.2, 8], flyerTiers: [0, 5], flyerDepth: [0.3, 20], flyerWidth: [0.3, 20], flyerSlope: [5, 70], flyerReach: [0, 1],
   buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], wind: [0, 400],

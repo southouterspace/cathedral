@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { BayDesign, Dims } from '../model/params'
-import { buildBay, type Bay, type Part, type Piece } from './bay'
+import { buildBay, type Bay, type Part, type Piece, type Traces } from './bay'
 import type { TraceryPlan } from './shapes'
 import { kindOf, partOfKind } from './stone'
 
@@ -14,6 +14,7 @@ export interface Shape {
   window: TraceryPlan; aisleWindow: TraceryPlan; endWindow: TraceryPlan
   stone: Record<SetName, Packed>
   glass: Record<PaneName, Packed>
+  traces: Traces
 }
 /** A plain double of the whole building, already placed, for gathering bounced light. */
 export interface Double { stone: Packed[]; glass: Record<PaneName, Packed> }
@@ -48,7 +49,7 @@ export function packBay(d: BayDesign, b: Bay = buildBay(d)): Shape {
     stone[s] = merge(b[s].filter(p => p.finish !== 'glass').map(p => ({ g: p.geometry, kind: kindOf(d, p.part, p.finish) })))
     for (const p of b[s]) if (p.finish === 'glass') glass[paneOf(p.part)] = merge([{ g: p.geometry, kind: 0 }])
   }
-  return { dims: b.dims, window: b.window, aisleWindow: b.aisleWindow, endWindow: b.endWindow, stone, glass }
+  return { dims: b.dims, window: b.window, aisleWindow: b.aisleWindow, endWindow: b.endWindow, stone, glass, traces: b.traces }
 }
 
 /** Where each set stands in a building of n bays: the turn about the vertical, and the distance along the nave. */

@@ -14,17 +14,21 @@ import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
-import { disposeGroup, geometryLines, ribLines, thrustLines } from './overlay'
+import { disposeGroup, geometryLines, ribLines, thrustLines, traceLines } from './overlay'
 import { daylight, skyTexture, sunDirection, type SkyTime } from './sun'
 import { paintSurfaces } from './textures'
 import { Hand, latest } from '../work/client'
 import { Pace } from './pace'
+import { guides, type FigureView, type Guide } from '../model/figure'
+import { derive, PIED } from '../model/params'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
+/** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
+export type Face = 'free' | 'front' | 'side' | 'nave'
 export const isDrawing = (v: View) => v === 'section' || v === 'elevation' || v === 'plan'
 
 /** The windows, and the set of pieces that each belongs to. */
@@ -42,10 +46,15 @@ export class Viewer {
   sun = new THREE.DirectionalLight(0xffffff, 1)
   sky = new THREE.HemisphereLight(0xffffff, 0x8a8478, 0)
   view: View = 'model'
+  face: Face = 'free'
   bay?: Shape
   onPick?: (p: Part | null) => void
   onLock?: (locked: boolean) => void
   onLight?: (progress: number) => void
+  /** A line of the figure has been moved; `done` when it is let go. */
+  onShape?: (p: Partial<BayDesign>, done: boolean) => void
+  /** What to say beside the pointer about the line under it. */
+  onGuide?: (g: { x: number; y: number; name: string; ratio: string; size: string; snapped: boolean; held: boolean } | null) => void
   /** Set while the still renderer owns the canvas. */
   suspended = false
 
@@ -79,7 +88,7 @@ export class Viewer {
   private exposure = uniform(1) as N
   private haze = uniform(0.03) as N
   private showForces = true; private showGeometry = true
-  private framed = new Set<View>()
+  private framed = new Set<string>()
   private framedH = 1
   private wiresStale = true
   private doubleStale = true
@@ -132,7 +141,7 @@ export class Viewer {
     this.drawOrbit.enableRotate = false; this.drawOrbit.screenSpacePanning = true; this.drawOrbit.enabled = false
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
     for (const c of [this.orbit, this.drawOrbit]) c.addEventListener('change', () => this.move())
-    this.listen(r.domElement)
+    this.listen(r.domElement); this.grasp(r.domElement)
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(this.host)
     this.resize()
     this.setTime(this.time)
@@ -163,7 +172,8 @@ export class Viewer {
     this.windows()
     this.assemble()
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
-    if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
+    if (this.held) this.framedH = shape.dims.H
+    else if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
   }
 
   private wear(mesh: THREE.InstancedMesh, g: THREE.BufferGeometry, ...also: THREE.InstancedMesh[]) {
@@ -195,7 +205,7 @@ export class Viewer {
     })))
   }
 
-  setBays(n: number) { if (n === this.bays) return; this.bays = n; if (this.bay) { this.windows(); this.assemble(); this.framed.delete('model') } }
+  setBays(n: number) { if (n === this.bays) return; this.bays = n; if (this.bay) { this.windows(); this.assemble(); this.framed.clear() } }
   get bayCount() { return this.bays }
 
   private assemble() {
@@ -206,7 +216,7 @@ export class Viewer {
     this.dress(); this.lines()
     this.wiresStale = this.doubleStale = true
     this.castSun(); this.relight(500)
-    if (!this.framed.has(this.view)) this.home()
+    if (!this.framed.has(this.aspect)) this.home()
     this.invalidate(4)
   }
 
@@ -231,6 +241,9 @@ export class Viewer {
     clearTimeout(this.omen); if (a.status === 'fails') this.omen = setTimeout(() => this.foresee(a.worst.part), 400)
   }
   private omen?: ReturnType<typeof setTimeout>
+  /** Points out some parts, and the outlines that the given choices shape. */
+  setHint(h: { parts: Part[]; keys: (keyof BayDesign)[] } | null) { this.hint = h; this.lines(); this.paint(); this.invalidate() }
+  private hint: { parts: Part[]; keys: (keyof BayDesign)[] } | null = null
   select(p: Part | null) { this.selected = p; this.paint(); this.invalidate() }
   setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
 
@@ -238,19 +251,28 @@ export class Viewer {
     const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
-      const s = worst.get(p), on = p === this.selected
-      this.materials.mark(p, on ? '#5aa9ff' : s ? STATUS_COLOR[s] : '#ffffff', this.view === 'walk' ? 0 : on ? 0.55 : s ? (isDrawing(this.view) ? 0.6 : 0.5) : 0)
+      const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)
+      this.materials.mark(p, lit ? '#8cc8ff' : on ? '#5aa9ff' : s ? STATUS_COLOR[s] : '#ffffff', lit ? 0.85 : this.view === 'walk' ? 0 : on ? 0.55 : s ? (isDrawing(this.view) ? 0.6 : 0.5) : 0)
     }
   }
 
   private lines() {
     for (const c of [...this.overlay.children]) disposeGroup(c)
-    if (!this.bay || this.view === 'walk' || this.crash) return
-    const g = this.bay.dims, plan = this.view === 'plan', z = this.view === 'section' ? 0.2 : this.view === 'elevation' ? 0 : ((this.bays / 2) * g.L + 0.05)
-    if (this.showGeometry && this.view !== 'elevation') this.overlay.add(geometryLines(this.design, g, plan ? 'plan' : this.view === 'section' ? 'section' : 'other', z))
+    if (!this.bay || this.crash) return
+    if (this.hint?.keys.length) { const t = traceLines(this.bay, this.hint.keys, this.bays, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
+    if (this.view === 'walk') return
+    const g = this.bay.dims, plan = this.view === 'plan', z = this.front
+    if (this.showGeometry) this.overlay.add(geometryLines(this.design, g, this.sheet, z, (this.bays / 2) * g.L, this.held?.guide.id ?? this.under ?? this.hint?.keys.find(k => k.startsWith('figure'))))
     if (plan) this.overlay.add(ribLines(g))
-    if (this.showForces && this.analysis && !plan && this.view !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
+    if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
+
+  /** The sheet that the figure is drawn on, and how far forward it stands. */
+  private get sheet(): FigureView {
+    if (this.view === 'section' || this.view === 'plan') return this.view
+    return !this.square ? 'other' : this.face === 'front' ? 'section' : 'elevation'
+  }
+  private get front() { const L = this.bay!.dims.L; return this.view === 'section' ? 0.2 : this.sheet === 'elevation' ? 0 : (this.bays / 2) * L + 0.05 }
 
   /** The frame of creases is traced on another thread too. The last one stays until its successor is ready. */
   private rewire = latest((stone: Shape['stone']) => this.smith.run('wires', stone), edges => {
@@ -341,15 +363,19 @@ export class Viewer {
   })
 
   // ---- Views -------------------------------------------------------------------------------------
-  setView(v: View) {
-    const was = this.view; this.view = v
+  /** Drawn square on, without perspective. */
+  private get square() { return isDrawing(this.view) || (this.view === 'wire' && this.face !== 'free') }
+  private get aspect() { return this.view === 'elevation' || this.view === 'wire' ? `${this.view} ${this.face}` : this.view }
+
+  setView(v: View, face: Face = v === 'elevation' ? 'nave' : 'free') {
+    const was = this.view; this.view = v; this.face = face
     if (was === 'walk' && v !== 'walk') document.exitPointerLock?.()
-    this.orbit.enabled = v === 'model' || v === 'wire'; this.drawOrbit.enabled = isDrawing(v)
+    this.orbit.enabled = v === 'model' || (v === 'wire' && !this.square); this.drawOrbit.enabled = this.square
     this.persp.fov = v === 'walk' ? 68 : 42
     this.mood()
     if (this.bay) { this.dress(); this.lines(); this.paint(); this.aim(); this.castSun() }
     if (v === 'walk') { this.persp.position.copy(this.pos); this.look(); if (!this.lit) this.relight(0) }
-    else if (!this.framed.has(v) || was === 'walk' || isDrawing(v)) this.home()
+    else if (!this.framed.has(this.aspect) || was === 'walk' || this.square) this.home()
     this.resize(); this.invalidate(4)
   }
 
@@ -358,7 +384,7 @@ export class Viewer {
     const g = this.bay!.dims, M = this.materials
     M.slab.value.set(0, 0, 1, 1e6)
     if (this.view === 'section') { const z = this.bays % 2 ? 0 : g.L / 2; M.cut.value.set(0, 0, -1, -z - 0.001); M.slab.value.set(0, 0, -1, -z + g.L * 0.75) }
-    else if (this.view === 'elevation') { M.cut.value.set(1, 0, 0, 0.001) }
+    else if (this.view === 'elevation' && this.face === 'nave') { M.cut.value.set(1, 0, 0, 0.001) }
     else if (this.view === 'plan') M.cut.value.set(0, -1, 0, -Math.min(4.2, g.capital * 0.6))
     else M.cut.value.set(0, 0, 1, -1e6)
   }
@@ -366,17 +392,17 @@ export class Viewer {
   home() {
     if (!this.bay) return
     const g = this.bay.dims, c = this.ortho, w = g.outer + g.bd
-    this.framed.add(this.view); this.framedH = this.bay!.dims.H
+    this.framed.add(this.aspect); this.framedH = this.bay!.dims.H
     if (this.view === 'walk') { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2; this.persp.position.copy(this.pos); this.look(); return }
-    if (!isDrawing(this.view)) {
+    if (!this.square) {
       const h = g.wallTop + g.roofRise
       this.orbit.target.set(0, h * 0.46, 0)
       this.persp.position.set(w * 1.3 + this.bays * 1.5, h * 0.62, (this.bays * g.L) / 2 + h * 1.55); this.orbit.update(); return
     }
-    const h = g.wallTop + g.roofRise, half = this.view === 'plan' ? g.L * 0.75 : h / 2, wide = this.view === 'elevation' ? (this.bays * g.L) / 2 : w
+    const h = g.wallTop + g.roofRise, half = this.view === 'plan' ? g.L * 0.75 : h / 2, wide = this.sheet === 'elevation' ? (this.bays * g.L) / 2 : w
     const t = new THREE.Vector3(0, this.view === 'plan' ? 0 : h / 2, 0)
     c.up.set(0, this.view === 'plan' ? 0 : 1, this.view === 'plan' ? -1 : 0)
-    c.position.copy(t).add(this.view === 'section' ? new THREE.Vector3(0, 0, 200) : this.view === 'elevation' ? new THREE.Vector3(-200, 0, 0) : new THREE.Vector3(0, 200, 0))
+    c.position.copy(t).add(this.sheet === 'section' ? new THREE.Vector3(0, 0, 200) : this.sheet === 'elevation' ? new THREE.Vector3(-200, 0, 0) : new THREE.Vector3(0, 200, 0))
     this.drawOrbit.dispose()
     this.drawOrbit = Object.assign(new OrbitControls(c, this.renderer.domElement), { enableRotate: false, screenSpacePanning: true })
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
@@ -385,8 +411,8 @@ export class Viewer {
     const { clientWidth: W, clientHeight: H } = this.host
     // Leave room for the panels at either side.
     const free = Math.max(0.35, 1 - 640 / W)
-    c.zoom = Math.min((H * 0.8) / (half * 2), (W * free) / (wide * 2)) * ((this.ortho.top * 2) / H)
-    const aside = (this.aside * ((this.ortho.top * 2) / c.zoom)) / H, right = this.view === 'elevation' ? new THREE.Vector3(0, 0, aside) : new THREE.Vector3(aside, 0, 0)
+    c.zoom = Math.min((this.view === 'elevation' || this.view === 'wire' ? H - 240 : H * 0.8) / (half * 2), (W * free) / (wide * 2)) * ((this.ortho.top * 2) / H)
+    const aside = (this.aside * ((this.ortho.top * 2) / c.zoom)) / H, right = this.sheet === 'elevation' ? new THREE.Vector3(0, 0, aside) : new THREE.Vector3(aside, 0, 0)
     c.position.add(right); this.drawOrbit.target.add(right)
     c.updateProjectionMatrix(); this.drawOrbit.update()
   }
@@ -409,7 +435,7 @@ export class Viewer {
     return sets.flatMap(k => places(k, b.dims.L, this.bays).flatMap(p => { const matrix = placeMatrix(p); return b[k].map(piece => ({ matrix, piece })) }))
   }
 
-  get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera { return isDrawing(this.view) ? this.ortho : this.persp }
+  get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera { return this.square ? this.ortho : this.persp }
 
   // ---- Walking -----------------------------------------------------------------------------------
   private listen(el: HTMLCanvasElement) {
@@ -439,6 +465,84 @@ export class Viewer {
     const R = g.D * 0.75 + 0.35
     for (let i = 0; i <= this.bays; i++) for (const q of [1, -1]) { const dx = p.x - q * g.a, dz = p.z - (i - this.bays / 2) * g.L, d = Math.hypot(dx, dz); if (d < R && d > 1e-3) { p.x += (dx / d) * (R - d); p.z += (dz / d) * (R - d) } }
     this.persp.position.copy(p); this.move()
+  }
+
+  // ---- The figure in the hand --------------------------------------------------------------------
+  private held: { guide: Guide; side: number; slip: number; last: string } | null = null
+  private under?: string
+
+  /** Where the pointer meets the sheet that the figure is drawn on. */
+  private touch(x: number, y: number): THREE.Vector3 | null {
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(), g = this.bay!.dims
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), this.camera)
+    const n = this.sheet === 'plan' ? new THREE.Vector3(0, 1, 0) : this.sheet === 'elevation' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)
+    // Seen almost edge on, a small movement of the hand would throw the line a long way.
+    if (Math.abs(ray.ray.direction.dot(n)) < 0.2) return null
+    return ray.ray.intersectPlane(new THREE.Plane(n, -(this.sheet === 'plan' ? g.H + 60 : this.sheet === 'elevation' ? 0 : this.front)), new THREE.Vector3())
+  }
+
+  private guideAt(e: PointerEvent): Guide | null {
+    if (!this.bay || !this.showGeometry || this.view === 'walk' || this.crash || this.suspended || !this.touch(e.clientX, e.clientY)) return null
+    const r = this.renderer.domElement.getBoundingClientRect(), cam = this.camera, v = new THREE.Vector3()
+    const px = (p: [number, number, number]) => {
+      v.set(...p).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.05) return null
+      v.applyMatrix4(cam.projectionMatrix); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]
+    }
+    let best: Guide | null = null, least = e.pointerType === 'touch' ? 18 : 8
+    const list = guides(this.design, this.bay.dims, this.sheet, this.front, (this.bays / 2) * this.bay.dims.L)
+    for (const l of list) if (this.sheet !== 'other' || !l.faint) for (const [k, set] of [l.segments, l.sloping ?? []].entries()) for (const [p, q] of set) {
+      const a = px(p), b = px(q); if (!a || !b) continue
+      const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(1, Math.max(0, ((e.clientX - a[0]) * dx + (e.clientY - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+      const d = Math.hypot(a[0] + dx * t - e.clientX, a[1] + dy * t - e.clientY) + k * 3
+      if (d < least) { least = d; best = l }
+    }
+    return best
+  }
+
+  private tell(e: PointerEvent, guide: Guide | null, at = guide?.at ?? 0, label?: string) {
+    if (!guide) return this.onGuide?.(null)
+    const size = guide.size(at), snap = label ?? guide.snaps.find(s => Math.abs(s.at - at) < 0.003)?.label
+    this.onGuide?.({ x: e.clientX, y: e.clientY, name: guide.name, ratio: snap ?? guide.say(at), size: `${(size / PIED).toFixed(1)} pieds, ${size.toFixed(2)} m`, snapped: !!snap, held: !!this.held })
+  }
+
+  /** Lines of the figure are taken hold of before the view can be turned. */
+  private grasp(el: HTMLCanvasElement) {
+    let start: BayDesign | null = null
+    const hover = (g: Guide | null) => {
+      if (this.under !== g?.id) { this.under = g?.id; this.lines(); this.invalidate() }
+      el.style.cursor = g ? (g.axis === 'x' ? 'ew-resize' : 'ns-resize') : ''
+    }
+    const move = (e: PointerEvent) => {
+      const h = this.held!, p = this.touch(e.clientX, e.clientY), q = this.touch(e.clientX + 1, e.clientY + 1)
+      if (!p || !q) return
+      const ax = h.guide.axis; let at = p[ax] * h.side + h.slip
+      const near = e.altKey ? undefined : h.guide.snaps.map(s => ({ s, d: Math.abs(s.at - at) })).sort((a, b) => a.d - b.d)[0], snap = near && near.d < Math.abs(q[ax] - p[ax]) * 6 ? near.s : undefined
+      if (snap) at = snap.at
+      const patch = h.guide.move(at, !!snap), key = JSON.stringify(patch)
+      // The label reads what the building really took, which stops at the limits of what can be built.
+      const next = { ...start!, ...patch }, real = guides(next, derive(next), this.sheet, 0).find(l => l.id === h.guide.id)
+      this.tell(e, h.guide, real?.at ?? at, real && Math.abs(real.at - at) < 0.02 ? snap?.label : undefined)
+      if (key !== h.last) { h.last = key; this.onShape?.(patch, false) }
+    }
+    const drop = (keep: boolean) => {
+      if (!this.held) return
+      const moved = !!this.held.last; this.held = null
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); removeEventListener('keydown', key, true)
+      if (moved) this.onShape?.(keep ? {} : start!, true)
+      hover(null); this.onGuide?.(null); this.lines(); this.invalidate()
+    }
+    const up = () => drop(true), cancel = () => drop(false), key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); drop(false) } }
+    el.addEventListener('pointermove', e => { if (this.held || e.buttons) return; const g = this.guideAt(e); hover(g); this.tell(e, g) })
+    el.addEventListener('pointerleave', () => { if (!this.held) { hover(null); this.onGuide?.(null) } })
+    this.host.addEventListener('pointerdown', e => {
+      if (e.target !== el || e.button !== 0 || this.held) return
+      const guide = this.guideAt(e), p = guide && this.touch(e.clientX, e.clientY); if (!guide || !p) return
+      e.stopPropagation(); e.preventDefault(); start = this.design
+      const side = guide.axis === 'y' || p[guide.axis] >= 0 ? 1 : -1
+      this.held = { guide, side, slip: guide.at - p[guide.axis] * side, last: '' }
+      hover(guide); this.tell(e, guide); this.lines(); this.invalidate()
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel); addEventListener('keydown', key, true)
+    }, true)
   }
 
   private pick(e: PointerEvent) {
@@ -490,7 +594,7 @@ export class Viewer {
   private frame(now: number) {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016); this.last = now
     if (this.suspended || !this.bay) return
-    if (this.view === 'walk') this.stride(dt); else if (isDrawing(this.view)) this.drawOrbit.update(); else this.orbit.update()
+    if (this.view === 'walk') this.stride(dt); else if (this.square) this.drawOrbit.update(); else this.orbit.update()
     if (this.crash) {
       this.crash.t += dt
       if (this.crash.t < 9) { fall.time.value = this.crash.t; this.sun.shadow.needsUpdate = true; this.move() }
@@ -515,17 +619,17 @@ export class Viewer {
   }
 
   private pipeline() {
-    const kind = isDrawing(this.view) ? 'drawing' : this.view === 'wire' ? 'wire' : this.view === 'walk' ? 'walk' : 'model'
+    const kind = isDrawing(this.view) ? 'drawing' : this.view === 'wire' ? (this.square ? 'wire flat' : 'wire') : this.view === 'walk' ? 'walk' : 'model'
     let p = this.pipes.get(kind)
     if (!p) { p = new THREE.RenderPipeline(this.renderer); p.outputColorTransform = false; p.outputNode = this.compose(kind); this.pipes.set(kind, p) }
     return p
   }
 
   private compose(kind: string): N {
-    const cam = kind === 'drawing' ? this.ortho : this.persp, plain = (c: N) => renderOutput(c, THREE.NoToneMapping, THREE.SRGBColorSpace)
+    const cam = kind === 'drawing' || kind === 'wire flat' ? this.ortho : this.persp, plain = (c: N) => renderOutput(c, THREE.NoToneMapping, THREE.SRGBColorSpace)
     const over = (base: N) => { const o = pass(this.overlay, cam, { samples: 4 }).getTextureNode(); return vec4(mix(base.rgb, plain(vec4(o.rgb.div(o.a.max(0.001)), 1)).rgb, o.a), 1) }
     const beauty = pass(this.scene, cam)
-    if (kind === 'wire') {
+    if (kind.startsWith('wire')) {
       this.scene.backgroundNode = null
       const c = pass(this.wires as unknown as THREE.Scene, cam, { samples: 4 }).getTextureNode()
       return over(vec4(plain(vec4(vec3(0.004, 0.008, 0.016).add(c.rgb), 1)).rgb, 1))

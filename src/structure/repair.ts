@@ -1,0 +1,84 @@
+import type { BayDesign } from '../model/params'
+import { clamp } from '../model/store'
+import { analyse, type Analysis, type PartId } from './analyse'
+
+/** Every part is brought a little past the line between "at risk" and "stands". */
+const TARGET = 1.55
+
+interface Knob { key: keyof BayDesign; step: number; most: number; add?: number; dear: number; helps: PartId[] }
+/**
+ * What a master mason would reach for, and how dear each is. The figure, the storeys, the windows and the arches are
+ * never touched: the design stays the player's, and only the thickness of things changes. `most` ends the period's range.
+ */
+const KNOBS: Knob[] = [
+  { key: 'pierDiameter', step: 0.1, most: 8, dear: 1, helps: ['pier', 'ground', 'wall'] },
+  { key: 'wallThickness', step: 0.1, most: 8, dear: 1.2, helps: ['wall', 'pier'] },
+  { key: 'flyerDepth', step: 0.1, most: 6, dear: 0.7, helps: ['flyer', 'wall', 'pier'] },
+  { key: 'flyerWidth', step: 0.1, most: 6, dear: 0.8, helps: ['flyer', 'wall', 'pier'] },
+  { key: 'flyerReach', step: 0.01, most: 1, add: 0.06, dear: 0.5, helps: ['wall', 'pier', 'flyer', 'buttress'] },
+  { key: 'flyerSlope', step: 1, most: 55, add: 4, dear: 0.5, helps: ['flyer', 'buttress', 'wall', 'pier'] },
+  { key: 'buttressDepth', step: 0.5, most: 26, dear: 0.8, helps: ['buttress', 'ground'] },
+  { key: 'buttressWidth', step: 0.1, most: 10, dear: 0.8, helps: ['buttress', 'ground'] },
+  { key: 'pinnacleHeight', step: 0.5, most: 36, add: 6, dear: 0.6, helps: ['buttress'] },
+  { key: 'footingSpread', step: 0.05, most: 3, dear: 0.4, helps: ['ground'] },
+  { key: 'ribDepth', step: 0.05, most: 2.2, dear: 0.7, helps: ['vault'] },
+  { key: 'webThickness', step: 0.05, most: 1.8, dear: 1, helps: ['vault'] },
+]
+
+export interface Repair { design: BayDesign; analysis: Analysis; changed: (keyof BayDesign)[]; sound: boolean }
+
+const need = (a: Analysis) => a.checks.reduce((s, c) => s + Math.max(0, Math.log(TARGET / Math.max(0.05, c.safety))), 0)
+const round = (k: Knob, v: number) => clamp(k.key, Number((Math.round(v / k.step) * k.step).toFixed(3)))
+
+/**
+ * Finds a small set of changes that makes the whole bay stand, not only the part that was weakest: every trial is
+ * judged by all the checks together, so trouble cannot simply be moved from one part to the next.
+ */
+export function repair(from: BayDesign): Repair {
+  let design = from, analysis = analyse(from), left = need(analysis)
+  const take = (d: BayDesign) => { design = d; analysis = analyse(d); left = need(analysis) }
+  const status = (p: PartId) => analysis.checks.find(c => c.part === p)?.status ?? 'fails'
+  if (left > 0) {
+    // Some faults cannot be cured by thickness.
+    if (design.buttressStone === 'oak' && status('buttress') !== 'stands') take({ ...design, buttressStone: 'limestone' })
+    if (!Math.round(design.flyerTiers) && status('wall') !== 'stands') take({ ...design, flyerTiers: 2 })
+  }
+  const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
+  for (let turn = 0; turn < 26 && left > 0; turn++) {
+    const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), use = KNOBS.filter(k => k.helps.some(p => weak.has(p)))
+    // A part that is nowhere near standing shows no gain from a small change, so larger ones are tried as well.
+    const hopeless = analysis.checks.some(c => c.safety < 0.3)
+    let best: { d: BayDesign; gain: number; worth: number } | null = null
+    const attempt = (d: BayDesign, cost: number) => {
+      const gain = left - need(analyse(d))
+      if (gain > 1e-3 && (!best || gain / cost > best.worth)) best = { d, gain, worth: gain / cost }
+    }
+    for (const k of use) {
+      const v = design[k.key] as number
+      for (const s of k.add ? [k.add, -k.add] : [Math.max(v * 0.12, k.step), Math.max(v * 0.35, k.step * 2), ...(hopeless ? [v, v * 2, v * 4] : [])]) {
+        const d = set(design, k, v + s), to = d[k.key] as number
+        if (to === v) continue
+        // Going past what the period built is allowed, but only when nothing else will do.
+        attempt(d, k.dear * (k.add ? Math.abs(s) / k.add * 0.15 : Math.log(to / v)) * (to > k.most ? 6 : 1) + 0.03)
+      }
+    }
+    // When no single change helps, several must move together.
+    if (!best) attempt(use.reduce((d, k) => (k.add ? d : set(d, k, (d[k.key] as number) * 1.2)), design), 1)
+    if (!best) {
+      if (!weak.has('wall') || design.flyerTiers >= 3) break
+      take({ ...design, flyerTiers: Math.round(design.flyerTiers) + 1 }); continue
+    }
+    take((best as { d: BayDesign }).d)
+  }
+  // Give back whatever turned out not to be needed.
+  if (left === 0) for (const k of KNOBS) {
+    const was = from[k.key] as number, now = design[k.key] as number
+    if (was === now) continue
+    let lo = 0, hi = 1
+    for (let i = 0; i < 6; i++) { const t = i ? (lo + hi) / 2 : 0; if (need(analyse(set(design, k, was + (now - was) * t))) === 0) { hi = t; if (!t) break } else lo = t }
+    const d = hi === 0 ? { ...design, [k.key]: was } : set(design, k, was + (now - was) * hi)
+    if (need(analyse(d)) === 0) design = d
+  }
+  analysis = analyse(design)
+  return { design, analysis, changed: (Object.keys(from) as (keyof BayDesign)[]).filter(k => from[k] !== design[k]), sound: analysis.status === 'stands' }
+}

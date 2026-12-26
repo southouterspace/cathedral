@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu'
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import type { BayDesign, Dims } from '../model/params'
+import { figure, guides, type FigureView } from '../model/figure'
 import type { Analysis } from '../structure/analyse'
+import { places, type Shape } from '../build/pack'
 import { STATUS_COLOR } from './materials'
 
 type V = [number, number, number]
@@ -28,33 +30,40 @@ function lines(pos: number[], color: string, width: number, opacity = 1, dash = 
   return o
 }
 
-/** The figure that generated the design: a square or a pair of triangles, the circles inside it, and the axes. */
-export function geometryLines(d: BayDesign, g: Dims, view: 'section' | 'plan' | 'other', z = 0) {
-  const group = new THREE.Group(), T = g.total / 2, gold = '#d6a84c'
+/** The figure that rules the design, with the lines that can be moved, and the storeys drawn faintly beside it. */
+export function geometryLines(d: BayDesign, g: Dims, view: FigureView, z = 0, reach = g.L, held?: string) {
+  const group = new THREE.Group(), gold = '#d6a84c', all = guides(d, g, view, z, reach).filter(l => view !== 'other' || !l.faint), flat = (l: [V, V][]) => l.flat(2)
+  const hot = all.find(l => l.id === held), fixed: number[] = []
   if (view === 'plan') {
-    const y = g.H + 60, P = (x: number, w: number): V => [x, y, w], h = g.L / 2, sq: number[] = []
-    for (const [x0, x1] of [[-g.outer, -g.a], [-g.a, g.a], [g.a, g.outer]]) {
-      sq.push(...run([P(x0, -h), P(x1, -h), P(x1, h), P(x0, h), P(x0, -h)]), ...run([P(x0, -h), P(x1, h)]), ...run([P(x0, h), P(x1, -h)]))
-    }
-    group.add(lines(sq, gold, 1.4, 0.75, 0.35), lines(circle(Math.hypot(g.a, h), P), gold, 1.2, 0.5))
-    return group
-  }
-  const P = (x: number, y: number): V => [x, y, z], pos: number[] = []
-  if (d.scheme === 'triangulum') {
-    pos.push(...run([P(-T, 0), P(T, 0), P(0, g.H), P(-T, 0)]))
-    // The same triangle at half size marks the storeys.
-    pos.push(...run([P(-T / 2, g.H / 2), P(T / 2, g.H / 2), P(0, 0), P(-T / 2, g.H / 2)]))
-    group.add(lines(circle(g.H / 3, (x, y) => P(x, y + g.H / 3)), gold, 1.2, 0.5))
+    const y = g.H + 60, P = (x: number, w: number): V => [x, y, w], h = g.L / 2
+    for (const [x0, x1] of [[-g.outer, -g.a], [-g.a, g.a], [g.a, g.outer]]) fixed.push(...run([P(x0, -h), P(x1, h)]), ...run([P(x0, h), P(x1, -h)]))
+    group.add(lines(circle(Math.hypot(g.a, h), P), gold, 1.2, 0.5), lines([...fixed, ...all.flatMap(l => flat(l.segments))], gold, 1.4, 0.75, 0.35))
   } else {
-    pos.push(...run([P(-T, 0), P(T, 0), P(T, g.H), P(-T, g.H), P(-T, 0)]))
-    if (d.scheme === 'quadratum') {
-      pos.push(...run([P(-T, g.H / 2), P(0, 0), P(T, g.H / 2), P(0, g.H), P(-T, g.H / 2)]), ...run([P(-T / 2, g.H / 4), P(T / 2, g.H / 4), P(T / 2, g.H * 0.75), P(-T / 2, g.H * 0.75), P(-T / 2, g.H / 4)]))
-      group.add(lines(circle(T, (x, y) => P(x, y + g.H / 2)), gold, 1.2, 0.5))
+    const P = (x: number, y: number): V => [x, y, z], f = figure(d, g), T = f.T
+    if (view !== 'elevation') {
+      if (d.scheme === 'triangulum') { fixed.push(...run([P(-T, 0), P(T, 0), P(0, g.H), P(-T, 0)])); group.add(lines(circle(g.H / 3, (x, y) => P(x, y + g.H / 3)), gold, 1.2, 0.5)) }
+      else {
+        fixed.push(...run([P(-T, 0), P(T, 0)]), ...run([P(-f.xl, f.low), P(-f.xh, f.high)]), ...run([P(f.xl, f.low), P(f.xh, f.high)]))
+        if (d.scheme === 'quadratum') group.add(lines(circle(T, (x, y) => P(x, y + g.H / 2)), gold, 1.2, 0.5))
+      }
+      fixed.push(...run([P(0, 0), P(0, g.H)]))
     }
+    const strong = all.filter(l => !l.faint), faint = all.filter(l => l.faint)
+    group.add(lines([...fixed, ...strong.flatMap(l => flat([...l.segments, ...(l.sloping ?? [])]))], gold, 1.5, 0.8))
+    if (faint.length) group.add(lines(faint.flatMap(l => flat(l.segments)), gold, 1.2, 0.5, 0.5))
   }
-  pos.push(...run([P(0, 0), P(0, g.H)]))
-  group.add(lines(pos, gold, 1.5, 0.8))
+  if (hot) group.add(lines(flat(hot.segments), '#ffe2a0', 4))
   return group
+}
+
+/** Outlines whatever a choice shapes, in every bay at once. */
+export function traceLines(shape: Shape, keys: (keyof BayDesign)[], bays: number, inked: boolean) {
+  const pos: number[] = []
+  for (const { set, path } of keys.flatMap(k => shape.traces[k] ?? [])) for (const p of places(set, shape.dims.L, bays)) {
+    const c = Math.cos(p.turn), s = Math.sin(p.turn)
+    pos.push(...run(path.map(([x, y, z]) => [x * c + z * s, y, z * c - x * s + p.z] as V)))
+  }
+  return pos.length ? lines(pos, inked ? '#1f93ff' : '#9fd0ff', inked ? 3.6 : 2.6) : null
 }
 
 /** Where the push of the stones actually travels, on both sides of the nave. */
