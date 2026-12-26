@@ -3,6 +3,8 @@
  *
  * Every pair says who draws the parallel. Where Scripture draws it, that is the witness. Where Scripture does not, a Father of the Church
  * or an early Church writer does, and he is named. If a scene was chosen here to show a parallel that was drawn more generally, the text says so.
+ * Some pairs also carry a note from a modern Catholic scholar, beside the older witness and never in its place. The notes on Hahn and Bergsma
+ * come from their own articles. Those on Pitre come from his course outline and from a study guide to his book, not from the book itself.
  * Every quotation was checked against the text, and story.test.ts holds it to the passage kept in story.passages.json.
  *
  * Order: the Old Testament's own order from creation to Elias. The prophets then follow the order of what they foretold, from the Virgin's
@@ -33,6 +35,15 @@ export interface Parallel {
   quote?: string
 }
 
+/** What a Catholic scholar of our own day adds. Their work is in copyright, so it is reported in our words and never quoted. */
+export interface ScholarNote {
+  who: 'Scott Hahn' | 'Brant Pitre' | 'John Bergsma'
+  text: string
+  source: string
+  /** Where the work, its outline or its study guide can be read. */
+  link: string
+}
+
 export interface StoryPair {
   id: string
   chapter: ChapterId
@@ -41,6 +52,7 @@ export interface StoryPair {
   type: Scene
   fulfilment: Scene
   parallel: Parallel
+  scholar?: ScholarNote
 }
 
 export interface Chapter {
@@ -81,6 +93,7 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'creation-light', title: 'Let there be light', text: 'Before sun or star, God speaks, and there is light. Everything that exists begins with his word, and he sees that it is good.', source: 'Genesis 1:3–4', quote: 'Be light made. And light was made.' },
     fulfilment: { scene: 'transfiguration', title: 'The Transfiguration', text: 'On the mountain the light comes from Jesus himself. Moses and Elias, the law and the prophets, stand beside him and speak of his death in Jerusalem.', source: 'Matthew 17:2; Luke 9:30–31', quote: 'his face did shine as the sun' },
     parallel: { by: 'Scripture', who: 'Saint Paul', text: 'Saint Paul says that the God who called light out of darkness now shines in our hearts, in the face of Christ. The Transfiguration is chosen here to show it.', source: '2 Corinthians 4:6', quote: 'the light of the knowledge of the glory of God, in the face of Christ Jesus' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn reads the seven days of creation as the building of a temple. Genesis tells it in words that return when Moses builds the tabernacle, so the world itself is made as a place to meet God.', source: 'Scott Hahn, “Canon, Cult and Covenant”, in Canon and Biblical Interpretation (2006)', link: 'https://www.scotthahn.com/s/canon_and_biblical_interpretation.pdf' },
   },
   {
     id: 'breath', chapter: 'beginning', rank: 2,
@@ -93,18 +106,21 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'eve-side', title: 'Eve from Adam’s side', text: 'While Adam sleeps, God takes a rib from his side and makes the woman. Adam wakes and knows her as his own flesh.', source: 'Genesis 2:21–24', quote: 'This now is bone of my bones, and flesh of my flesh' },
     fulfilment: { scene: 'pierced-side', title: 'The opened side of Christ', text: 'Jesus has died. A soldier opens his side with a spear, and blood and water flow out.', source: 'John 19:34', quote: 'immediately there came out blood and water' },
     parallel: { by: 'Father', who: 'Saint Augustine', text: 'Augustine sees the sacraments in the water and the blood, and in them the Church, the bride of Christ, made from his side as he sleeps in death. Saint Paul had already read the marriage of Adam and Eve of Christ and the Church.', source: 'Augustine, Tractates on John CXX.2; Ephesians 5:31–32', quote: 'This second Adam bowed His head and fell asleep on the cross, that a spouse might be formed for Him' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn says that blood and water would have made a Jew of that time think of the temple. At Passover the blood of the lambs ran from the altar down to the brook Kidron, and Ezechiel had seen a river flow from a new temple.', source: 'Scott Hahn, “Temple, Sign, and Sacrament”, Letter & Spirit 4 (2008)', link: 'https://www.scotthahn.com/s/LS4-Temple-Sign-and-Sacrament.pdf' },
   },
   {
     id: 'eve', chapter: 'beginning', rank: 1,
     type: { scene: 'fall', title: 'The fall', text: 'The serpent lies, and Eve believes him. She and Adam eat from the one tree God had forbidden. Yet God promises that the woman and her child will be the serpent’s enemies, and that its head will be crushed.', source: 'Genesis 3:1–15', quote: 'I will put enmities between thee and the woman, and thy seed and her seed' },
     fulfilment: { scene: 'annunciation', title: 'The Annunciation', text: 'An angel comes to a virgin in Nazareth. Mary believes what God says and gives herself to it freely, and the Son of God becomes man in her womb.', source: 'Luke 1:26–38', quote: 'Behold the handmaid of the Lord: be it done to me according to thy word' },
     parallel: { by: 'Father', who: 'Saint Irenaeus', text: 'Irenaeus wrote this about the year 180. What Eve’s unbelief had tied, Mary’s faith set free. Saint Paul makes the same contrast between Adam’s disobedience and the obedience of Christ.', source: 'Irenaeus, Against Heresies III.22.4; Romans 5:19', quote: 'the knot of Eve’s disobedience was loosed by the obedience of Mary' },
+    scholar: { who: 'Brant Pitre', text: 'Pitre points out that Eve is called “woman” before she is given her name, and that Jesus calls his mother “woman” at Cana and from the Cross, where she becomes a mother to his disciple.', source: 'Brant Pitre, Jesus and the Jewish Roots of Mary, course outline', link: 'https://www.brantpitre.com/excerpts' },
   },
   {
     id: 'paradise', chapter: 'beginning', rank: 3,
     type: { scene: 'expulsion', title: 'Out of the garden', text: 'Adam and Eve are sent out of paradise. Cherubim and a turning sword of flame guard the way to the tree of life.', source: 'Genesis 3:23–24', quote: 'to keep the way of the tree of life' },
     fulfilment: { scene: 'good-thief', title: 'The good thief', text: 'One of the men crucified with Jesus asks only to be remembered. Jesus opens paradise to him that same day.', source: 'Luke 23:42–43', quote: 'This day thou shalt be with me in paradise' },
     parallel: { by: 'Father', who: 'Saint Cyril of Jerusalem', text: 'Cyril speaks to the thief, and sets the tree of the Cross against the tree in the garden.', source: 'Cyril of Jerusalem, Catechetical Lecture XIII.31', quote: 'Adam by the Tree fell away; thou by the Tree art brought into Paradise' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn sees the garden as the first sanctuary and Adam as its priest. He is told to till and keep it, and Scripture uses those two verbs together again for the work of the Levites. So he loses a holy place as well as a home.', source: 'Scott Hahn, “Canon, Cult and Covenant”, in Canon and Biblical Interpretation (2006)', link: 'https://www.scotthahn.com/s/canon_and_biblical_interpretation.pdf' },
   },
   {
     id: 'abel', chapter: 'beginning', rank: 3,
@@ -119,12 +135,14 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'noe-ark', title: 'Noe’s ark', text: 'The flood washes a violent world away, and eight people are carried through it in a ship of wood. A dove brings back an olive branch, and they know there is peace.', source: 'Genesis 7:23, 8:11', quote: 'carrying a bough of an olive tree, with green leaves, in her mouth' },
     fulfilment: { scene: 'baptism-christ', title: 'The Baptism of the Lord', text: 'Jesus goes down into the Jordan. The heavens open, the Spirit comes down like a dove, and the Father names his beloved Son.', source: 'Matthew 3:16–17', quote: 'he saw the Spirit of God descending as a dove' },
     parallel: { by: 'Scripture', who: 'Saint Peter', text: 'Saint Peter says that the water of the flood was like the water of baptism. Ambrose adds the rest: the wood is the wood of the Cross, and the dove is the Holy Spirit.', source: '1 Peter 3:20–21; Ambrose, On the Mysteries 3.10–11', quote: 'baptism, being of the like form, now saveth you also' },
+    scholar: { who: 'John Bergsma', text: 'Bergsma calls the flood a new creation. Water covers the earth as at the beginning, the dry land appears again, and Noe is a new Adam. The ark has three levels, as Solomon’s temple would.', source: 'John Bergsma, “The New Creation”, The Sacred Page (2021)', link: 'https://thesacredpage.com/2021/02/16/the-new-creation-1st-sunday-of-lent/' },
   },
   {
     id: 'babel', chapter: 'flood', rank: 2,
     type: { scene: 'babel', title: 'The tower of Babel', text: 'People build a tower toward heaven to make themselves famous. God confuses their speech. They can no longer understand each other, and they scatter.', source: 'Genesis 11:4–9', quote: 'there the language of the whole earth was confounded' },
     fulfilment: { scene: 'pentecost', title: 'Pentecost', text: 'Fifty days after Easter the Holy Ghost fills the Apostles, and people from every nation hear them in their own languages.', source: 'Acts 2:1–6', quote: 'every man heard them speak in his own tongue' },
     parallel: { by: 'Father', who: 'Saint Cyril of Jerusalem', text: 'At Babel many languages divided minds that were set against God. Here, Cyril says, they bring minds together. Augustine adds another likeness: the law was given on Sinai fifty days after the first Passover.', source: 'Cyril of Jerusalem, Catechetical Lecture XVII.17; Augustine, Letter 55.16.29', quote: 'The means of falling were the means of recovery' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn sees two scatterings undone at Pentecost, that of all peoples at Babel and that of Israel in the exile. The breath of God that made Adam makes one people again.', source: 'Scott Hahn, “Christ, Kingdom, and Creation”, Letter & Spirit 3', link: 'https://www.scotthahn.com/s/07ls3hahn_christ_kingdom_and_creation.pdf' },
   },
 
   // Abraham and his children
@@ -133,24 +151,28 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'melchisedech', title: 'Melchisedech’s offering', text: 'A priest who is also king of Salem comes out to meet Abraham. He brings bread and wine, and blesses him.', source: 'Genesis 14:18–19', quote: 'Melchisedech, the king of Salem, bringing forth bread and wine' },
     fulfilment: { scene: 'mass', title: 'The Mass', text: 'At the altar the priest does what Christ did at the Last Supper, as Christ told his Apostles to do. Under the forms of bread and wine, Jesus gives himself.', source: 'Luke 22:19–20', quote: 'This is my body, which is given for you. Do this for a commemoration of me.' },
     parallel: { by: 'Scripture', who: 'The Letter to the Hebrews', text: 'A Psalm promises a priest for ever in the line of Melchisedech, and Hebrews says that this priest is Christ. Hebrews itself does not mention the bread and wine.', source: 'Hebrews 7:1–3; Psalm 109:4', quote: 'likened unto the Son of God, continueth a priest for ever' },
+    scholar: { who: 'John Bergsma', text: 'Bergsma argues that the bread and wine were an offering and not only a meal for tired men, because Genesis ties them to Melchisedech’s priesthood and his blessing. King David held the same throne in Jerusalem, and Jesus is his son.', source: 'John Bergsma, “Corpus Christi”, The Sacred Page (2022)', link: 'https://thesacredpage.com/2022/06/18/corpus-christi-2/' },
   },
   {
     id: 'promise', chapter: 'fathers', rank: 2,
     type: { scene: 'abraham-stars', title: 'Abraham counts the stars', text: 'Abraham is old and has no child. God takes him out under the night sky and promises him a family beyond counting. Abraham believes him.', source: 'Genesis 15:5–6', quote: 'Look up to heaven and number the stars if thou canst' },
     fulfilment: { scene: 'visitation', title: 'The Visitation', text: 'Mary, carrying Jesus, hurries to her cousin Elizabeth, who is old and is also with child. Mary sings that God has remembered his promise.', source: 'Luke 1:39–55', quote: 'Blessed art thou among women and blessed is the fruit of thy womb' },
     parallel: { by: 'Scripture', who: 'Our Lady, and Saint Paul', text: 'Mary’s song names Abraham. Saint Paul says that the child who was promised to him is Christ.', source: 'Luke 1:54–55; Galatians 3:16', quote: 'to Abraham and to his seed for ever' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn argues that when Saint Paul speaks of this promise he has in mind the oath God swore after Isaac was offered, that all nations would be blessed in Abraham’s seed. The Cross lets that blessing out to the world.', source: 'Scott Hahn, “Covenant Oath and the Aqedah”, Catholic Biblical Quarterly 67 (2005)', link: 'https://www.scotthahn.com/s/CovenantOathAqedah.pdf' },
   },
   {
     id: 'isaac', chapter: 'fathers', rank: 1,
     type: { scene: 'isaac-wood', title: 'Isaac carries the wood', text: 'Abraham is asked for the son he loves. Isaac climbs the mountain with the wood on his back and asks where the victim is. God stops Abraham’s hand and gives a ram, caught in the briers, in place of the boy.', source: 'Genesis 22:1–13', quote: 'God will provide himself a victim for an holocaust, my son' },
     fulfilment: { scene: 'way-of-cross', title: 'The way of the Cross', text: 'Jesus carries his Cross up to Calvary. This time the Father does not hold back his Son.', source: 'John 19:17; Romans 8:32', quote: 'bearing his own cross, he went forth to the place which is called Calvary' },
     parallel: { by: 'Father', who: 'Saint Augustine', text: 'Augustine sees the Cross in the wood, and Christ crowned with thorns in the ram among the briers. Hebrews says that Abraham received Isaac back as a parable, since he believed that God could raise the dead.', source: 'Augustine, City of God XVI.32; Hebrews 11:17–19', quote: 'just as the Lord Himself carried His own cross' },
+    scholar: { who: 'John Bergsma', text: 'Bergsma notes that Isaac carried the heavy load, so he was strong enough to resist his aged father, and must have agreed. The temple was later built on Mount Moriah, a short walk from Calvary.', source: 'John Bergsma, “Premonition of Calvary”, The Sacred Page (2021)', link: 'https://thesacredpage.com/2021/02/26/premonition-of-calvary-2nd-sunday-of-lent/' },
   },
   {
     id: 'ladder', chapter: 'fathers', rank: 2,
     type: { scene: 'jacob-ladder', title: 'Jacob’s ladder', text: 'Jacob is running from his brother and sleeps with a stone for a pillow. He dreams of a ladder between earth and heaven, with angels going up and down.', source: 'Genesis 28:10–12', quote: 'a ladder standing upon the earth, and the top thereof touching heaven' },
     fulfilment: { scene: 'nathanael', title: 'Nathanael under the fig tree', text: 'Jesus tells Nathanael that he saw him under the fig tree. Nathanael calls him the Son of God, and Jesus promises that he will see far more.', source: 'John 1:47–50', quote: 'Thou art the Son of God. Thou art the King of Israel.' },
     parallel: { by: 'Scripture', who: 'Christ himself', text: 'Jesus puts himself where the ladder stood. He is the way between heaven and earth.', source: 'John 1:51', quote: 'the angels of God ascending and descending upon the Son of man' },
+    scholar: { who: 'Scott Hahn', text: 'Jacob named the place Bethel, the house of God. Hahn counts it, with the tabernacle, among the forerunners of the temple that Saint John sees fulfilled in Jesus himself.', source: 'Scott Hahn, “Temple, Sign, and Sacrament”, Letter & Spirit 4 (2008)', link: 'https://www.scotthahn.com/s/LS4-Temple-Sign-and-Sacrament.pdf' },
   },
   {
     id: 'joseph', chapter: 'fathers', rank: 2,
@@ -171,18 +193,21 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'passover', title: 'The Passover', text: 'On the last night in Egypt each family kills a lamb without blemish, marks its door with the blood, and eats. Death passes over their houses. Not one bone of the lamb may be broken.', source: 'Exodus 12:5–13, 46', quote: 'I shall see the blood, and shall pass over you' },
     fulfilment: { scene: 'lamb', title: 'The Lamb of God', text: 'John the Baptist sees Jesus coming and tells everyone who he is.', source: 'John 1:29', quote: 'Behold the Lamb of God. Behold him who taketh away the sin of the world.' },
     parallel: { by: 'Scripture', who: 'Saint Paul, and Saint John', text: 'Saint Paul calls Christ our Passover. Saint John saw that the soldiers did not break his legs, and remembered the rule about the lamb.', source: '1 Corinthians 5:7; John 19:33–36', quote: 'Christ our pasch is sacrificed' },
+    scholar: { who: 'John Bergsma', text: 'Israel put the lamb’s blood on the doorposts with a bunch of hyssop. Bergsma sees that night again when the soldiers lift wine to Jesus on hyssop.', source: 'John Bergsma, “Holy Thursday”, The Sacred Page (2021)', link: 'https://thesacredpage.com/2021/04/01/holy-thursday/' },
   },
   {
     id: 'sea', chapter: 'exodus', rank: 1,
     type: { scene: 'red-sea', title: 'Through the Red Sea', text: 'With Pharao’s army behind them, the people walk through the sea on dry ground. They go in as slaves and come out free.', source: 'Exodus 14:21–31', quote: 'the water was as a wall on their right hand and on their left' },
     fulfilment: { scene: 'font', title: 'Baptism', text: 'At the font a person is born again. Sin is drowned, and a child of God comes up out of the water.', source: 'John 3:5', quote: 'unless a man be born again of water and the Holy Ghost, he cannot enter into the kingdom of God' },
     parallel: { by: 'Scripture', who: 'Saint Paul', text: 'Saint Paul says that Israel was baptised in the cloud and in the sea. Augustine tells beginners that sins are left behind in baptism as the Egyptians were left in the water.', source: '1 Corinthians 10:1–2; Augustine, On the Catechising of the Uninstructed 20.34', quote: 'all in Moses were baptized, in the cloud and in the sea' },
+    scholar: { who: 'John Bergsma', text: 'Bergsma says that baptism takes us into the story itself. Those who are baptised can say that they too came through the flood, crossed the Red Sea with Moses, and entered the promised land.', source: 'John Bergsma, “The New Creation”, The Sacred Page (2021)', link: 'https://thesacredpage.com/2021/02/16/the-new-creation-1st-sunday-of-lent/' },
   },
   {
     id: 'manna', chapter: 'exodus', rank: 1,
     type: { scene: 'manna', title: 'Manna in the desert', text: 'The people are hungry, and every morning God gives them bread from heaven. There is enough for the day.', source: 'Exodus 16:4, 15', quote: 'I will rain bread from heaven for you' },
     fulfilment: { scene: 'loaves', title: 'The loaves and fishes', text: 'Jesus takes five barley loaves and two fishes, gives thanks, and feeds five thousand. The next day he tells them about a better bread, which is his flesh.', source: 'John 6:9–13, 52', quote: 'the bread that I will give is my flesh, for the life of the world' },
     parallel: { by: 'Scripture', who: 'Christ himself', text: 'Those who ate the manna died. Whoever eats this bread will live for ever.', source: 'John 6:49–52', quote: 'I am the living bread which came down from heaven' },
+    scholar: { who: 'Brant Pitre', text: 'Pitre shows that some Jews expected the manna to come down again in the days of the Messiah. He hears that hope in the daily bread of the Our Father, and in what Jesus says of the Eucharist.', source: 'Brant Pitre, Jesus and the Jewish Roots of the Eucharist, chapter 4', link: 'https://irp.cdn-website.com/67f090be/files/uploaded/JJRE_Study_Guide.pdf' },
   },
   {
     id: 'rock', chapter: 'exodus', rank: 2,
@@ -195,18 +220,21 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'sinai', title: 'The law on Sinai', text: 'The mountain smokes and trembles, and God gives Moses the Ten Commandments. He first reminds the people that he has set them free.', source: 'Exodus 19:18, 20:1–17', quote: 'I am the Lord thy God, who brought thee out of the land of Egypt, out of the house of bondage' },
     fulfilment: { scene: 'sermon-mount', title: 'The Sermon on the Mount', text: 'Jesus goes up a mountain, sits down, and teaches in his own name. He begins with who is blessed.', source: 'Matthew 5:1–12', quote: 'Blessed are the poor in spirit: for theirs is the kingdom of heaven' },
     parallel: { by: 'Scripture', who: 'Christ himself', text: 'In that sermon Jesus takes up the commandments one by one and carries them into the heart.', source: 'Matthew 5:17–28', quote: 'I am not come to destroy, but to fulfil' },
+    scholar: { who: 'Brant Pitre', text: 'Pitre shows that many Jews were waiting for a new exodus, with a new Moses, a new covenant, a new temple, and a new promised land.', source: 'Brant Pitre, Jesus and the Jewish Roots of the Eucharist, chapter 2', link: 'https://irp.cdn-website.com/67f090be/files/uploaded/JJRE_Study_Guide.pdf' },
   },
   {
     id: 'covenant', chapter: 'exodus', rank: 2,
     type: { scene: 'covenant-blood', title: 'The blood of the covenant', text: 'The people promise to do all that God has said. Moses sprinkles them with the blood of the sacrifice, and they belong to God.', source: 'Exodus 24:7–8', quote: 'This is the blood of the covenant' },
     fulfilment: { scene: 'last-supper', title: 'The Last Supper', text: 'On the night before he dies, Jesus eats the Passover with the Twelve and gives them his Body and Blood.', source: 'Luke 22:14–20', quote: 'This is the chalice, the new testament in my blood, which shall be shed for you' },
     parallel: { by: 'Scripture', who: 'Christ himself, and the Letter to the Hebrews', text: 'Jesus uses the words of Moses, and makes them his own. Hebrews sets the two side by side. Jeremias had promised this new covenant.', source: 'Matthew 26:28; Hebrews 9:19–24; Jeremias 31:31–33', quote: 'this is my blood of the new testament' },
+    scholar: { who: 'Brant Pitre', text: 'The Passover meal had four cups of wine. Pitre thinks that Jesus left the last one undrunk at the Supper and took it on the Cross, so that the Supper and his death are one sacrifice.', source: 'Brant Pitre, Jesus and the Jewish Roots of the Eucharist, chapter 6', link: 'https://irp.cdn-website.com/67f090be/files/uploaded/JJRE_Study_Guide.pdf' },
   },
   {
     id: 'tabernacle', chapter: 'exodus', rank: 3,
     type: { scene: 'tabernacle', title: 'God’s tent', text: 'God asks for a tent, so that he can live among his people as they travel. When it is finished his glory fills it, and even Moses cannot go in.', source: 'Exodus 25:8, 40:32–33', quote: 'they shall make me a sanctuary, and I will dwell in the midst of them' },
     fulfilment: { scene: 'nativity', title: 'The Nativity', text: 'In Bethlehem there is no room at the inn. Mary lays her newborn son in a manger, and in him God lives among us.', source: 'Luke 2:7', quote: 'wrapped him up in swaddling clothes and laid him in a manger' },
     parallel: { by: 'Scripture', who: 'Saint John', text: 'Where our Bible says “dwelt”, Saint John’s Greek word means to pitch a tent. As at the tabernacle, he speaks at once of seeing the glory.', source: 'John 1:14', quote: 'the Word was made flesh and dwelt among us' },
+    scholar: { who: 'Brant Pitre', text: 'Pitre sets the cloud that overshadowed the tabernacle beside the angel’s promise that the power of God would overshadow Mary. The Greek uses the same word. She is the new ark of the covenant.', source: 'Brant Pitre, Jesus and the Jewish Roots of Mary, course outline', link: 'https://www.brantpitre.com/excerpts' },
   },
   {
     id: 'veil', chapter: 'exodus', rank: 3,
@@ -239,12 +267,14 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'david-goliath', title: 'David and Goliath', text: 'A boy with a sling goes out against a giant in armour, trusting in God’s name. He fells him with one stone, and finishes the fight with the giant’s own sword.', source: '1 Kings 17:45–51', quote: 'I come to thee in the name of the Lord of hosts' },
     fulfilment: { scene: 'temptation', title: 'The temptation in the desert', text: 'After forty days without food, Jesus is tempted three times. Each time he answers from Scripture, and the devil leaves him.', source: 'Matthew 4:1–11', quote: 'The Lord thy God shalt thou adore, and him only shalt thou serve' },
     parallel: { by: 'Father', who: 'Saint Augustine', text: 'Augustine calls Christ our David, who beat the devil as David beat Goliath. He speaks of the whole victory of Christ. The desert is chosen here to show it.', source: 'Augustine, Exposition of Psalm 143.1', quote: 'He overthrew the devil with his own weapons' },
+    scholar: { who: 'John Bergsma', text: 'Bergsma sets the desert beside Eden. Adam was tempted among the beasts in a garden, and fell. Jesus was tempted among the beasts in a wilderness, and stood firm.', source: 'John Bergsma, “The New Creation”, The Sacred Page (2021)', link: 'https://thesacredpage.com/2021/02/16/the-new-creation-1st-sunday-of-lent/' },
   },
   {
     id: 'temple', chapter: 'kings', rank: 1,
     type: { scene: 'solomon-temple', title: 'Solomon’s temple', text: 'Solomon builds God a house of stone, cedar and gold. Glory fills it like a cloud. Yet Solomon knows that even the heavens cannot hold God.', source: '3 Kings 8:10–13, 27', quote: 'the glory of the Lord had filled the house of the Lord' },
     fulfilment: { scene: 'temple-cleansed', title: 'Jesus clears the temple', text: 'Jesus drives the traders out of his Father’s house. Asked for a sign, he gives one nobody understands until he rises.', source: 'John 2:15–22', quote: 'Destroy this temple; and in three days I will raise it up' },
     parallel: { by: 'Scripture', who: 'Saint John', text: 'The true house of God is Christ’s own body. Those who belong to him are God’s temple too, and that is what a church of stone is built to show.', source: 'John 2:21; 1 Corinthians 3:16', quote: 'he spoke of the temple of his body' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn notes that Solomon was the Lord’s anointed, was called God’s son, and built the temple. Saint John shows Jesus as all three, and more.', source: 'Scott Hahn, “Temple, Sign, and Sacrament”, Letter & Spirit 4 (2008)', link: 'https://www.scotthahn.com/s/LS4-Temple-Sign-and-Sacrament.pdf' },
   },
   {
     id: 'wisdom', chapter: 'kings', rank: 3,
@@ -271,6 +301,7 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'isaias-virgin', title: 'Isaias foretells the Virgin', text: 'Jerusalem is in danger and its king is afraid. God gives him a sign through Isaias, a virgin with a son whose name means God with us.', source: 'Isaias 7:1–14', quote: 'Behold a virgin shall conceive, and bear a son' },
     fulfilment: { scene: 'virgin-child', title: 'The Virgin and Child', text: 'Mary holds her son. He is God with us, and she is the Mother of God.', source: 'Matthew 1:20–25', quote: 'Emmanuel, which being interpreted is, God with us' },
     parallel: { by: 'Scripture', who: 'Saint Matthew', text: 'Saint Matthew quotes Isaias as he tells of the birth of Jesus.', source: 'Matthew 1:22–23', quote: 'that it might be fulfilled which the Lord spoke by the prophet' },
+    scholar: { who: 'Brant Pitre', text: 'In Israel the queen was the king’s mother, who sat at his right hand and spoke to him for others. Pitre sees Mary, the mother of Emmanuel, in that place.', source: 'Brant Pitre, Jesus and the Jewish Roots of Mary, course outline', link: 'https://www.brantpitre.com/excerpts' },
   },
   {
     id: 'second-temple', chapter: 'prophets', rank: 3,
@@ -283,6 +314,7 @@ export const STORY: readonly StoryPair[] = [
     type: { scene: 'zacharias-king', title: 'Zacharias sees the king', text: 'Zacharias tells Jerusalem to shout for joy. Her king is coming, and he is poor and riding on an ass.', source: 'Zacharias 9:9', quote: 'BEHOLD THY KING will come to thee, the just and saviour' },
     fulfilment: { scene: 'palm-entry', title: 'Palm Sunday', text: 'Jesus rides into Jerusalem. The crowd spreads cloaks and branches on the road and sings to the son of David.', source: 'Matthew 21:6–9', quote: 'Blessed is he that cometh in the name of the Lord' },
     parallel: { by: 'Scripture', who: 'Saint Matthew', text: 'Saint Matthew tells us that this was what the prophet had said.', source: 'Matthew 21:4–5', quote: 'Behold thy king cometh to thee, meek' },
+    scholar: { who: 'Scott Hahn', text: 'Hahn hears an older ride behind the prophecy. Solomon rode to his crowning on King David’s own mule.', source: 'Scott Hahn, “Christ, Kingdom, and Creation”, Letter & Spirit 3', link: 'https://www.scotthahn.com/s/07ls3hahn_christ_kingdom_and_creation.pdf' },
   },
   {
     id: 'servant', chapter: 'prophets', rank: 1,
