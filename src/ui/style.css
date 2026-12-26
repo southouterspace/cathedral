@@ -27,6 +27,7 @@ h3 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 0 0 8px; }
 
 [data-slot='segmented-control'] { position: relative; display: flex; background: rgb(0 0 0 / .28); border-radius: 9px; padding: 3px; }
 [data-slot='segmented-control-item'] { position: relative; border: 0; background: none; padding: 5px 12px; border-radius: 6px; color: var(--soft); white-space: nowrap; cursor: pointer; }
+.left [data-slot='segmented-control-item'] { padding: 5px 8px; flex: 1; }
 [data-slot='segmented-control-item']:hover { color: var(--ink); }
 [data-slot='segmented-control-item'][data-checked], [data-slot='segmented-control-item'][aria-checked='true'] { color: var(--ink); background: rgb(150 185 230 / .2); }
 [data-slot='segmented-control-indicator'] { display: none; }

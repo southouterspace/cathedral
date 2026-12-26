@@ -173,6 +173,30 @@ export const PRESETS: { id: string; name: string; note: string; design: BayDesig
       buttressDepth: 13, buttressWidth: 5, pinnacleHeight: 24, wind: 155,
     },
   },
+  {
+    id: 'paris', name: 'After Paris', note: 'Notre-Dame. Vault 33 m, towers 69 m, no spires. One aisle a side here, where Paris has two',
+    design: {
+      ...DEFAULT, scheme: 'free', naveSpan: 40, aisleSpan: 20, bayLength: 18, vaultHeight: 101.5,
+      arcadeShare: 0.36, triforiumShare: 0.19, pierDiameter: 4.4, pierShafts: 0, wallThickness: 4,
+      triforiumArches: 3, triforiumRise: 1.5, lights: 2, foils: 6, windowWidth: 0.7, windowRise: 1.6, tracery: 1, vaultRise: 1.25, arcadeRise: 1.5,
+      flyerTiers: 1, flyerDepth: 3.6, flyerWidth: 3.2, flyerSlope: 36, flyerReach: 0.7,
+      buttressDepth: 17, buttressWidth: 6, pinnacleHeight: 14,
+      naveBays: 10, choirBays: 4, transeptBays: 2, apseSides: 7, chapelDepth: 0.6, crossingPier: 1.5,
+      kings: 28, towerHeight: 212, spireHeight: 0, flecheHeight: 140, portalGable: 0.4, rosePetals: 12, roseRings: 2, labyrinth: 'no',
+    },
+  },
+  {
+    id: 'cologne', name: 'After Cologne', note: 'Begun 1248. Vault 43 m, spires 157 m. One aisle a side here, where Cologne has two',
+    design: {
+      ...DEFAULT, scheme: 'free', naveSpan: 46, aisleSpan: 23, bayLength: 23, vaultHeight: 133.5,
+      arcadeShare: 0.42, triforiumShare: 0.13, pierDiameter: 5.6, pierShafts: 12, shaftDiameter: 0.8, wallThickness: 4.4, mouldings: 3,
+      triforiumArches: 4, lights: 4, foils: 6, windowWidth: 0.86, windowRise: 1.73, tracery: 0.55, vaultRise: 1.35,
+      flyerTiers: 2, flyerDepth: 3.2, flyerWidth: 3.2, flyerSlope: 40, flyerReach: 0.88,
+      buttressDepth: 19, buttressWidth: 7, pinnacleHeight: 34,
+      naveBays: 7, choirBays: 5, transeptBays: 4, apseSides: 7, chapelDepth: 1.2,
+      kings: 0, portalGable: 1.6, towerHeight: 268, towerWall: 6, spireHeight: 216, flecheHeight: 146, rosePetals: 12, crockets: 1.4, labyrinth: 'no',
+    },
+  },
 ]
 
 /** Everything the builders and the structural model share, in metres. */
