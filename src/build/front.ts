@@ -172,15 +172,17 @@ export function ends(d: BayDesign, l: Plan, kind: 'west' | 'transept') {
   while (cy > g.arcadeTop * 0.6 + R && !fits()) cy -= 0.1
   const bar = 0.08 + 0.1 * d.tracery, rose = planRose(cy, R, d.rosePetals, Math.round(d.roseRings), bar)
   // A row of lancets fills the wall between the door and the rose.
-  const lintel = Math.min(g.arcadeTop * 0.42, 6.2), foot = kind === 'west' ? g.triTop : lintel + half * 0.62 + 1.4, room = cy - R - 0.7 - foot, n = kind === 'west' ? 0 : room > 2 ? 5 : 0
-  const w = (half * 0.92) / Math.max(1, n), lancet = n ? planTracery(w - 0.28, foot, foot + room - (w - 0.28) * 1.4, 1.4, 1, 4, 0.06) : null
-  return { rose, lancet, lancets: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 2 * w), lintel, R, cy, bar }
+  const west = kind === 'west', lintel = Math.min(g.arcadeTop * 0.42, 6.2) * (west ? 1 : 0.8), mouth = west ? Math.min(g.a + g.tw / 2 - 0.75, g.a * 0.78) : g.a * 0.52
+  // The porch of an arm keeps below its lancets, or they would look out on its back.
+  const foot = west ? g.triTop : lintel + mouth * 1.32 + 1.5 + mouth * 0.3 * d.portalGable, room = cy - R - 0.7 - foot, n = kind === 'west' ? 0 : room > 2 ? 5 : 0
+  const w = (half * 0.92) / Math.max(1, n), lancet = n ? planTracery(w - 0.28, foot, foot + room - (w - 0.28) * 1.4, 1.4, 1, 4, 0.14) : null
+  return { rose, lancet, lancets: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 2 * w), lintel, mouth, R, cy, bar }
 }
 
 /** The end wall of an arm, seen from outside, built facing +x with its inner face at x = 0. */
 export function front(y: Yard, kind: 'west' | 'transept', place: THREE.Matrix4) {
   const { d, l, p, coarse } = y, g = l.g, west = kind === 'west', T = l.front, e = ends(d, l, kind), xo = g.a + g.tw / 2, seg = coarse ? 3 : 18
-  const wall = p.get('wall', 'wall'), cut = p.get('wall', 'dressed'), mouth = Math.min(xo - 0.75, g.a * 0.78), door = mouth * 0.56 + 0.02, aTop = g.arcadeTop + 0.6, rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55)
+  const wall = p.get('wall', 'wall'), cut = p.get('wall', 'dressed'), mouth = e.mouth, door = mouth * 0.56 + 0.02, aTop = g.arcadeTop + 0.6, rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55)
   const round = (R: number): P2[] => Array.from({ length: coarse ? 14 : 48 }, (_, i) => { const a = (i / (coarse ? 14 : 48)) * Math.PI * 2; return [Math.cos(a) * R, e.cy + Math.sin(a) * R] as P2 })
   const peak = g.wallTop + g.roofRise + 0.9, open = e.lancet ? e.lancets.map(c => opening(e.lancet!.half, e.lancet!.sill, e.lancet!.spring, e.lancet!.rise, coarse ? 3 : 10, c)) : []
   wall.slab(pierced(-xo, xo, [flat(0, door, e.lintel)], [[xo, g.wallTop], [0, peak], [-xo, g.wallTop]], [round(e.R), ...open]), 0, T, 0, 1)
@@ -188,7 +190,7 @@ export function front(y: Yard, kind: 'west' | 'transept', place: THREE.Matrix4) 
   // Splayed rings frame the wheel, inside and out.
   if (!coarse) for (const [x, s] of [[0, -1], [T, 1]]) for (let i = 0; i < 3; i++) cut.sweep(round(e.R + 0.1 + i * 0.2).map(([a, b]) => [x + s * (0.02 - i * 0.02), b, a] as Vec3), [1, 0, 0], rollProfile(0.11, 6), true)
   if (e.lancet) for (const c of e.lancets) p.from(move(0, 0, c), () => addWindow(p, e.lancet!, T * 0.45, 0, { pane: 'lancet', turn: Math.round(c * 7 + 40) % 5, bar: d.barRoll, coarse }))
-  portal(y, 0, mouth, e.lintel, l.portal * (west ? 1 : 0.62), place, true, e.cy - e.R - 1.1)
+  portal(y, 0, mouth, e.lintel, l.portal * (west ? 1 : 0.62), place, true, west ? e.cy - e.R - 1.1 : 0)
   // ---- The aisles behind their own walls
   const zs = (xo + g.outer + 0.55) / 2, sw = Math.min((g.outer - xo) / 2 - 0.5, mouth * 0.72), low = Math.min(e.lintel * 0.84, g.arcadeTop * 0.36)
   for (const k of [1, -1]) {

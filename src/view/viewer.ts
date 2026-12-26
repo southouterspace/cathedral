@@ -30,6 +30,7 @@ import { derive, PIED } from '../model/params'
 type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
+const FAINT = 0.26
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
 export type Face = 'free' | 'front' | 'side' | 'nave'
@@ -333,6 +334,7 @@ export class Viewer {
 
   /** The frame of creases is traced on another thread too. The last one stays until its successor is ready. */
   private rewire = latest((stone: Shape['stone']) => this.smith.run('wires', stone), edges => {
+    this.materials.wire.opacity = this.scope === 'church' ? 0.06 : 0.16
     for (const c of [...this.wires.children]) { (c as THREE.LineSegments).geometry.dispose(); c.removeFromParent() }
     for (const [k, e] of Object.entries(edges)) for (const p of this.bay!.places[k] ?? []) {
       if (k === 'end') continue
@@ -390,7 +392,7 @@ export class Viewer {
     if (this.view !== 'walk' || !this.bay || this.crash || this.lit || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
-      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope === 'church', h = g.H, w = 2 * (church ? Math.max(p.south, p.ring) : g.outer - 0.7), l = church ? p.west + p.far : this.bays * g.L, mid = church ? (p.west - p.far) / 2 : 0
+      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope === 'church', h = g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
       const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church ? 8 : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
       const k = `${w.toFixed(2)}|${h.toFixed(2)}|${l.toFixed(2)}`
       if (!this.grid || this.grid.userData.k !== k) {
@@ -409,7 +411,7 @@ export class Viewer {
     if (this.bake.at < total) {
     // The shadows of the carved building already lie ready, and serve its double as well.
     const shadow = this.sun.shadow; Object.defineProperty(shadow, 'needsUpdate', { get: () => false, set: () => {}, configurable: true })
-    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1
+    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1; this.sky.intensity = 0
     try { this.grid!.bake(this.renderer, this.scene, { cubemapSize: 16, near: 0.1, far: 200, start: this.bake.at, count: step, pass: this.bake.pass }) }
     finally {
       this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0
@@ -766,6 +768,8 @@ export class Viewer {
   }
 
   draw() {
+    // Until the true light has gathered, a faint even light lets the vault be seen.
+    this.sky.intensity = this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (this.sun.visible ? 1 : 0.15) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }
     this.send(!flat && (shadow.needsUpdate || !shadow.map))
