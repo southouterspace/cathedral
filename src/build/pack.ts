@@ -35,6 +35,8 @@ export interface Shape {
   bow?: [number, number]
   /** A crossing wider and higher than the arms that meet in it: half its width, and its height. */
   cross?: [number, number]
+  /** True where the arms of the cross have no aisles. */
+  bare?: boolean
   /** Thickness of the walls of the vessel, so that their feet over the aisles count as indoors. */
   wall?: number
 }

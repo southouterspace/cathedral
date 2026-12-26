@@ -69,7 +69,7 @@ export function ModernParts({ m, onHome }: { m: Modern; onHome: () => void }) {
       <FieldLabel>Start from</FieldLabel>
       <Select items={MODERN_PRESETS.map(p => ({ value: p.id, label: p.name }))} value={at?.id ?? null} onValueChange={id => { const p = MODERN_PRESETS.find(x => x.id === id); if (p) { m.replace(p.design); onHome() } }}>
         <SelectTrigger><SelectValue placeholder="Your own design" /><span aria-hidden>▾</span></SelectTrigger>
-        <SelectContent>{MODERN_PRESETS.map(p => <SelectItem key={p.id} value={p.id}><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
+        <SelectContent className="churches">{MODERN_PRESETS.map(p => <SelectItem key={p.id} value={p.id}><img src={`/churches/modern-${p.id}.jpg`} alt="" width={86} height={70} loading="lazy" /><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
       </Select>
     </Field>
     <nav aria-label="Parts">{SECTIONS.filter(fits).map(s => {

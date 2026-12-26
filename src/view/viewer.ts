@@ -89,7 +89,7 @@ export class Viewer {
   private host: HTMLElement
   private group = new THREE.Group()
   private sets = new Map<string, Company>()
-  readonly saints = new Saints(m => { if ((m as N).envNode !== (this.materials.stone as N).envNode) { (m as N).envNode = (this.materials.stone as N).envNode; m.needsUpdate = true } }, () => { this.sun.shadow.needsUpdate = true; this.invalidate(3) })
+  readonly saints = new Saints(m => { if ((m as N).envNode !== this.materials.daylight) { (m as N).envNode = this.materials.daylight; m.needsUpdate = true } }, () => { this.sun.shadow.needsUpdate = true; this.invalidate(3) })
   private lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffb066', 0, 60, 2))
   scope: Scope = 'church'
   /** Where a walker can stand. */
@@ -241,8 +241,8 @@ export class Viewer {
     this.windows()
     this.assemble(); this.people(); if (this.tiles) { this.tiles.build(shape, d); this.onBuilt?.() }
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
-    if (this.held) this.framedH = shape.dims.H
-    else if (Math.abs(shape.dims.H / this.framedH - 1) > 0.15) { this.framed.clear(); if (this.view !== 'walk') this.home() }
+    if (this.held) this.framedH = this.extent()
+    else if (Math.abs(this.extent() / this.framedH - 1) > 0.12) { this.framed.clear(); if (this.view !== 'walk' || !this.framedH) this.home() }
   }
 
   /** Gives every set its meshes, and keeps those that still fit. */
@@ -557,10 +557,14 @@ export class Viewer {
     this.invalidate(4)
   }
 
+  /** Another church altogether is on its way: once it is built, it is looked at from its own best place. */
+  anew() { this.framedH = 0 }
+  /** How large the building is, corner to corner. */
+  private extent() { const { min, max } = this.bay!.box; return Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) }
   home() {
     if (!this.bay) return
     const g = this.bay.dims, c = this.ortho, church = this.bay.scope !== 'bay', { min, max } = this.bay.box, p = this.bay.plan
-    this.framed.add(this.aspect); this.framedH = this.bay!.dims.H
+    this.framed.add(this.aspect); this.framedH = this.extent()
     if (this.view === 'walk') {
       this.settled = true
       if (church) { this.pos.set(0, EYE, p.west + p.front + 40); this.yaw = 0; this.pitch = 0.42 } else { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2 }

@@ -217,12 +217,12 @@ export default function App() {
           <SegmentedControlIndicator />
           {flag('modern') ? <><SegmentedControlItem value="church">Gothic</SegmentedControlItem><SegmentedControlItem value="modern">Modern</SegmentedControlItem><SegmentedControlItem value="bay">Bays</SegmentedControlItem></> : <><SegmentedControlItem value="church">Whole church</SegmentedControlItem><SegmentedControlItem value="bay">Bays alone</SegmentedControlItem></>}
         </SegmentedControl>}
-        {isModern ? <ModernParts m={modern} onHome={() => viewer.current?.home()} /> : <>
+        {isModern ? <ModernParts m={modern} onHome={() => viewer.current?.anew()} /> : <>
         <Field>
           <FieldLabel>Start from</FieldLabel>
-          <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.home() } }}>
+          <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.anew() } }}>
             <SelectTrigger><SelectValue placeholder="Your own design" /><span aria-hidden>▾</span></SelectTrigger>
-            <SelectContent>{PRESETS.map(p => <SelectItem key={p.id} value={p.id}><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
+            <SelectContent className="churches">{PRESETS.map(p => <SelectItem key={p.id} value={p.id}><img src={`/churches/begin-${p.id}.jpg`} alt="" width={86} height={70} loading="lazy" /><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>

@@ -68,9 +68,12 @@ export class Indoors {
   private bow: N = uniform(new THREE.Vector2(0, 1))
   /** Half the width and the height of a crossing that outgrows its arms. */
   private cross: N = uniform(new THREE.Vector2(0, 0))
+  /** Half width of the arms with their aisles, 0 where they have none. */
+  private arm: N = uniform(0)
   set(s: Shape) {
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35 + (s.wall ?? 0) * 0.8
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
+    this.arm.value = s.bare ? 0 : g.outer + 0.2
     this.bow.value.set(...(s.bow ?? [0, 1])); this.cross.value.set(s.cross ? s.cross[0] + 0.1 : 0, s.cross ? s.cross[1] + 0.2 : 0)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
@@ -78,7 +81,7 @@ export class Indoors {
   at = (p: N): N => Fn(() => {
     const s = this.size, r = this.reach, x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
     const lid = this.bow.x.greaterThan(0).select(s.z.mul(x.div(s.x).min(1).pow(this.bow.x.max(0.1)).oneMinus().pow(this.bow.y)), s.z)
-    const high = p.y.lessThan(lid).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
+    const high = p.y.lessThan(lid).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(this.arm).and(across)))
     const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
     const round = behind.and(d.lessThan(s.x).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
     // Chapels open one to each side of the apse.
@@ -140,10 +143,15 @@ export class Materials {
   mark(part: Part, colour: string, amount: number) { const c = new THREE.Color(colour); this.marks[PARTS.indexOf(part)].set(c.r, c.g, c.b, amount) }
   private marked = (base: N, part: N, strength: number) => { const m = this.marksNode.element(part); return mix(base, m.xyz, m.w.mul(strength).min(1)) }
 
+  /** The sky's light on whatever stands out of doors. */
+  daylight: N = this.heaven.mul(this.indoors.at(positionWorld.add(normalWorldGeometry.mul(0.12))).oneMinus()).mul(0.8)
+
   private build(collapsing: boolean) {
     const mat = new THREE.MeshStandardNodeMaterial() as N
-    mat.envNode = this.heaven.mul(this.indoors.at(positionWorld.add(normalWorldGeometry.mul(0.12))).oneMinus()).mul(0.8)
-    const { part, layer, tone } = kindOfVertex(), at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
+    const { part, layer, tone } = kindOfVertex()
+    // A roof always has the sky above it, even where a hall's own curve is only guessed at.
+    mat.envNode = part.equal(PARTS.indexOf('roof')).select(this.heaven.mul(0.8), this.daylight)
+    const at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
@@ -203,8 +211,11 @@ export class Materials {
       // Pale glass, scratches and grime scatter plain daylight too, which keeps the bounced light from turning to one hue.
       const scattered = mix(t, vec3(dot(t, vec3(0.3, 0.5, 0.2))).mul(vec3(1.1, 1.02, 0.92)), 0.68).mul(this.glass.sky).mul(4)
       const inside = mix(t.mul(glow).mul(vec3(1.02, 1, 1.04)), scattered, this.glass.gathering)
+      // The sky lies on it as on still water, most where it is seen aslant.
+      const n = normalWorldGeometry.normalize(), lean = dot(n, toEye), up = lean.mul(2).mul(n.y).sub(toEye.y), aslant = lean.abs().oneMinus().pow(4).mul(0.6).add(0.07)
+      const sheen = mix(vec3(0.05, 0.06, 0.04), mix(vec3(0.62, 0.7, 0.78), vec3(0.24, 0.4, 0.68), up.max(0)), smoothstep(-0.08, 0.06, up)).mul(aslant).mul(this.glass.sky)
       // From outside it is dark by day, and glows with the candles by night.
-      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky))
+      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen)
       return mix(outside, inside, frontFacing.select(float(1), float(0)))
     })()
     if (collapsing) mat.positionNode = falling()

@@ -10,7 +10,7 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
   if (s.bow?.[0] && ax < high && y > (g.H + 0.5) * (1 - (ax / high) ** s.bow[0]) ** s.bow[1]) return false
   if (y < g.H + 0.5 && ((ax < high && along) || (az < high && across))) return true
   if (y > g.arcadeTop + 0.35) return church && z <= -l.east && Math.hypot(x, z + l.east) < high && y < g.H + 0.5
-  if ((ax < low && along) || (az < low && across)) return true
+  if ((ax < low && along) || (az < low && across && !s.bare)) return true
   return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.far - l.east - 1 : l.ring)
 }
 /** How high the floor is, for the altar steps and the stalls. */
