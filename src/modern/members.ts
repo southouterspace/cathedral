@@ -1,4 +1,4 @@
-import { archCut, crossingPlan, cutOf, hallLine, overhang, trees } from './analyse'
+import { archCut, crossingPlan, cutOf, hallLine, overhang, spire, trees } from './analyse'
 import type { ModernDesign } from './design'
 import type { Tree } from './form'
 import type { ModernId } from './materials'
@@ -52,7 +52,7 @@ export function modernMembers(d: ModernDesign): Member[] {
   }
   legs.forEach(([x, z], i) => out.push({ id: `crossing-${i}`, kind: 'column', material: d.columnMaterial, round: true, path: [[x, 0, z], [x, d.towerHeight ? d.towerFrom : d.height, z]], depth: [d.crossingDiameter, d.crossingDiameter], width: [d.crossingDiameter, d.crossingDiameter], wall: 0 }))
   if (d.towerHeight) {
-    const w = towerWidthAt(d.towerWidth, d.towerTop), n = 24, path: Member['path'] = [], size: number[] = []
+    const w = towerWidthAt(d.towerWidth, d.towerTop, spire(d)), n = 24, path: Member['path'] = [], size: number[] = []
     for (let i = 0; i <= n; i++) { path.push([0, d.towerFrom + ((d.towerHeight - d.towerFrom) * i) / n, 0]); size.push(w(i / n)) }
     out.push({ id: 'tower', kind: 'tower', material: d.towerMaterial, round: true, path, depth: size, width: size, wall: d.towerWall })
   }

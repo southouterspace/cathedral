@@ -22,6 +22,7 @@ export const MODERN_SECTIONS: { id: ModernSection; name: string; note: string; c
       { key: 'bayLength', label: 'Bay length', kind: 'length', range: [4, 40, 0.25] }, { key: 'bays', label: 'Bays', kind: 'count', range: [1, 24] },
       { key: 'aisleSpan', label: 'Aisle span', kind: 'length', range: [3, 40, 0.25], zero: true, only: forest }, { key: 'aisleHeight', label: 'Aisle height', kind: 'length', range: [6, 140, 0.5], only: forest },
       { key: 'transept', label: 'Transept bays', kind: 'count', range: [0, 6], only: forest }, { key: 'apse', label: 'East end', kind: 'choice', options: [{ value: 'round', label: 'Round' }, { value: 'flat', label: 'Flat' }], only: forest },
+      { key: 'ornament', label: 'Precast ornament', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'spirelets', label: 'Gables and spirelets' }, { value: 'gothic', label: 'Flying buttresses and tracery' }], only: forest },
     ],
   },
   {
@@ -34,6 +35,7 @@ export const MODERN_SECTIONS: { id: ModernSection; name: string; note: string; c
   },
   {
     id: 'vault', name: 'Vault', note: 'Hyperboloids made of straight lines, each open to the sky.', controls: [
+      { key: 'roof', label: 'Made of', kind: 'choice', options: [{ value: 'shell', label: 'Concrete shells' }, { value: 'glass', label: 'Glass on steel bars' }] },
       { key: 'vaultThickness', label: 'Thickness', kind: 'length', range: [0.05, 1.2, 0.01] }, { key: 'vaultBow', label: 'Depth of the folds', kind: 'number', range: [0.02, 0.6, 0.01] },
       { key: 'skylight', label: 'Openings', kind: 'number', range: [0, 0.8, 0.01] }, { key: 'roofLoad', label: 'Weight upon it', kind: 'number', range: [0, 15, 0.1], unit: 'kPa' },
     ],
@@ -44,6 +46,7 @@ export const MODERN_SECTIONS: { id: ModernSection; name: string; note: string; c
       { key: 'archShape', label: 'Shape', kind: 'choice', options: [{ value: 'hung', label: 'Hung chain' }, { value: 'pointed', label: 'Pointed' }, { value: 'round', label: 'Round' }], only: hall },
       { key: 'archFoot', label: 'Depth at the foot', kind: 'length', range: [0.5, 30, 0.05], only: hall }, { key: 'archCrown', label: 'Depth at the crown', kind: 'length', range: [0.3, 20, 0.05], only: hall },
       { key: 'archWidth', label: 'Width over depth', kind: 'number', range: [0.2, 1.5, 0.01], only: hall }, { key: 'archWall', label: 'Wall of the hollow arch', kind: 'length', range: [0.01, 2, 0.01], zero: true, only: hall },
+      { key: 'archTube', label: 'Tubes of a steel arch', kind: 'length', range: [0.05, 1.5, 0.01], only: hall },
       { key: 'prestress', label: 'Squeeze of the tendons', kind: 'number', range: [0, 12, 0.1], unit: 'MPa' },
     ],
   },
@@ -52,6 +55,7 @@ export const MODERN_SECTIONS: { id: ModernSection; name: string; note: string; c
       { key: 'towerHeight', label: 'Height', kind: 'length', range: [40, 600, 0.5], zero: true, only: forest }, { key: 'towerFrom', label: 'Starts at', kind: 'length', range: [15, 260, 0.5], only: forest },
       { key: 'towerWidth', label: 'Width at the foot', kind: 'length', range: [5, 120, 0.5], only: forest }, { key: 'towerTop', label: 'Width at the top', kind: 'length', range: [2, 40, 0.25], only: forest },
       { key: 'towerMaterial', label: 'Material', kind: 'choice', options: materials('stone', 'concrete', 'steel'), only: forest }, { key: 'towerWall', label: 'Wall', kind: 'length', range: [0.02, 6, 0.01], only: forest },
+      { key: 'towerTube', label: 'Tubes of a steel spire', kind: 'length', range: [0.1, 2.5, 0.01], only: forest },
       { key: 'crossingColumns', label: 'Columns beneath', kind: 'number', range: [4, 12, 4], only: forest }, { key: 'crossingDiameter', label: 'Their diameter', kind: 'length', range: [0.5, 14, 0.05], only: forest },
       { key: 'damper', label: 'Swinging weight', kind: 'number', range: [0, 0.02, 0.0005], only: forest },
     ],

@@ -29,7 +29,7 @@ describe('every ready design', () => {
     expect(triangles).toBeLessThan(4e6)
   })
   it('turns columns outwards and vaults down', () => {
-    const s = buildModern(MODERN_PRESETS[0].design), up = (name: string, part: number) => { const g = s.sets.find(q => q.name === name)!.stone; let y = 0; g.kind.forEach((k, i) => { if (k % 16 === part) y += g.nor[i * 3 + 1] }); return y }
+    const s = buildModern(MODERN_PRESETS[0].design), up = (name: string, part: number) => { const g = s.sets.find(q => q.name === name)!.stone; let y = 0; g.kind.forEach((k, i) => { if (k % 32 === part) y += g.nor[i * 3 + 1] }); return y }
     expect(up('nave vault', 5)).toBeLessThan(0); expect(up('nave vault', 8)).toBeGreaterThan(0)
     // The flat ceiling under the tower must be seen from below.
     const t = s.sets.find(q => q.name === 'tower')!.stone, flat: number[] = []
@@ -59,7 +59,7 @@ describe('the engineer', () => {
     for (const k of ['naveSpan', 'height', 'aisleSpan', 'aisleHeight', 'bayLength', 'towerHeight', 'points'] as const) expect(m.design[k]).toBe(weak[k])
   })
   it('finds a sound church for spans and heights no mason could reach', () => {
-    for (const w of [{ structure: 'forest', span: 20, height: 60, tower: 200 }, { structure: 'hall', span: 40, height: 40 }, { structure: 'hall', span: 220, height: 60 }] as const) {
+    for (const w of [{ structure: 'forest', span: 20, height: 60, tower: 200 }, { structure: 'hall', span: 40, height: 40 }, { structure: 'hall', span: 220, height: 60 }, { structure: 'hall', span: 300, height: 200, steel: true }, { structure: 'forest', span: 24, height: 70, tower: 260, steel: true }] as const) {
       const m = dream(w)
       expect(m.sound, JSON.stringify(w)).toBe(true); expect(m.design.naveSpan).toBe(w.span); expect(m.design.height).toBe(w.height)
     }
