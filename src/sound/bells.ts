@@ -1,41 +1,90 @@
-import { chance, stereo, type Stereo } from './dsp'
+import type { Chance } from './dsp'
+
+/** A bell as its founder and its frame leave it. */
+export interface Bell {
+  /** Metres across the mouth, and kilograms. */
+  diameter: number; mass: number
+  /** The note the ear hears when it is struck, in hertz: half the strong partial that founders call the nominal. */
+  hz: number
+  /** Its name in letters, for the interface. The sound does not use it. */
+  note?: string
+  /** Seconds between strokes when it swings freely. 0 hangs still and is struck. */
+  period: number
+  /** Where it hangs, in metres as the viewer counts them. */
+  x: number; y: number; z: number
+}
+/** A tower's bells, biggest first, and how open its sound-holes are: 0 walled up, 1 open to the air. */
+export interface Ring { bells: Bell[]; open: number }
+
+/** Four bells tuned D, F, G and A, the first notes of the Te Deum chant, until the tower has its own. */
+export const FOUR = [
+  { diameter: 1.52, mass: 2300, hz: 293.7, note: 'D4', period: 2.13 }, { diameter: 1.28, mass: 1370, hz: 348.8, note: 'F4', period: 1.87 },
+  { diameter: 1.15, mass: 1000, hz: 392, note: 'G4', period: 1.71 }, { diameter: 1.03, mass: 720, hz: 440, note: 'A4', period: 1.57 },
+]
 
 /**
- * How a church bell rings. The five named partials are close to those measured on a tuned bell by Perrin, Charnley and
- * dePont (1983), pulled a little out of true as medieval founders left them. Those above follow the old ninth bell of St Mary
- * le Tower, Ipswich, against its nominal. Strengths and dying times are my own estimates for a bell of this weight.
+ * What the bells are ringing for. Unless another source is named, these follow William Durandus, Rationale I.4.9-14
+ * (about 1286), the fullest account of the custom.
  */
-const PARTIALS: { name: string; ratio: number; level: number; secs: number; beat: number }[] = [
-  { name: 'hum', ratio: 0.506, level: 0.42, secs: 38, beat: 0.09 }, { name: 'prime', ratio: 0.993, level: 0.5, secs: 17, beat: 0.21 }, { name: 'tierce', ratio: 1.187, level: 0.62, secs: 19, beat: 0.27 },
-  { name: 'quint', ratio: 1.506, level: 0.2, secs: 9, beat: 0.32 }, { name: 'nominal', ratio: 2, level: 0.8, secs: 9.5, beat: 0.6 }, { name: 'tenth', ratio: 2.52, level: 0.16, secs: 5, beat: 0.5 },
-  { name: 'superquint', ratio: 3.02, level: 0.7, secs: 5.6, beat: 0.8 }, { name: 'octave nominal', ratio: 4.16, level: 0.55, secs: 3.6, beat: 1.1 }, { name: 'I-7', ratio: 5.42, level: 0.42, secs: 2.4, beat: 1.4 },
-  { name: 'I-8', ratio: 6.76, level: 0.32, secs: 1.6, beat: 1.8 }, { name: 'I-9', ratio: 8.16, level: 0.25, secs: 1.1, beat: 2 }, { name: 'I-10', ratio: 9.58, level: 0.19, secs: 0.8, beat: 2.3 }, { name: 'I-11', ratio: 11.06, level: 0.15, secs: 0.6, beat: 2.6 },
-  { name: 'I-12', ratio: 12.54, level: 0.11, secs: 0.45, beat: 2.8 }, { name: 'I-13', ratio: 14.04, level: 0.08, secs: 0.35, beat: 3 },
-]
+export type Occasion = 'hours' | 'mass' | 'elevation' | 'feast' | 'angelus' | 'tolling'
+export const OCCASIONS: Record<Occasion, { title: string; about: string; source: string }> = {
+  hours: { title: 'The hours of prayer', about: 'At tierce, sext and none one bell rings three times: to call to prayer, to gather, and to begin.', source: 'Durandus, Rationale I.4' },
+  mass: { title: 'The call to Mass', about: 'On an ordinary day two bells call the people to Mass or to vespers.', source: 'Durandus, Rationale I.4' },
+  elevation: { title: 'The elevation', about: 'A great bell sounds as the Host is lifted up, so that those in the fields may kneel. The custom spread in the thirteenth century. Three strokes are our choice.', source: 'Catholic Encyclopedia, “Altar-Bell”' },
+  feast: { title: 'A great feast', about: 'Every bell rings together, the smallest first and the greatest last.', source: 'Catholic Encyclopedia, “Bells”; Durandus, Rationale I.4' },
+  angelus: { title: 'The evening Ave', about: 'Three strokes, three times, on the great bell. With each the faithful greet Our Lady in the angel’s words.', source: 'Catholic Encyclopedia, “Angelus Bell” (Wells, 1331)' },
+  tolling: { title: 'The passing bell', about: 'It rings three times for a dying man, that all who hear may pray for him: twice for a woman. The bells then chime together.', source: 'Durandus, Rationale I.4.13' },
+}
 
-/** Four bells tuned D, F, G and A, the first notes of the Te Deum chant. `swing` is the time between strokes. */
-export const BELLS = [
-  { id: 'great', hz: 146.8, swing: 2.13, level: 1 }, { id: 'second', hz: 174, swing: 1.87, level: 0.8 }, { id: 'third', hz: 195.8, swing: 1.71, level: 0.7 }, { id: 'small', hz: 220.2, swing: 1.57, level: 0.6 },
-]
-export const RING = 26
+/** One blow of a clapper: when, on which bell, and how hard from 0 to 1. */
+export interface Stroke { at: number; bell: number; hit: number }
 
-/** One stroke of the clapper, left to die away. */
-export function bell(hz: number, rate: number, seed = 1, seconds = RING): Stereo {
-  const out = stereo(seconds, rate), n = out.left.length, c = chance(seed * 389), size = (146.8 / hz) ** 0.8
-  for (const p of PARTIALS) {
-    const f = hz * p.ratio * (1 + c.spread() * 0.003), tau = (p.secs * size) / 6.91
-    // No bell is perfectly round, so each partial is a pair that beats slowly.
-    for (const side of [-1, 1]) {
-      const th = (2 * Math.PI * (f + (side * p.beat * (0.7 + c.next() * 0.6)) / 2)) / rate, cs = Math.cos(th), sn = Math.sin(th), k = Math.exp(-1 / (tau * rate)), g = p.level * (side < 0 ? 0.62 : 0.38)
-      const width = c.spread() * 0.22, gl = 1 - width, gr = 1 + width, rise = 1 - Math.exp(-1 / (rate * (0.0006 + 0.25 / f)))
-      let re = 0, im = 0, env = 1, soft = 0; re = Math.cos(c.next() * 6.28); im = Math.sqrt(1 - re * re)
-      for (let i = 0; i < n; i++) { env *= k; if (env < 1e-6) break; soft += (1 - soft) * rise; const r = re * cs - im * sn; im = re * sn + im * cs; re = r; const y = im * env * soft * g; out.left[i] += y * gl; out.right[i] += y * gr }
+/** How often a bell sounds when it is rung: its own swing, or a ringer's steady arm if it hangs still. */
+export const beat = (b: Bell) => (b.period > 0 ? b.period : Math.max(1.1, 1.75 * Math.sqrt(b.diameter)))
+
+/** One bell swung from rest: the first strokes are light, while it is brought up to its full swing. */
+function* swing(bells: Bell[], bell: number, from: number, until: number, c: Chance): Generator<Stroke> {
+  let t = from; const every = beat(bells[bell]), swung = bells[bell].period > 0
+  for (let n = 0; t < until; n++) {
+    const up = swung ? Math.min(1, 0.3 + n * 0.1) : 0.85
+    // A clapper never strikes both sides quite alike.
+    yield { at: t, bell, hit: Math.min(1, up * (0.9 + c.next() * 0.1) * (n % 2 && swung ? 0.93 : 1)) }
+    t += every * (0.93 + 0.07 * up) + c.spread() * 0.015
+  }
+}
+/** Several bells at once, told in the order they are heard. */
+function* together(parts: Generator<Stroke>[]): Generator<Stroke> {
+  const next = parts.map(p => p.next())
+  for (;;) {
+    let i = -1; next.forEach((n, k) => { if (!n.done && (i < 0 || n.value.at < (next[i].value as Stroke).at)) i = k })
+    if (i < 0) return
+    yield next[i].value as Stroke; next[i] = parts[i].next()
+  }
+}
+
+/** Every stroke that belongs to an occasion, from 0 seconds and without end: after a silence it begins again. */
+export function* strokes(bells: Bell[], why: Occasion, c: Chance): Generator<Stroke> {
+  const n = bells.length, great = 0; if (!n) return
+  // Middling bells call to the daily office. The great one is kept for solemn things.
+  const daily = Math.min(n - 1, Math.ceil(n / 2)), single = (bell: number, at: number): Stroke => ({ at, bell, hit: 0.86 + c.next() * 0.1 })
+  if (why === 'feast') { yield* together(bells.map((_, i) => swing(bells, i, (n - 1 - i) * (n > 6 ? 2.6 : 4.3), Infinity, c))); return }
+  const slow = Math.max(3.2, 3.4 * Math.sqrt(bells[great].diameter))
+  for (let t = 0; ;) {
+    if (why === 'hours') { const long = beat(bells[daily]) * 9; for (let k = 0; k < 3; k++) { yield* swing(bells, daily, t, t + long, c); t += long + 7 } t += 35 }
+    else if (why === 'mass') { const pair = [...new Set([daily, Math.min(n - 1, daily + 1), Math.max(0, daily - 1)])].slice(0, 2); yield* together(pair.sort((a, b) => b - a).map((b, i) => swing(bells, b, t + i * 3, t + 55, c))); t += 95 }
+    else if (why === 'elevation') { for (let k = 0; k < 3; k++) yield single(great, t + k * slow); t += 3 * slow + 40 }
+    else if (why === 'angelus') { for (let g = 0; g < 3; g++) { for (let k = 0; k < 3; k++) yield single(great, t + k * slow * 0.85); t += 3 * slow * 0.85 + 11 } t += 35 }
+    else {
+      for (let k = 0; k < 3; k++) { yield single(great, t); t += slow * 1.9 }
+      t += 6; yield* together(bells.map((_, i) => swing(bells, i, t + (n - 1 - i) * 0.7, t + 24, c))); t += 70
     }
   }
-  // Iron meeting bronze: a very short, bright knock.
-  let low = 0; for (let i = 0; i < rate * 0.05; i++) { low += (c.spread() - low) * 0.45; const y = low * Math.exp(-i / (rate * 0.006)) * Math.min(1, i / (rate * 0.0008)) * 0.9; out.left[i] += y; out.right[i] += y }
-  const fade = Math.floor(rate * 2); for (let i = 0; i < fade; i++) { const g = i / fade; out.left[n - 1 - i] *= g; out.right[n - 1 - i] *= g }
-  let peak = 0; for (const x of [out.left, out.right]) for (const v of x) peak = Math.max(peak, Math.abs(v))
-  for (const x of [out.left, out.right]) for (let i = 0; i < n; i++) x[i] *= 0.5 / peak
-  return out
+}
+
+/** A short hearing of bells for someone choosing them: one struck three times, each in turn from the smallest, or all together. */
+export function* sample(bells: Bell[], how: 'one' | 'peal' | 'each', c: Chance): Generator<Stroke> {
+  if (!bells.length) return
+  if (how === 'one') { const w = Math.max(1.8, beat(bells[0])); for (let k = 0; k < 3; k++) yield { at: k * w, bell: 0, hit: 0.9 - k * 0.04 } }
+  else if (how === 'each') { const gap = Math.min(1.6, 8 / bells.length); for (let i = bells.length - 1, t = 0; i >= 0; i--, t += gap) yield { at: t, bell: i, hit: 0.88 } }
+  else yield* together(bells.map((_, i) => swing(bells, i, ((bells.length - 1 - i) / bells.length) * 2.5, 9, c)))
 }

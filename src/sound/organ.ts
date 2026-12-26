@@ -1,62 +1,65 @@
 import { interval, pitch, sing, type Chant, type Line } from './chants'
-import { cents, chance, db, pan, stereo, wander, type Phrase } from './dsp'
+import { cents, chance, db, pan, stereo, type Phrase } from './dsp'
+import ORGAN from './recorded/organ.json'
 
 /**
  * A great organ of about 1350. It had no stops to draw: one key sounded a whole block of open metal pipes in octaves and
- * fifths. A small organ of stopped pipes answers it, and long bass pipes hold the drone.
+ * fifths, with a mixture above them. A small organ of flutes answers it, and long bass pipes hold the drone. Every pipe
+ * is a recording of a real one, from the baroque organ of Norrfjärden church in Sweden (see recordings.ts).
  */
 export type Rank = 'small' | 'great' | 'drone'
-interface Pipes { ratio: number; level: number; tone: number[]; off: number }
-/** Strength of each overtone in the pipe's own sound. A stopped pipe is nearly all odd ones. */
-const OPEN = [1, 0.5, 0.3, 0.16, 0.1, 0.06, 0.035, 0.02], WIDE = [1, 0.22, 0.09, 0.04], STOPPED = [1, 0.03, 0.16, 0.012, 0.045]
-const RANKS: Record<Rank, Pipes[]> = {
-  small: [{ ratio: 1, level: 1, tone: STOPPED, off: 0 }, { ratio: 1, level: 0.4, tone: OPEN, off: 1.6 }, { ratio: 2, level: 0.34, tone: WIDE, off: -1.2 }],
-  great: [
-    { ratio: 1, level: 1, tone: OPEN, off: 0 }, { ratio: 1, level: 0.7, tone: WIDE, off: 1.8 }, { ratio: 2, level: 0.6, tone: OPEN, off: -1 }, { ratio: 2, level: 0.35, tone: OPEN, off: 1.7 },
-    { ratio: 3, level: 0.27, tone: OPEN, off: 0.8 }, { ratio: 4, level: 0.3, tone: OPEN, off: -1.4 }, { ratio: 6, level: 0.13, tone: OPEN, off: 1.1 }, { ratio: 8, level: 0.11, tone: OPEN, off: -0.7 },
-  ],
-  drone: [{ ratio: 1, level: 1, tone: [1, 0.35, 0.2, 0.1, 0.05], off: 0 }, { ratio: 2, level: 0.5, tone: WIDE, off: 1.1 }, { ratio: 3, level: 0.12, tone: WIDE, off: 0 }],
+export type Stop = keyof typeof ORGAN
+const RANKS: Record<Rank, { stop: Stop; ratio: number; level: number }[]> = {
+  small: [{ stop: 'RpFl8', ratio: 1, level: 1 }, { stop: 'RpFl4', ratio: 2, level: 0.45 }],
+  great: [{ stop: 'HvP8', ratio: 1, level: 1 }, { stop: 'HvO4', ratio: 2, level: 0.75 }, { stop: 'HvQ3', ratio: 3, level: 0.36 }, { stop: 'HvO2', ratio: 4, level: 0.42 }, { stop: 'HvMix', ratio: 1, level: 0.5 }],
+  drone: [{ stop: 'PedUb16', ratio: 1, level: 1 }, { stop: 'HvP8', ratio: 2, level: 0.35 }],
 }
 
 export interface Key { hz: number; at: number; dur: number; rank: Rank; level: number }
 
-const BLOCK = 128
-/** Sounds a set of keys. Every pipe has its own attack, a breath of wind as it speaks, and its share of an unsteady bellows. */
-export function pipes(keys: Key[], length: number, rate: number, seed = 1) {
-  const out = stereo(length, rate), total = out.left.length, c = chance(seed * 7919), bellows = wander(c, 0.9), flutter = wander(c, 5)
-  const wind = (t: number) => bellows(t) * 0.7 + flutter(t) * 0.3
+/** One recorded pipe, with places counted in samples of the whole recording. */
+interface Pipe { hz: number; start: number; from: number; to: number; release: number; gain: number }
+export interface Bank { sound: Int16Array; stops: Record<Stop, Pipe[]> }
+/** Seconds of dying sound kept for each pipe, and the overlaps that hide the joins. */
+const RELEASE = 0.62, WELD = 0.03, HANDOVER = 0.014
+
+/** Lays out the recording for playing. `zero` is the sample where the recording's own clock starts. */
+export function stock(sound: Float32Array, zero: number, rate: number): Bank {
+  const at = (t: number) => zero + t * rate, out = new Int16Array(sound.length); for (let i = 0; i < sound.length; i++) out[i] = Math.max(-1, Math.min(1, sound[i])) * 32767
+  const stops = Object.fromEntries(Object.entries(ORGAN).map(([k, rows]) => [k, rows.map(([hz, start, from, to, release, gain]) => ({ hz, start: at(start), from: at(from), to: at(to), release: at(release), gain: gain / 32767 }))])) as Bank['stops']
+  // The end of each held stretch is melted into what comes before its beginning, so that it can go round without a seam.
+  for (const p of Object.values(stops).flat()) {
+    const n = Math.floor(WELD * rate), end = Math.ceil(p.to), round = p.to - p.from
+    for (let i = end - n; i <= end + 2 && i < out.length; i++) { const u = Math.min(1, (i - end + n) / n); out[i] = out[i] * (1 - u) + read4(out, i - round) * u }
+  }
+  return { sound: out, stops }
+}
+
+/** The sound between two samples, along a smooth curve through four. */
+function read4(x: Int16Array, p: number) {
+  const i = Math.floor(p), f = p - i, a = x[i - 1], b = x[i], c = x[i + 1], d = x[i + 2]
+  return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+}
+
+/** Sounds a set of keys. A key between two recorded pipes borrows the nearer one, a little faster or slower. */
+export function pipes(keys: Key[], length: number, rate: number, bank: Bank) {
+  const out = stereo(length, rate), total = out.left.length, x = bank.sound
   for (const key of keys) for (const [r, p] of RANKS[key.rank].entries()) {
-    const hz = key.hz * p.ratio
-    // The highest pipes were never made smaller than this: such ranks fall back an octave.
-    const f0 = hz > 3400 ? hz / 2 : hz
-    // The same pipe always stands in the same place and speaks in the same way.
-    const own = chance(Math.round(f0 * 7) + r * 101), [gl, gr] = pan(own.spread() * 0.55), slow = 0.018 + 0.05 * Math.min(1.6, 120 / f0) + own.next() * 0.01, tune = cents(p.off + own.spread() * 0.9)
-    const start = Math.max(0, Math.floor((key.at + own.next() * 0.012) * rate)), stop = Math.floor((key.at + key.dur) * rate), last = Math.min(total, stop + Math.floor(0.5 * rate))
-    const g = key.level * p.level
-    p.tone.forEach((strength, h) => {
-      const f = f0 * tune * (h + 1); if (f > Math.min(7500, rate * 0.45)) return
-      const up = 1 - Math.exp(-1 / (rate * slow * (h === 0 ? 1 : h === 1 ? 0.55 : 0.8))), down = 1 - Math.exp(-1 / (rate * (0.03 + 9 / f0)))
-      let re = Math.cos(own.next() * 6.28), im = Math.sqrt(1 - re * re), env = 0
-      for (let i = start; i < last;) {
-        const u = wind(i / rate), th = (2 * Math.PI * f * cents(u * 1.8)) / rate, cs = Math.cos(th), sn = Math.sin(th), amp = g * strength * (1 + u * 0.03 * (h + 1))
-        const until = Math.min(last, i + BLOCK)
-        // The rotation is pulled back to length once a block, or it would creep.
-        const fix = 1.5 - 0.5 * (re * re + im * im); re *= fix; im *= fix
-        for (; i < until; i++) {
-          env += i < stop ? (1 - env) * up : -env * down
-          const n = re * cs - im * sn; im = re * sn + im * cs; re = n
-          const y = im * env * amp; out.left[i] += y * gl; out.right[i] += y * gr
-        }
-      }
-    })
-    // Wind across the lip before the note settles, then a trace of it throughout.
-    const q = Math.exp((-Math.PI * f0 * 0.6) / rate), b1 = 2 * q * Math.cos((2 * Math.PI * Math.min(f0 * 2.6, rate * 0.4)) / rate), b2 = -q * q, scale = (1 - q) * g * 0.5
-    let n1 = 0, n2 = 0, puff = 1; const settle = Math.exp(-1 / (rate * slow * 0.9)), up = 1 / (0.006 * rate)
-    for (let i = start; i < Math.min(stop, last); i++) {
-      puff *= settle
-      const n = own.spread() * scale + b1 * n1 + b2 * n2; n2 = n1; n1 = n
-      const y = n * (puff * 0.55 + 0.02) * Math.min(1, (i - start) * up) * Math.min(1, (stop - i) * up); out.left[i] += y * gl; out.right[i] += y * gr
-    }
+    const row = bank.stops[p.stop], top = row.at(-1)!.hz * 1.35, hz = key.hz * p.ratio > top ? (key.hz * p.ratio) / 2 : key.hz * p.ratio
+    const pipe = row.reduce((a, b) => (Math.abs(Math.log(b.hz / hz)) < Math.abs(Math.log(a.hz / hz)) ? b : a))
+    // The same pipe always stands in the same place, and no two are tuned quite alike.
+    const own = chance(Math.round(hz * 7) + r * 101), [gl, gr] = pan(own.spread() * (hz < 180 ? 0.12 : 0.45)), pace = (hz / pipe.hz) * cents(own.spread() * 1.5), g = key.level * p.level * pipe.gain
+    const start = Math.max(0, Math.floor((key.at + own.next() * 0.012) * rate)), stop = Math.min(total, Math.floor((key.at + key.dur) * rate)), fade = Math.floor(HANDOVER * rate), round = pipe.to - pipe.from
+    let at = pipe.start
+    const put = (i: number, y: number) => { out.left[i] += y * gl; out.right[i] += y * gr }
+    for (let i = start; i < stop; i++) { put(i, read4(x, at) * g); at += pace; if (at >= pipe.to) at -= round }
+    // The key is let go. The dying sound begins at the same point of the wave, or the join would click.
+    let best = -Infinity, off = 0; const wave = rate / pipe.hz
+    for (let k = 0; k < 48; k++) { let s = 0; for (let j = 0; j < 40; j++) s += read4(x, at + (j / 40) * wave * 2) * read4(x, pipe.release + (k / 48) * wave + (j / 40) * wave * 2); if (s > best) { best = s; off = (k / 48) * wave } }
+    // A pipe let go before it has filled the room leaves less behind.
+    const full = Math.min(1, 0.35 + (stop - start) / rate / 0.4)
+    let dying = pipe.release + off; const last = Math.min(total, stop + Math.floor((RELEASE - wave / rate - 0.01) * rate / pace))
+    for (let i = stop; i < last; i++) { const u = Math.min(1, (i - stop) / fade); put(i, (read4(x, dying) * u * full + (u < 1 ? read4(x, at) * (1 - u) : 0)) * g); dying += pace; at += pace; if (at >= pipe.to) at -= round }
   }
   return out
 }
@@ -136,8 +139,8 @@ export function setting(chant: Pick<Chant, 'doh'>, line: Line, manner: Manner, s
   return { keys, length: length + rest }
 }
 
-export function organLine(chant: Pick<Chant, 'doh'>, line: Line, manner: Manner, rate: number, seed = 1): Phrase {
-  const s = setting(chant, line, manner, seed), out = pipes(s.keys, s.length + 0.8, rate, seed), g = db(-17)
+export function organLine(chant: Pick<Chant, 'doh'>, line: Line, manner: Manner, rate: number, bank: Bank, seed = 1): Phrase {
+  const s = setting(chant, line, manner, seed), out = pipes(s.keys, s.length + 0.8, rate, bank), g = db(-11)
   for (const x of [out.left, out.right]) for (let i = 0; i < x.length; i++) x[i] *= g
   return { ...out, length: s.length }
 }

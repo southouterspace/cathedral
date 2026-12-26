@@ -11,9 +11,10 @@ let stopLast: (() => void) | null = null
 export function listen(sound: Required<BellSound>, bells: Bell[], how: How, open: number, ended: () => void): () => void {
   stopLast?.()
   let over = false
+  // The sound dies away by itself, about 9 seconds after its last stroke. The button follows.
   const p = sound.previewBells(bells, how, open)
   const stop = () => { if (over) return; over = true; clearTimeout(timer); p.stop(); if (stopLast === stop) stopLast = null; ended() }
-  const timer = setTimeout(stop, how === 'one' ? 6000 : how === 'each' ? 5000 + bells.length * 1000 : 13000)
+  const timer = setTimeout(stop, how === 'one' ? 9500 : 20000)
   stopLast = stop
   return stop
 }

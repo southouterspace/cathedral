@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { bell, BELLS } from './bells'
+import { beat, FOUR, OCCASIONS, sample, strokes, type Bell, type Occasion, type Stroke } from './bells'
 import { CHANTS, interval, pitch, read, sing } from './chants'
-import { rms } from './dsp'
-import { echo, echoTimes, type Space } from './echo'
-import { sounds, word } from './latin'
-import { discant, droneFor, mannerFor, organLine, pure, setting } from './organ'
+import { chance, rms, stereo } from './dsp'
+import { echo, echoTimes, minster, type Space } from './echo'
+import { discant, droneFor, mannerFor, organLine, pure, setting, stock } from './organ'
+import ORGAN from './recorded/organ.json'
+import { clapper } from './recordings'
 import { DEFAULT_SPACE, hear, Sound, spotsFor } from './Sound'
-import { step } from './steps'
-import { chantLine, LEAD_IN } from './voice'
+import { CREDITS } from './credits'
+import { SONGS } from './songs'
 import type { Render } from './worker'
 
 const RATE = 24000, SPOKEN = CHANTS.flatMap(c => c.verses.flatMap((v, i) => read(v, c.clef).map((line, l) => ({ c, i, l, line }))))
@@ -36,29 +37,23 @@ describe('chants', () => {
     for (const v of count('pange-lingua')) expect(v).toEqual([8, 7, 8, 7, 8, 7])
   })
   test('stay where men can sing', () => { for (const { c, line } of SPOKEN) for (const n of sing(line).notes) { const hz = c.doh * pitch(n.step, n.flat); expect(hz).toBeGreaterThan(95); expect(hz).toBeLessThan(300) } })
-  test('have words that can all be pronounced', () => { for (const c of CHANTS) for (const v of c.verses) for (const s of text(v).split(/\s+/)) expect(s).toMatch(/^([a-záéíóúý]+|[,;:]+)$/); for (const { line } of SPOKEN) for (const s of line.syllables) expect(sounds(s.text).vowels.length).toBeGreaterThan(0) })
+  test('have words that can all be pronounced', () => { for (const c of CHANTS) for (const v of c.verses) for (const s of text(v).split(/\s+/)) expect(s).toMatch(/^([a-záéíóúý]+|[,;:]+)$/) })
   test('a misprint is reported', () => expect(() => read('ve(e)ni(q)', 4)).toThrow())
 })
 
-describe('Latin', () => {
-  test.each([['cae', ['t', 'sh'], ['e']], ['sce', ['sh'], ['e']], ['gi', ['d', 'sh'], ['i']], ['gnus', ['n', 'y'], ['u']], ['qui', ['k', 'w'], ['i']], ['guis', ['g', 'w'], ['i']], ['chri', ['k', 'r'], ['i']], ['je', ['y'], ['e']], ['quum', ['k', 'w'], ['u']], ['quae', ['k', 'w'], ['e']], ['lau', ['l'], ['a', 'u']], ['ho', [], ['o']], ['ia', ['y'], ['a']], ['cor', ['k'], ['o']]] as const)('%s', (s, onset, vowels) => expect(sounds(s)).toMatchObject({ onset, vowels }))
-  test('ti before a vowel is tsi, but not after s', () => { expect(word(['grá', 'ti', 'a'])[1].onset).toEqual(['t', 's']); expect(word(['hós', 'ti', 'a'])[1].onset).toEqual(['t']) })
-})
-
-describe('voices', () => {
-  const c = CHANTS[0], line = read(c.verses[0], c.clef)[1]
-  test('sing the written notes in tune', () => {
-    const p = chantLine(c, line, 'men', RATE), notes = sing(line).notes.filter(n => n.dur > 0.4)
-    // The lowest overtones carry the pitch, whichever of them the vowel favours.
-    for (const n of notes) { const hz = c.doh * pitch(n.step, n.flat), from = LEAD_IN + n.at + 0.12, to = LEAD_IN + n.at + n.dur - 0.08; expect(Math.abs(heard(p.left, hz * 2, from, to))).toBeLessThanOrEqual(25) }
-  })
-  test('keep a steady strength and never clip', () => {
-    for (const who of ['cantors', 'left', 'men', 'all'] as const) { const p = chantLine(c, line, who, RATE), both = Math.hypot(rms(p.left), rms(p.right)); expect(both).toBeGreaterThan(0.08); expect(both).toBeLessThan(0.3); for (const v of p.left) if (!(Math.abs(v) < 1)) throw new Error(`peak ${v}`) }
-  })
-  test('begin and end in silence', () => { const p = chantLine(c, line, 'all', RATE); expect(Math.abs(p.left[0])).toBeLessThan(1e-4); expect(rms(p.left, p.left.length - 200)).toBeLessThan(2e-3) })
-})
+/** Stands in for the recorded pipes: a plain tone at each pipe's pitch, so that places and pitches can be checked exactly. */
+const BANK = (() => {
+  const rows = Object.values(ORGAN).flat(), x = new Float32Array(Math.ceil((Math.max(...rows.map(r => r[4])) + 0.8) * RATE))
+  for (const [hz, start, , to, release] of rows) for (const [from, end] of [[start, to + 0.02], [release, release + 0.62]]) for (let i = Math.ceil(from * RATE); i < end * RATE; i++) x[i] = 0.5 * Math.sin((2 * Math.PI * hz * i) / RATE)
+  return stock(x, 0, RATE)
+})()
 
 describe('organ', () => {
+  test('every pipe is where the list says, at a pitch near its key', () => { for (const row of Object.values(ORGAN)) row.forEach(([hz, start, from, to, release, gain], i) => { expect(start < from && from + 0.3 < to && to < release && gain > 0).toBe(true); if (i) expect(hz / row[i - 1][0]).toBeGreaterThan(1.1) }) })
+  test('a long note goes round without a click, and dies when the key is let go', () => {
+    const p = organLine(CHANTS[2], read(CHANTS[2].verses[0], 4)[0], 'chorale', RATE, BANK), x = p.left; let jump = 0; for (let i = 1; i < x.length; i++) jump = Math.max(jump, Math.abs(x[i] - x[i - 1]))
+    expect(jump).toBeLessThan(0.4); expect(rms(x, x.length - 400)).toBeLessThan(1e-3)
+  })
   test('the upper voice always meets the chant on a pure consonance', () => {
     for (const { line } of SPOKEN) { const t = line.syllables.flatMap(s => s.notes); discant(t, 5, () => 6).forEach((run, i) => { expect(pure(pitch(t[i].step, t[i].flat), pitch(run[0].step, run[0].flat))).toBe(true); for (let k = 1; k < run.length; k++) expect(Math.abs(run[k].step - run[k - 1].step)).toBe(1) }) }
   })
@@ -68,24 +63,39 @@ describe('organ', () => {
   test('fifths are pure and never a tritone', () => { for (const { c, line } of SPOKEN) { const { keys } = setting(c, line, 'plenum', 1); for (const a of keys) for (const b of keys) if (a !== b && a.rank === 'great' && a.at === b.at && b.level === 0.3 && a.level === 0.6) expect(pure(a.hz, b.hz) || b.at === 0).toBe(true) } })
   test('the drone stays in the bass', () => { for (const { c, line } of SPOKEN) { const hz = droneFor(c.doh, line); expect(hz).toBeGreaterThanOrEqual(46); expect(hz).toBeLessThanOrEqual(92) } })
   test('sounds the written pitch, and grows to the last verse', () => {
-    const c = CHANTS[2], line = read(c.verses[0], c.clef)[0], level = (m: ReturnType<typeof mannerFor>) => rms(organLine(c, line, m, RATE).left)
-    const p = organLine(c, line, 'chorale', RATE), n = sing(line, 0.62).notes[0]
+    const c = CHANTS[2], line = read(c.verses[0], c.clef)[0], level = (m: ReturnType<typeof mannerFor>) => rms(organLine(c, line, m, RATE, BANK).left)
+    const p = organLine(c, line, 'chorale', RATE, BANK), n = sing(line, 0.62).notes[0]
     expect(Math.abs(heard(p.left, c.doh * pitch(n.step), 0.2, n.dur))).toBeLessThanOrEqual(5)
     expect(level('plenum')).toBeGreaterThan(level('chorale')); expect([0, 1, 2, 3].map(v => mannerFor(v, 4))).toEqual(['chorale', 'organum', 'chorale', 'plenum'])
   })
 })
 
 describe('bells', () => {
-  const b = bell(BELLS[0].hz, RATE, 1, 8), hz = BELLS[0].hz
-  test('ring with a hum an octave down and a minor third', () => {
-    for (const r of [0.506, 0.993, 1.187, 2]) expect(tone(b.left, hz * r, 0.1, 2.1) * 1).toBeGreaterThan(5 * tone(b.left, hz * r * 1.1, 0.1, 2.1))
-    expect(interval(1, 1.187)).toBeGreaterThan(290); expect(interval(1, 1.187)).toBeLessThan(302)
+  const ring: Bell[] = Array.from({ length: 7 }, (_, i) => ({ diameter: 2.4 - i * 0.25, mass: 9000 / (i + 1), hz: 200 * 1.12 ** i, period: i === 2 ? 0 : 2.6 - i * 0.2, x: 0, y: 40, z: 0 }))
+  const take = (why: Occasion, bells = ring, n = 400) => { const out: Stroke[] = []; for (const s of strokes(bells, why, chance(3))) { out.push(s); if (out.length === n) break } return out }
+  test('strokes come in order, on bells that exist, for every occasion and any number of bells', () => {
+    for (const why of Object.keys(OCCASIONS) as Occasion[]) for (const n of [1, 2, 3, 7]) { const s = take(why, ring.slice(0, n)); expect(s.length).toBe(400); s.forEach((k, i) => { expect(k.at).toBeGreaterThanOrEqual(i ? s[i - 1].at : 0); expect(k.bell).toBeLessThan(n); expect(k.hit > 0 && k.hit <= 1).toBe(true) }) }
+    expect([...strokes([], 'feast', chance(1))]).toEqual([])
   })
-  test('lose their high notes first', () => { const kept = (r: number) => tone(b.left, hz * r, 3.5, 5.5) / tone(b.left, hz * r, 0.05, 2.05); expect(kept(0.506)).toBeGreaterThan(3 * kept(3.02)) })
+  test('ring as the period did', () => {
+    const who = (why: Occasion) => new Set(take(why).map(s => s.bell)), groups = (s: Stroke[], gap: number) => s.reduce<number[]>((g, k, i) => { if (i && k.at - s[i - 1].at < gap) g[g.length - 1]++; else g.push(1); return g }, [])
+    expect(who('hours').size).toBe(1); expect(who('mass').size).toBe(2); expect(who('feast').size).toBe(7); expect([...who('elevation')]).toEqual([0]); expect([...who('angelus')]).toEqual([0])
+    expect(groups(take('angelus', ring, 9), 9)).toEqual([3, 3, 3]); expect(take('feast')[0].bell).toBe(6); expect(take('tolling').slice(0, 3).map(s => s.bell)).toEqual([0, 0, 0])
+  })
+  test('a heavy bell keeps its own slow time, and one that hangs still is struck', () => { const s = take('feast').filter(k => k.bell === 0).slice(12), gap = (s.at(-1)!.at - s[0].at) / (s.length - 1); expect(gap).toBeCloseTo(2.6, 1); expect(beat(ring[2])).toBeGreaterThan(1) })
+  test('a hearing lasts about ten seconds', () => { for (const how of ['one', 'peal', 'each'] as const) { const s = [...sample(ring, how, chance(1))]; expect(s.length).toBeGreaterThan(2); expect(s.at(-1)!.at).toBeLessThan(11) } expect(new Set([...sample(ring, 'each', chance(1))].map(s => s.bell)).size).toBe(7) })
 })
+
+test('the click that marks a recording is found', () => { const x = new Float32Array(48000); x[5290] = 0.9; x[20000] = 1; expect(clapper({ getChannelData: () => x, sampleRate: 48000 } as unknown as AudioBuffer)).toBeCloseTo(5290 / 48000 - 0.1, 6) })
 
 describe('echo', () => {
   const fall = (x: Float32Array, from: number, to: number) => { let s = 0; const e = new Float64Array(x.length); for (let i = x.length - 1; i >= 0; i--) { s += x[i] * x[i]; e[i] = 10 * Math.log10(s + 1e-20) } const a = e.findIndex(v => v < e[0] + from), b = e.findIndex(v => v < e[0] + to); return ((b - a) / RATE) * (60 / (from - to)) }
+  test('the Minster’s echo takes on the time of the building, without a break', () => {
+    const c = chance(5), real = stereo(5.6, RATE); for (const e of [real.left, real.right]) for (let i = 0; i < e.length; i++) e[i] = c.spread() * Math.exp((-6.91 * i) / RATE / 7.6)
+    const e = minster(real, DEFAULT_SPACE, RATE), t = fall(e.left, -5, -35); expect(t).toBeGreaterThan(5); expect(t).toBeLessThan(10)
+    const small = minster(real, { volume: 6000, surface: 3000, length: 14, height: 34 }, RATE); expect(fall(small.left, -5, -35)).toBeLessThan(t * 0.75)
+    for (let s = 4; s < 6; s += 0.25) { const a = rms(e.left, s * RATE, (s + 0.25) * RATE), b = rms(e.left, (s + 0.25) * RATE, (s + 0.5) * RATE); expect(b / a).toBeGreaterThan(0.6); expect(b / a).toBeLessThan(1.05) }
+  })
   test('gives the times published for Notre-Dame', () => { const t = echoTimes(DEFAULT_SPACE); [8.5, 8, 7.5, 6, 4.5, 2.7].forEach((want, i) => expect(Math.abs(t[i] / want - 1)).toBeLessThan(0.2)) })
   test('really dies away in that time', () => { const t = fall(echo(DEFAULT_SPACE, RATE).left, -5, -35); expect(t).toBeGreaterThan(5); expect(t).toBeLessThan(9) })
   test('is longer in a larger building, and never absurd', () => {
@@ -96,7 +106,10 @@ describe('echo', () => {
   test('is equally strong in both ears but not the same', () => { const e = echo(DEFAULT_SPACE, RATE); let same = 0, l = 0; e.left.forEach((v, i) => { same += v * e.right[i]; l += v * v }); expect(l).toBeCloseTo(1, 3); expect(Math.abs(same)).toBeLessThan(0.35) })
 })
 
-test('no two footsteps are alike, and all end in silence', () => { const a = step('stone', RATE, 0), b = step('stone', RATE, 1); expect(rms(a.left.map((v, i) => v - b.left[i]))).toBeGreaterThan(0.001); for (const f of ['stone', 'grass'] as const) expect(Math.abs(step(f, RATE, 3).left.at(-1)!)).toBeLessThan(1e-3) })
+test('every recording is there and its makers are named', () => {
+  for (const s of SONGS) { expect(s.clips.length).toBeGreaterThan(0); for (const c of s.clips) { expect(c.url).toMatch(/mp3/); expect(c.next).toBeGreaterThan(3) } }
+  expect(CREDITS.filter(c => c.what === 'Chant').length).toBe(SONGS.length); for (const c of CREDITS) { expect(c.source).toMatch(/^https:/); expect(c.licence).not.toMatch(/NC|ND/); expect(c.by && c.changes).toBeTruthy() }
+})
 
 describe('hearing', () => {
   const at = spotsFor(DEFAULT_SPACE), h = (k: 'chant' | 'organ' | 'bells', x: number, z: number, inside: number, yaw = 0) => hear(k, { x, z, inside, yaw }, at[k], DEFAULT_SPACE)
@@ -107,9 +120,9 @@ describe('hearing', () => {
 
 /** Just enough of a browser's sound to follow what is asked of it. */
 function browser() {
-  const played: { kind: string; at: number }[] = [], nodes: Record<string, unknown>[] = []
+  const played: { kind: string; at: number; pace: number }[] = [], nodes: Record<string, unknown>[] = []
   const param = () => { const p = { value: 0, target: NaN, setTargetAtTime: (v: number) => { if (!Number.isFinite(v)) throw new TypeError('not finite'); p.target = v }, setValueAtTime: () => {}, linearRampToValueAtTime: () => {} }; return p }
-  const node = (kind: string) => { const n: Record<string, unknown> = { kind, gain: param(), frequency: param(), Q: param(), pan: param(), playbackRate: param(), connect: (d: unknown) => d, disconnect: () => {}, start: (at: number) => played.push({ kind: 'buffer', at }) }; nodes.push(n); return n }
+  const node = (kind: string) => { const n: Record<string, unknown> = { kind, gain: param(), frequency: param(), Q: param(), pan: param(), playbackRate: param(), connect: (d: unknown) => d, disconnect: () => {}, start: (at: number) => played.push({ kind: 'buffer', at, pace: (n.playbackRate as { value: number }).value }) }; nodes.push(n); return n }
   const born = Date.now(); let held = 0, state = 'suspended'
   const ctx = {
     sampleRate: 8000, destination: node('out'), get state() { return state }, get currentTime() { return state === 'running' ? (Date.now() - born) / 1000 : held },
@@ -119,7 +132,8 @@ function browser() {
   }
   const asked: { job: string; args: unknown[] }[] = []
   const render = (async (job: string, _rate: number, ...args: unknown[]) => { asked.push({ job, args }); const left = new Float32Array(40000), right = new Float32Array(40000); return { left, right, length: 4 } }) as unknown as Render
-  return { sound: new Sound({ context: () => ctx as unknown as AudioContext, render }), asked, played, nodes, ctx }
+  const fetched: string[] = [], load = async (url: string) => { fetched.push(url); return { duration: 20, sampleRate: 8000, numberOfChannels: 2, getChannelData: () => new Float32Array(2000) } as unknown as AudioBuffer }
+  return { sound: new Sound({ context: () => ctx as unknown as AudioContext, render, load }), asked, fetched, load, played, nodes, ctx }
 }
 
 describe('Sound', () => {
@@ -129,25 +143,34 @@ describe('Sound', () => {
     const b = browser(); b.sound.setSpace(DEFAULT_SPACE); b.sound.setPlace({ x: 0, z: 0, inside: 1 }); b.sound.play('chant', true, 0.5); b.sound.footstep(); b.sound.stop()
     expect(b.nodes.length).toBe(1)
     await b.sound.start(); await vi.advanceTimersByTimeAsync(1000)
-    expect(b.asked.some(a => a.job === 'chant')).toBe(true); expect(b.asked.some(a => a.job === 'organ')).toBe(false)
+    expect(b.fetched).toContain(SONGS[0].clips[0].url); expect(b.asked.some(a => a.job === 'organ')).toBe(false)
   })
-  test('goes through every line of a chant in order, then on to the next', async () => {
-    const b = browser(), seen: string[] = []; b.sound.onPlaying = p => seen.push(p ? `${p.id} ${p.verse}` : 'end')
-    await b.sound.start(); b.sound.play('chant', true); await vi.advanceTimersByTimeAsync(140000)
-    const lines = b.asked.filter(a => a.job === 'chant').map(a => (a.args as number[]).join())
-    expect(new Set(lines).size).toBe(lines.length); expect(lines.slice(0, 5)).toEqual(['0,0,0', '0,0,1', '0,0,2', '0,0,3', '0,1,0'])
-    expect(seen.slice(0, 5)).toEqual(['veni-creator 1', 'veni-creator 2', 'veni-creator 3', 'veni-creator 4', 'kyrie 1'])
-    b.sound.play('chant', false); expect(seen.at(-1)).toBe('end')
-    const n = b.asked.length; await vi.advanceTimersByTimeAsync(30000); expect(b.asked.length).toBe(n)
+  test('sings every stretch of a song in order, with the singers named, then goes on to the next', async () => {
+    const b = browser(), seen: string[] = []; b.sound.onPlaying = p => { seen.push(p ? `${p.id} ${p.verse}` : 'end'); if (p) expect(p.credit).toMatch(/CC|domain/) }
+    const all = SONGS.flatMap(s => s.clips.map((c, i) => ({ url: c.url, say: `${s.id} ${i + 1}`, next: c.next })))
+    await b.sound.start(); b.sound.play('chant', true); await vi.advanceTimersByTimeAsync((all.slice(0, 6).reduce((t, c) => t + c.next, 0) + 30) * 1000)
+    expect(seen.slice(0, 6)).toEqual(all.slice(0, 6).map(c => c.say)); expect(b.fetched.filter(u => all.some(c => c.url === u)).slice(0, 6)).toEqual(all.slice(0, 6).map(c => c.url))
+    b.sound.play('chant', false); expect(seen.at(-1)).toBe('end'); await vi.advanceTimersByTimeAsync(1000); const n = b.fetched.length; await vi.advanceTimersByTimeAsync(60000); expect(b.fetched.length).toBe(n)
+  })
+  test('the organ alone goes through its chants line by line', async () => {
+    const b = browser(); await b.sound.start(); b.sound.play('organ', true); await vi.advanceTimersByTimeAsync(140000)
+    const lines = b.asked.filter(a => a.job === 'organ').map(a => (a.args as number[]).slice(0, 3).join()); expect(new Set(lines).size).toBe(lines.length); expect(lines.slice(0, 5)).toEqual(['0,0,0', '0,0,1', '0,0,2', '0,0,3', '0,1,0']); expect(lines).toContain('1,0,0')
+    expect(b.asked.filter(a => a.job === 'pipes').length).toBe(1)
   })
   test('one line that fails is passed over, and a broken worker is not asked for ever', async () => {
     const hush = vi.spyOn(console, 'error').mockImplementation(() => {}), b = browser(); let asked = 0
-    const bad = new Sound({ context: () => b.ctx as unknown as AudioContext, render: (async (job: string) => { if (job === 'chant') asked++; throw new Error('no') }) as unknown as Render })
-    await bad.start(); bad.play('chant', true); await vi.advanceTimersByTimeAsync(60000); expect(asked).toBeGreaterThan(1); expect(asked).toBeLessThan(6); hush.mockRestore()
+    const bad = new Sound({ context: () => b.ctx as unknown as AudioContext, load: b.load, render: (async (job: string) => { if (job === 'organ') asked++; if (job !== 'pipes') throw new Error('no') }) as unknown as Render })
+    await bad.start(); bad.play('organ', true); await vi.advanceTimersByTimeAsync(60000); expect(asked).toBeGreaterThan(1); expect(asked).toBeLessThan(6); hush.mockRestore()
   })
-  test('with both on, the organ gives out the verse and the choir sings it', async () => {
-    const b = browser(); await b.sound.start(); b.sound.play('chant', true); b.sound.play('organ', true); await vi.advanceTimersByTimeAsync(40000)
-    const order = b.asked.filter(a => a.job === 'chant' || a.job === 'organ').slice(1).map(a => a.job[0]).join(''); expect(order).toMatch(/^o(cccc)oc/)
+  test('a walk without the recordings still has an echo, and a song that cannot be fetched is not asked for ever', async () => {
+    const hush = vi.spyOn(console, 'error').mockImplementation(() => {}), b = browser(); let tries = 0
+    const lost = new Sound({ context: () => b.ctx as unknown as AudioContext, render: (async (job: string) => { b.asked.push({ job, args: [] }); return stereo(1, 8000) }) as unknown as Render, load: async () => { tries++; throw new Error('404') } })
+    await lost.start(); lost.play('chant', true); lost.play('bells', true); lost.footstep(); await vi.advanceTimersByTimeAsync(120000); expect(tries).toBeLessThan(9); expect(b.asked.some(a => a.job === 'echo')).toBe(true); hush.mockRestore()
+  })
+  test('with both on, the organ gives out the melody at the singers’ pitch and the choir sings', async () => {
+    const b = browser(), seen: string[] = []; b.sound.onPlaying = p => { if (p) seen.push(`${p.by} ${p.id}`) }
+    await b.sound.start(); b.sound.play('organ', true); b.sound.play('chant', true); await vi.advanceTimersByTimeAsync(30000)
+    const s = SONGS[0]; expect(seen.slice(-2)).toEqual([`organ ${s.id}`, `chant ${s.id}`]); expect(b.asked.filter(a => a.job === 'organ').at(-1)!.args.at(-1)).toBe(s.organ!.doh)
   })
   test('builds only the newest echo, and not the same one twice', async () => {
     const b = browser(); await b.sound.start(); await vi.advanceTimersByTimeAsync(500)
@@ -165,7 +188,18 @@ describe('Sound', () => {
   test('bells join one by one and are left to die away', async () => {
     const b = browser(); await b.sound.start(); await vi.advanceTimersByTimeAsync(100); b.sound.play('bells', true); await vi.advanceTimersByTimeAsync(3000)
     const early = b.played.length; await vi.advanceTimersByTimeAsync(3000); expect(early).toBeLessThanOrEqual(3); expect(early).toBeGreaterThan(0)
-    await vi.advanceTimersByTimeAsync(14000); b.sound.play('bells', false); await vi.advanceTimersByTimeAsync(1500); const n = b.played.length; await vi.advanceTimersByTimeAsync(20000); expect(b.played.length).toBe(n); expect(n).toBeGreaterThan(25)
+    await vi.advanceTimersByTimeAsync(22000); b.sound.play('bells', false); await vi.advanceTimersByTimeAsync(1500); const n = b.played.length; await vi.advanceTimersByTimeAsync(20000); expect(b.played.length).toBe(n); expect(n).toBeGreaterThan(25)
+  })
+  test('a new set of bells takes over with its own pitches, and an empty one is silent', async () => {
+    const b = browser(), bells = FOUR.map((f, i) => ({ ...f, x: i, y: 50, z: 60 })); await b.sound.start(); b.sound.play('bells', true); await vi.advanceTimersByTimeAsync(6000)
+    b.sound.setBells({ bells: [{ ...bells[0], hz: 185 }], open: 1 }); await vi.advanceTimersByTimeAsync(2500); const low = b.played.at(-1)!.pace
+    b.sound.setBells({ bells: [{ ...bells[0], hz: 370 }], open: 0.5 }); await vi.advanceTimersByTimeAsync(2500); expect(b.played.at(-1)!.pace).not.toBeCloseTo(low, 2)
+    b.sound.setBells({ bells: [], open: 1 }); const n = b.played.length; await vi.advanceTimersByTimeAsync(20000); expect(b.played.length).toBe(n)
+  })
+  test('bells can be tried before the sound is switched on, and stopped', async () => {
+    const b = browser(), bells = FOUR.map(f => ({ ...f, x: 0, y: 0, z: 0 })); const t = b.sound.previewBells(bells, 'peal'); await vi.advanceTimersByTimeAsync(4000); expect(b.played.length).toBeGreaterThan(4); t.stop()
+    const n = b.played.length; await vi.advanceTimersByTimeAsync(8000); expect(b.played.length).toBe(n); expect(b.ctx.state).toBe('suspended')
+    b.sound.previewBells(bells, 'one'); b.sound.previewBells(bells.slice(1), 'one'); await vi.advanceTimersByTimeAsync(20000); expect(b.played.length).toBe(n + 3); expect(b.ctx.state).toBe('suspended')
   })
   test('stop rests the machine, and start takes up again', async () => {
     const b = browser(); await b.sound.start(); b.sound.play('organ', true); await vi.advanceTimersByTimeAsync(5000); b.sound.stop(); await vi.advanceTimersByTimeAsync(3000); expect(b.ctx.state).toBe('suspended')

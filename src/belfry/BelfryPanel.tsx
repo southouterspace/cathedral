@@ -1,5 +1,5 @@
 import { DialRoot, useDialKit, type DialConfig } from 'dialkit'
-import { FieldLabel } from '@ui-sdk/react/field'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Switch } from '@ui-sdk/react/switch'
@@ -140,12 +140,12 @@ export function BelfryPanel({ value, towers, onChange, onPreview, sound }: Belfr
 
       {step === 'bells' && <table className="ring"><caption>The ring</caption><thead><tr><th>Note</th><th>Width, m</th><th>Weight</th><th>Tower</th>{sounds && <th />}</tr></thead><tbody>{ring.map((b, i) => <tr key={i}>
         <td>{b.note}</td>
-        <td><NumberInput value={Math.round(b.diameter * 100) / 100} step={0.01} onValueCommit={v => { if (v === null || Math.abs(v - b.diameter) < 0.006) return; const w = ring.map(x => Math.round(x.diameter * 100) / 100); w[i] = clampBelfry('largest', v); choose({ ...value, tuning: 'own', own: w.sort((x, y) => y - x) }) }}><FieldLabel className="unseen">{`Width of bell ${i + 1}`}</FieldLabel><NumberInputGroup><NumberInputControl /></NumberInputGroup></NumberInput></td>
+        <td><Field><NumberInput value={Math.round(b.diameter * 100) / 100} step={0.01} onValueCommit={v => { if (v === null || Math.abs(v - b.diameter) < 0.006) return; const w = ring.map(x => Math.round(x.diameter * 100) / 100); w[i] = clampBelfry('largest', v); choose({ ...value, tuning: 'own', own: w.sort((x, y) => y - x) }) }}><FieldLabel className="unseen">{`Width of bell ${i + 1}`}</FieldLabel><NumberInputGroup><NumberInputControl /></NumberInputGroup></NumberInput></Field></td>
         <td>{tonnes(b.mass)}</td><td>{b.tower === 'north' ? 'North' : 'South'}</td>{sounds && <td><Listen id={`bell${i}`} d={value} how="one" from={i}>Hear</Listen></td>}
       </tr>)}</tbody></table>}
 
       {measures.some(k => k !== 'count') && <details className="exact"><summary>Exact values, past the usual range if you like</summary>{measures.filter(k => k !== 'count').map(k => { const v = value[k], beyond = v < RANGE[k][0] || v > RANGE[k][1]
-        return <NumberInput key={k} value={v} step={RANGE[k][2]} onValueCommit={x => { if (x !== null && x !== v) choose({ ...value, [k]: clampBelfry(k, x) }) }}><FieldLabel>{DIAL[k].label}</FieldLabel><NumberInputGroup><NumberInputControl /></NumberInputGroup><span className="unit">{DIAL[k].unit === 'm' ? `m, ${(v / PIED).toFixed(1)} pieds` : DIAL[k].unit}{beyond && <em>beyond the usual</em>}</span></NumberInput> })}</details>}
+        return <Field key={k}><NumberInput value={v} step={RANGE[k][2]} onValueCommit={x => { if (x !== null && x !== v) choose({ ...value, [k]: clampBelfry(k, x) }) }}><FieldLabel>{DIAL[k].label}</FieldLabel><NumberInputGroup><NumberInputControl /></NumberInputGroup><span className="unit">{DIAL[k].unit === 'm' ? `m, ${(v / PIED).toFixed(1)} pieds` : DIAL[k].unit}{beyond && <em>beyond the usual</em>}</span></NumberInput></Field> })}</details>}
 
       {fine.length > 0 && <details className="sound"><summary>{trouble.length ? `${fine.length} other checks are sound` : `All ${fine.length} checks are sound`}</summary>{fine.map(c => <p key={c.part}><b><i data-status="stands" />{c.label}</b> {c.why}</p>)}</details>}
 
