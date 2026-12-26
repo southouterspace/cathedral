@@ -148,9 +148,9 @@ export const DEFAULT: BayDesign = {
 
 /** Approximate bays, read from published sections. They calibrate the model; they are not surveys. */
 export const PRESETS: { id: string; name: string; note: string; design: BayDesign }[] = [
-  { id: 'quadratum', name: 'Ad quadratum', note: 'A bay grown from the square', design: DEFAULT },
+  { id: 'quadratum', name: 'Ad quadratum', note: 'A church grown from the square', design: DEFAULT },
   {
-    id: 'triangulum', name: 'Ad triangulum', note: 'A bay grown from the equilateral triangle',
+    id: 'triangulum', name: 'Ad triangulum', note: 'A church grown from the equilateral triangle',
     design: { ...DEFAULT, scheme: 'triangulum', naveSpan: 48, vaultRise: 1.35, lights: 3, foils: 6, glass: 'ruby', triforiumArches: 3 },
   },
   {
