@@ -1,0 +1,8 @@
+{
+  "name": "statue-tools",
+  "private": true,
+  "type": "module",
+  "description": "Build tool only: carves public/statues with Bob. The app does not depend on it.",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "meshoptimizer": "^1.0.0" }
+}
