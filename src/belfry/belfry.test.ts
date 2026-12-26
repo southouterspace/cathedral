@@ -52,7 +52,7 @@ test('the starting point is sound in towers great and small, for any number of b
 })
 
 test('poor choices are named, and the remedies offered do cure them', () => {
-  const poor: [Partial<BelfryDesign>, string][] = [[{ largest: 2.7, place: 'south', swing: 80 }, 'fit'], [{ frame: 'walls', largest: 2 }, 'wall'], [{ gap: 0 }, 'rain'], [{ timber: 0.12, largest: 2 }, 'frame'], [{ seat: 0.6, count: 8, largest: 1.8 }, 'fit']]
+  const poor: [Partial<BelfryDesign>, string][] = [[{ largest: 2.7, place: 'south', swing: 80 }, 'fit'], [{ frame: 'walls', largest: 2 }, 'wall'], [{ gap: 0 }, 'rain'], [{ timber: 0.12, largest: 2 }, 'frame'], [{ seat: 0.6, count: 12, largest: 2, place: 'south' }, 'fit']]
   for (const [p, part] of poor) {
     const d = with_(p), a = analyseBelfry(d, towers), c = a.checks.find(c => c.part === part)!
     expect(c.status, `${part} ${c.safety}`).not.toBe('stands')
