@@ -1,0 +1,10 @@
+.mosaic { display: grid; gap: 12px; }
+.mosaic > * { min-width: 0; margin: 0; }
+.mosaic .lead p { margin-bottom: 0; }
+.mosaic [data-slot='field-label'] { display: block; margin-bottom: 5px; color: var(--soft); font-size: 12px; }
+.mosaic q { display: block; margin: 3px 0; }
+.mosaic .after, .mosaic .note { color: var(--soft); font-size: 12px; } .mosaic .after { color: #c3cfdd; } .mosaic .note { margin-top: -6px; font-style: italic; }
+.mosaic .works { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.mosaic .works button { display: grid; align-content: start; gap: 5px; padding: 4px 4px 6px; text-align: center; font-size: 11.5px; line-height: 1.25; }
+.mosaic .works img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; display: block; background: #0f1724; }
+.mosaic .works button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); }

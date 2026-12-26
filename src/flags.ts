@@ -1,7 +1,7 @@
 /** Work lands on main switched off. `?flags=church` turns it on in this browser, `?flags=` turns it off again. Each flag brings the ones it is built on. */
 const KEY = 'cathedral.flags'
-const BRINGS: Record<string, string[]> = { church: ['bay'] }
-export function flag(name: 'bay' | 'church'): boolean {
+const BRINGS: Record<string, string[]> = { church: ['bay'], belfry: ['church', 'bay'] }
+export function flag(name: 'bay' | 'church' | 'belfry'): boolean {
   try {
     const asked = new URLSearchParams(location.search).get('flags')
     if (asked !== null) localStorage.setItem(KEY, asked)

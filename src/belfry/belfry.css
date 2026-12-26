@@ -9,9 +9,10 @@
 
 .belfry .view { position: sticky; top: -13px; z-index: 3; margin: 0 -13px; padding: 9px 13px 10px; background: #0f1724; border-block: 1px solid var(--line); }
 .belfry .view[data-trying='true'] { border-color: var(--gold); }
-.belfry .section { display: block; width: 100%; height: auto; max-height: 38vh; }
-.belfry .section.louvre { height: auto; background: #0f1724; border-radius: 8px; }
-.belfry figcaption { min-height: 62px; margin-top: 6px; } .belfry figcaption ul { list-style: none; margin: 1px 0 0; padding: 0; color: var(--soft); }
+.belfry .section { display: block; width: 100%; height: clamp(150px, 25vh, 230px); }
+.belfry .section.louvre { height: auto; aspect-ratio: 32 / 15; background: #0f1724; border-radius: 8px; }
+/* Drawing and words keep their height whatever is tried, or the option would slip from under the pointer. */
+.belfry figcaption { height: 78px; overflow: hidden; margin-top: 6px; } .belfry figcaption ul { list-style: none; margin: 1px 0 0; padding: 0; color: var(--soft); }
 .belfry li::before { content: '−'; display: inline-block; width: 13px; color: var(--risk); } .belfry li[data-good='true']::before { content: '+'; color: var(--stands); }
 .belfry .section text { font-size: .72px; fill: var(--soft); text-anchor: middle; } .belfry .louvre text { font-size: .125px; } .belfry .louvre .start { text-anchor: start; } .belfry .louvre .end { text-anchor: end; }
 
@@ -48,3 +49,5 @@
 .belfry .sound p { margin-bottom: 7px; } .belfry .sound b { color: var(--ink); }
 .belfry .limits { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .belfry .swings { animation: none; } }
+/* The verdict keeps clear of the wider panel. */
+.app:has(.belfry) .verdict { left: 240px; right: 424px; width: auto; max-width: none; translate: none; }

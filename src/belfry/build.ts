@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { MeshBuilder, type P2, type Vec3 } from '../build/mesh'
-import { merge, type Packed } from '../build/pack'
-import { LAYERS, PARTS, TONES, type SurfaceId } from '../build/stone'
+import { merge, toGeometry, type Packed } from '../build/pack'
+import type { Finish, Piece } from '../build/pieces'
+import { LAYERS, PARTS, TONES, type SurfaceId, type Tone } from '../build/stone'
 import { board, BOARD_THICK } from './analyse'
 import type { BelfryDesign, Tower } from './design'
 import { layout, type FrameLayout, type Seat } from './layout'
@@ -20,9 +21,8 @@ export interface BuiltBelfry {
   bells: HungBell[]
 }
 
-const kind = (surface: SurfaceId, tone: string) => { const t = (TONES as readonly string[]).indexOf(tone); return PARTS.indexOf('tower') + 32 * LAYERS.indexOf(surface) + 512 * (t < 0 ? TONES.indexOf('gold') : t) }
-/** Read when needed, because the bronze tone may be added to the list of tones later than this. */
-const OAK = () => kind('oak', 'oak'), LEAD = () => kind('lead', 'lead'), BRONZE = () => kind('web', 'bronze'), IRON = () => kind('web', 'iron')
+const kind = (surface: SurfaceId, tone: Tone) => PARTS.indexOf('tower') + 32 * LAYERS.indexOf(surface) + 512 * TONES.indexOf(tone)
+const OAK = kind('oak', 'oak'), LEAD = kind('lead', 'lead'), BRONZE = kind('web', 'bronze'), IRON = kind('web', 'iron')
 
 /** A squared timber from one point to another. `wide` is measured level, `deep` across it. */
 function beam(m: MeshBuilder, a: Vec3, b: Vec3, wide: number, deep = wide) {
@@ -64,7 +64,7 @@ function bellOf(d: BelfryDesign, s: Seat, tower: Tower['id']): HungBell {
   const ball = lip + 0.08 * D
   beam(iron, [0, lip + 0.72 * D, 0], [0, ball - 0.1 * D, 0], 0.035 * D); iron.lathe([[0, ball - 0.055 * D], [0.045 * D, ball - 0.03 * D], [0.06 * D, ball], [0.045 * D, ball + 0.035 * D], [0.018 * D, ball + 0.07 * D]], 0, 0, 14)
   const turn = s.way === 'z' ? new THREE.Matrix4().makeRotationY(-Math.PI / 2) : undefined
-  return { bell: s.bell, tower, metal: merge([{ g: cast.build(), kind: BRONZE(), at: turn }, { g: wood.build(), kind: OAK(), at: turn }, { g: iron.build(), kind: IRON(), at: turn }]), x: s.x, y: s.y, z: s.z, way: s.way, angle: s.hang.angle, period: s.hang.period }
+  return { bell: s.bell, tower, metal: merge([{ g: cast.build(), kind: BRONZE, at: turn }, { g: wood.build(), kind: OAK, at: turn }, { g: iron.build(), kind: IRON, at: turn }]), x: s.x, y: s.y, z: s.z, way: s.way, angle: s.hang.angle, period: s.hang.period }
 }
 
 function frameOf(m: MeshBuilder, d: BelfryDesign, f: FrameLayout) {
@@ -117,7 +117,7 @@ export function buildBelfry(d: BelfryDesign, towers: Tower[]): BuiltBelfry {
   for (const f of frames) if (f.seats.length) frameOf(wood, d, f)
   // An empty tower keeps its louvres too.
   for (const t of towers) louvresOf(boards, d, t)
-  return { stone: merge([{ g: wood.build(), kind: OAK() }, { g: boards.build(), kind: d.covering === 'lead' ? LEAD() : OAK() }]), bells: frames.flatMap(f => f.seats.map(s => bellOf(d, s, f.tower.id))) }
+  return { stone: merge([{ g: wood.build(), kind: OAK }, { g: boards.build(), kind: d.covering === 'lead' ? LEAD : OAK }]), bells: frames.flatMap(f => f.seats.map(s => bellOf(d, s, f.tower.id))) }
 }
 
 /** Where a bell leans `seconds` after it was at its furthest. A quarter turn of a cosine is close enough for the eye. */
@@ -134,3 +134,9 @@ export function atRest(b: BuiltBelfry): Packed {
   return out
 }
 const shifted = (q: HungBell): Packed => ({ ...q.metal, pos: q.metal.pos.map((v, i) => v + [q.x, q.y, q.z][i % 3]) })
+
+/** The same, piece by piece, for the still renderer, which gives each finish a material of its own. */
+export function piecesAtRest(b: BuiltBelfry): Piece[] {
+  const all = atRest(b)
+  return ([[OAK, 'timber'], [LEAD, 'lead'], [BRONZE, 'bronze'], [IRON, 'iron']] as [number, Finish][]).flatMap(([k, finish]) => { const idx = all.idx.filter(i => all.kind[i] === k); return idx.length ? [{ part: 'tower' as const, finish, geometry: toGeometry({ ...all, idx }) }] : [] })
+}

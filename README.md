@@ -27,6 +27,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/structure`: limit analysis of masonry. It searches for a line of thrust that stays inside the stone, in calm and in a storm. A margin of 1 is the edge of collapse.
 - `src/build`: turns a design into stone. Everything is generated; there are no imported models.
 - `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
+- `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
 
 ## What the structural model is, and is not

@@ -11,7 +11,7 @@ import { archPoints, ccw, foil, opening, planRose, planTracery, poly, rollProfil
 
 /** A place made for a statue: where it stands, which way it faces, how tall it may be, and who belongs there. */
 export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty'; at?: string }
-export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[] }
+export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[]; /** The belfry brings its own bells and louvres. */ hung?: boolean }
 
 const move = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)
 const square = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
@@ -308,7 +308,7 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
       for (const q of cs) {
         if (kind === 'blind') blindAt(p, planTracery(w * 0.8, foot, sp, 1.72, 2, 4, 0.12), half - t + 0.05, q)
         for (let i = 0; i < 2; i++) c.sweep(lift([[q - w * 0.8 - i * 0.16, foot], ...archPoints(w * 0.8 + i * 0.16, rise + i * 0.16, sp, 12, q), [q + w * 0.8 + i * 0.16, foot]], half), [1, 0, 0], rollProfile(0.11, 6))
-        if (kind === 'open') for (let v = foot + 0.4; v < sp; v += 0.62) { const o = p.get('tower', 'timber'), e: Vec3[] = [[half - 0.95, v + 0.55, q + w * 0.8], [half - 0.3, v, q + w * 0.8], [half - 0.3, v, q - w * 0.8], [half - 0.95, v + 0.55, q - w * 0.8]]; o.quad(e[0], e[1], e[2], e[3]); o.quad(e[3], e[2], e[1], e[0]) }
+        if (kind === 'open' && !y.hung) for (let v = foot + 0.4; v < sp; v += 0.62) { const o = p.get('tower', 'timber'), e: Vec3[] = [[half - 0.95, v + 0.55, q + w * 0.8], [half - 0.3, v, q + w * 0.8], [half - 0.3, v, q - w * 0.8], [half - 0.95, v + 0.55, q - w * 0.8]]; o.quad(e[0], e[1], e[2], e[3]); o.quad(e[3], e[2], e[1], e[0]) }
       }
       c.sweep([[half, y1, half], [half, y1, -half]], [0, 1, 0], [[-0.2, 0], [-0.08, 0.2], [0.1, 0.26], [0.24, 0]])
     })
@@ -334,7 +334,7 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
   stage(clear, mid, h * SLIM, Math.max(1, Math.round(d.belfryLights)), 'open')
   gallery(y, [[zc - h + 1.6, zc + h - 1.6]], g.arcadeTop + 0.55, g.triTop - 0.25, l.front, place, false)
   // A bell the height of a man, for the ear to know where the sound comes from.
-  if (!coarse) { const r = 1.05, by = clear + (mid - clear) * 0.45; p.get('fitting', 'gold').lathe([[r, by], [r * 0.93, by + 0.16], [r * 0.7, by + 0.6], [r * 0.58, by + 1.1], [r * 0.5, by + 1.45], [r * 0.2, by + 1.62], [0, by + 1.64]], xc, zc, 24); p.get('fitting', 'timber').box([xc - h * 0.8, by + 1.6, zc - 0.16], [xc + h * 0.8, by + 1.95, zc + 0.16]) }
+  if (!coarse && !y.hung) { const r = 1.05, by = clear + (mid - clear) * 0.45; p.get('fitting', 'gold').lathe([[r, by], [r * 0.93, by + 0.16], [r * 0.7, by + 0.6], [r * 0.58, by + 1.1], [r * 0.5, by + 1.45], [r * 0.2, by + 1.62], [0, by + 1.64]], xc, zc, 24); p.get('fitting', 'timber').box([xc - h * 0.8, by + 1.6, zc - 0.16], [xc + h * 0.8, by + 1.95, zc + 0.16]) }
   const top = mid, r = h * SLIM
   cut.box([xc - r, top - 0.3, zc - r], [xc + r, top, zc + r])
   if (l.spire > 2) {

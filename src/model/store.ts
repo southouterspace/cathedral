@@ -1,10 +1,12 @@
 import { FINISHES } from './finishes'
+import { readBelfry, type BelfryDesign } from '../belfry/design'
 import { DEFAULT, type BayDesign } from './params'
 import { readSaints, writeSaints } from './saints'
 
-export interface Version { id: string; name: string; at: number; design: BayDesign }
+export interface Version { id: string; name: string; at: number; design: BayDesign; belfry?: BelfryDesign }
 const KEY = 'cathedral.bay.v1'
-interface Saved { design: BayDesign; versions: Version[] }
+interface Saved { design: BayDesign; versions: Version[]; belfry?: BelfryDesign }
+const hungIn = (x: { belfry?: unknown } | null | undefined) => (x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {})
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
@@ -40,8 +42,8 @@ export function readDesign(x: unknown): BayDesign | null {
 export function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    const versions = Array.isArray(s?.versions) ? s.versions.flatMap(v => { const design = readDesign(v?.design); return design ? [{ id: String(v.id), name: String(v.name), at: Number(v.at) || 0, design }] : [] }) : []
-    return { design: readDesign(s?.design) ?? DEFAULT, versions }
+    const versions = Array.isArray(s?.versions) ? s.versions.flatMap(v => { const design = readDesign(v?.design); return design ? [{ id: String(v.id), name: String(v.name), at: Number(v.at) || 0, design, ...hungIn(v) }] : [] }) : []
+    return { design: readDesign(s?.design) ?? DEFAULT, versions, ...hungIn(s) }
   } catch { return { design: DEFAULT, versions: [] } }
 }
 export function save(s: Saved) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private browsing: the file download still works */ } }
@@ -50,7 +52,7 @@ export function download(name: string, blob: Blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
-export const toFile = (name: string, design: BayDesign) => new Blob([JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name, design }, null, 2)], { type: 'application/json' })
+export const toFile = (name: string, design: BayDesign, belfry?: BelfryDesign) => new Blob([JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name, design, belfry }, null, 2)], { type: 'application/json' })
 export function fromFile(text: string) {
-  try { const f = JSON.parse(text) as { design?: unknown; name?: unknown }; const design = readDesign(f.design); return design ? { name: typeof f.name === 'string' ? f.name : 'Opened design', design } : null } catch { return null }
+  try { const f = JSON.parse(text) as { design?: unknown; name?: unknown; belfry?: unknown }; const design = readDesign(f.design); return design ? { name: typeof f.name === 'string' ? f.name : 'Opened design', design, ...hungIn(f) } : null } catch { return null }
 }
