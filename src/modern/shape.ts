@@ -20,7 +20,7 @@ type Piece = { b: MeshBuilder; part: Part; surface: SurfaceId; tone: Tone }
 const kind = (p: Piece) => PARTS.indexOf(p.part) + 32 * LAYERS.indexOf(p.surface) + 512 * TONES.indexOf(p.tone)
 const steel = (id: ModernId) => MODERN[id].kind === 'steel'
 /** Steel is painted white, so that it gives back the light. */
-const toneOf = (id: ModernId): Tone => (id === 'glulam' ? 'oak' : id === 'porphyry' ? 'brick' : id === 'sandstone' ? 'sandstone' : steel(id) ? 'linen' : id === 'basalt' || id === 'granite' ? 'lead' : 'limestone')
+const toneOf = (id: ModernId): Tone => (id === 'glulam' ? 'oak' : id === 'porphyry' ? 'porphyry' : id === 'sandstone' ? 'sandstone' : steel(id) ? 'linen' : id === 'basalt' || id === 'granite' ? 'lead' : 'limestone')
 const skin = (id: ModernId): SurfaceId => (id === 'glulam' ? 'oak' : steel(id) ? 'web' : 'dressed')
 
 /**
@@ -296,6 +296,9 @@ export function buildModern(d: ModernDesign): ModernShape {
     })
     // Close the gap beside the transept, and the aisles' ends.
     add('aisle ends', [{ x: 0, z: p.west, turn: 0 }, { x: 0, z: p.east, turn: Math.PI }], (piece, glass) => { for (const s of [1, -1]) wall(piece('wall', 'dressed', 'limestone'), glass, edge - over, 0, d.aisleHeight + d.vaultBow * L * 0.5 + cap, thick, (x, y, t) => [s * (over + edge) / 2 + x, y, t], (gothic ? lancets : eyes)(edge - over, d.aisleHeight + d.vaultBow * L * 0.5 + cap)) })
+    // The aisle may end in the middle of a bay of the transept. Beyond its edge that bay has a wall of its own down to the ground.
+    const past = p.c + L * Math.ceil((edge - p.c) / L - 1e-6), low = d.aisleHeight
+    if (past - edge > 0.05 && past <= p.reach + 1e-6) add('transept returns', [0, Math.PI].map(turn => ({ x: 0, z: 0, turn })), (piece, glass) => { for (const s of [1, -1]) wall(piece('wall', 'dressed', 'limestone'), glass, past - edge, 0, low, thick, (x, y, t) => [(past + edge) / 2 + x, y, s * (over + t)], (gothic ? lancets : eyes)(past - edge, low)) })
     const strip = L / 2 - overhang(d)
     if (strip > 0.05) add('aisle strips', [0, Math.PI].map(turn => ({ x: 0, z: 0, turn })), piece => { const m = piece('aisle', 'dressed', 'limestone'), g = piece('floor', 'paving', 'paving'); for (const s of [1, -1]) { const [a, b] = s > 0 ? [over, p.c] : [-p.c, -over]; m.box([p.c - 0.01, d.aisleHeight, a], [edge, d.aisleHeight + cap, b]); floor(g, p.c, edge, a, b) } })
   }
@@ -335,7 +338,7 @@ export function buildModern(d: ModernDesign): ModernShape {
   const tall = d.towerHeight ? d.towerFrom : bellAt((f * Math.SQRT2) / c) + cap / 2
   add('crossing columns', legs.map(([x, z]) => ({ x, z, turn: 0 })), piece => {
     if (!points) { const m = piece('pier', 'web', tone); stem(m, [0, 0, 0], [0, tall, 0], 36, 1, () => legR); return }
-    const m = piece('pier', 'dressed', d.columnMaterial === 'glulam' ? 'oak' : 'brick'), h = d.height * Math.min(0.62, d.fork * 1.35), q = points + 4
+    const m = piece('pier', 'dressed', d.columnMaterial === 'glulam' ? 'oak' : 'porphyry'), h = d.height * Math.min(0.62, d.fork * 1.35), q = points + 4
     stem(m, [0, 0, 0], [0, h, 0], q * 10, 44, (s, t) => legR * twistedRadius(q, t, s) * (1 + 0.16 * Math.max(0, 1 - (s * h) / 1.2) ** 2)); knot(m, [0, h, 0], legR * 1.45, legR * 2.3, 32)
     stem(m, [0, h, 0], [0, tall, 0], q * 6, 28, (s, t) => legR * 0.86 * twistedRadius(q, t, s))
   })

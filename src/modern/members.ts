@@ -18,7 +18,7 @@ export function plan(d: ModernDesign) {
   for (let i = 0; i < west; i++) rows.push({ x: 0, z: c + L * (i + 0.5), turn: 0, aisles: d.aisleSpan > 0, open: d.aisleSpan <= 0 })
   for (let i = 0; i < east; i++) rows.push({ x: 0, z: -c - L * (i + 0.5), turn: 0, aisles: d.aisleSpan > 0, open: d.aisleSpan <= 0 })
   const inner = Math.max(0, Math.ceil((out - c) / L - 1e-6)), arm = inner + Math.max(0, Math.round(d.transept))
-  for (let i = 0; i < arm; i++) for (const s of [1, -1]) rows.push({ x: s * (c + L * (i + 0.5)), z: 0, turn: Math.PI / 2, aisles: false, open: c + L * (i + 0.5) >= out - 1e-6 })
+  for (let i = 0; i < arm; i++) for (const s of [1, -1]) rows.push({ x: s * (c + L * (i + 0.5)), z: 0, turn: Math.PI / 2, aisles: false, open: c + L * i >= out - 1e-6 })
   return { rows, c, west: c + west * L, east: -c - east * L, reach: c + arm * L, out }
 }
 /** Bays of the round apse: wedges about as wide at the columns as the nave's bays. */

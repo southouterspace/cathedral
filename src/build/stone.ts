@@ -5,7 +5,7 @@ export type SurfaceId = 'ashlar' | 'dressed' | 'web' | 'paving' | 'lead' | 'bric
 /** The order fixes each part's, surface's and colour's number in the packed geometry. */
 export const PARTS: Part[] = ['pier', 'arcade', 'triforium', 'window', 'wall', 'vault', 'flyer', 'buttress', 'roof', 'floor', 'aisle', 'tower', 'portal', 'rose', 'crossing', 'chapel', 'fitting', 'spire', 'figure']
 export const LAYERS: SurfaceId[] = ['ashlar', 'dressed', 'web', 'paving', 'lead', 'brick', 'oak']
-export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame', 'bronze'] as const
+export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame', 'bronze', 'porphyry'] as const
 export type Tone = (typeof TONES)[number]
 
 /** Finishes that bring their own colour, whatever the church is built of. */
