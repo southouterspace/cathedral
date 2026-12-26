@@ -141,7 +141,7 @@ const jesse = (g: Bench) => g.at(6, 46, () => {
 })
 
 /** The ark and the star were painted before the story needed them, and it calls them by other names. */
-const ART = { ...OWN, ...STORY, 'noe-ark': OWN.ark, 'star-of-jacob': OWN.magi }
+export const ART = { ...OWN, ...STORY, 'noe-ark': OWN.ark, 'star-of-jacob': OWN.magi }
 export type IconId = keyof typeof ART
 export const ICON_IDS = Object.keys(ART) as IconId[]
 
