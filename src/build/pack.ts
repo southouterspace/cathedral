@@ -39,17 +39,38 @@ export interface Ground { x: number; z: number; cell: number; w: number; h: numb
 /** A plain double of the whole building, already placed, for gathering bounced light and for feeling one's way about. */
 export interface Double { stone: Packed[]; glass: Packed[]; ground: Ground }
 
+/** The same mass in far fewer triangles: corners that fall in one small cube become one, and what vanishes is let go. */
+export function thin(p: Packed, cell: number): Packed {
+  const find = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], kind: number[] = [], idx: number[] = [], seen = new Set<string>()
+  const near = (v: number) => Math.round(v / cell), of = (i: number) => {
+    const a = i * 3, k = `${near(p.pos[a])},${near(p.pos[a + 1])},${near(p.pos[a + 2])},${p.kind[i]},${Math.round(p.nor[a])}${Math.round(p.nor[a + 1])}${Math.round(p.nor[a + 2])}`
+    let n = find.get(k); if (n === undefined) { n = kind.length; find.set(k, n); for (let j = 0; j < 3; j++) { pos.push(near(p.pos[a + j]) * cell); nor.push(p.nor[a + j]) } uv.push(p.uv[i * 2], p.uv[i * 2 + 1]); kind.push(p.kind[i]) }
+    return n
+  }
+  const same = (a: number, b: number) => pos[a * 3] === pos[b * 3] && pos[a * 3 + 1] === pos[b * 3 + 1] && pos[a * 3 + 2] === pos[b * 3 + 2]
+  for (let t = 0; t < p.idx.length; t += 3) {
+    const a = of(p.idx[t]), b = of(p.idx[t + 1]), c = of(p.idx[t + 2]); if (same(a, b) || same(b, c) || same(a, c)) continue
+    const k = [a, b, c].sort((x, y) => x - y).join(); if (seen.has(k)) continue
+    seen.add(k); idx.push(a, b, c)
+  }
+  return { pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), kind: new Float32Array(kind), idx: new Uint32Array(idx) }
+}
+
 /** The double of a building that is already packed, sorted into tracts so that a probe need draw only what it sees. */
 export function doubleOf(s: Shape): Double {
   type List = Parameters<typeof merge>[0]
   const CELL = 24, stone = new Map<string, List>(), glass = new Map<string, List>(), all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[] = []
+  // What stands on the floor is felt as it is, but light sees everything a little coarsely.
+  const cell = Math.min(1.6, Math.max(0.35, s.dims.a * 0.1))
   for (const [name, at] of Object.entries(s.places)) for (const [from, to] of [[s.stone, stone], [s.glass, glass]] as const) {
     if (!from[name] || name === 'tower') continue
-    const g = toGeometry(from[name])
+    const g = toGeometry(from[name]), q = thin(from[name], from === s.glass ? cell * 0.6 : cell), few = toGeometry(q)
+    if (!q.idx.length) continue
+    few.computeBoundingBox(); const mid = few.boundingBox!.getCenter(new THREE.Vector3())
     at.forEach((p, i) => {
-      const m = placeMatrix(p), k = `${Math.round(p.x / CELL)},${Math.round(p.z / CELL)}`, kind = from[name].kind[0]
+      const m = placeMatrix(p), c = mid.clone().applyMatrix4(m), k = `${Math.round(c.x / CELL)},${Math.round(c.z / CELL)}`, kind = from[name].kind[0]
       // The kinds of the stone are kept corner by corner; the glass all shares one.
-      ;(to.get(k) ?? to.set(k, []).get(k)!).push({ g, kind: to === glass ? kind + (i % HUES_IN(kind)) : from[name].kind, at: m }); if (to === stone) all.push({ g, at: m })
+      ;(to.get(k) ?? to.set(k, []).get(k)!).push({ g: few, kind: to === glass ? kind + (i % HUES_IN(kind)) : q.kind, at: m }); if (to === stone) all.push({ g, at: m })
     })
   }
   return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: feel(all, s.box) }
