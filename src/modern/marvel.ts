@@ -16,7 +16,7 @@ const neat = (v: number) => { const step = v < 0.1 ? 0.001 : v < 1 ? 0.01 : 0.05
  */
 export function marvel(from: ModernDesign): Marvel {
   let d: ModernDesign = { ...from, forks: Math.round(bound(from.forks, 1, 3)) }, a = analyseModern(d), best: { d: ModernDesign; a: ModernAnalysis } | null = null
-  const cost = (x: ModernDesign) => x.structure === 'hall' ? x.archFoot * x.archCrown + x.vaultThickness * 10 : x.columnDiameter ** 2 + x.vaultThickness * 10 + (x.towerHeight ? x.towerWall * x.towerWidth : 0)
+  const cost = (x: ModernDesign) => x.structure === 'hall' ? x.archFoot * x.archCrown + (MODERN[x.archMaterial].kind === 'steel' ? x.archTube ** 2 * 20 : 0) + x.vaultThickness * 10 : x.columnDiameter ** 2 + x.vaultThickness * 10 + (x.towerHeight ? (MODERN[x.towerMaterial].kind === 'steel' ? x.towerTube ** 2 * 12 : x.towerWall * x.towerWidth) : 0)
   const keep = () => { if (a.safety >= ENOUGH && (!best || cost(d) < cost(best.d))) best = { d, a } }
   keep()
   for (let turn = 0; turn < 24; turn++) {
@@ -28,11 +28,12 @@ export function marvel(from: ModernDesign): Marvel {
       const k = Math.max(by(safe('column'), 2.2), by(safe('sway'), 3.5), by(safe('branch'), 2.2) * (d.branching >= 1.5 ? 1 : 0.9))
       n.columnDiameter = bound(d.columnDiameter * k, d.height / 45, d.height / 6); n.aisleDiameter = bound(d.aisleDiameter * k, d.aisleHeight / 45, d.aisleHeight / 6)
       n.branching = bound(d.branching * (by(safe('branch'), 1.2) / Math.max(1, k * k * 0.8)), 0.8, 1.6)
-      n.vaultThickness = bound(d.vaultThickness * by(safe('vault'), 1.3), 0.12, 1.2)
+      n.vaultThickness = bound(d.vaultThickness * by(safe('vault'), 1.3), d.roof === 'glass' ? 0.06 : 0.12, 1.2)
       if (safe('vault') < 1 && turn > 1 && d.forks < 3) { n.forks = d.forks + 1; n.vaultThickness = d.vaultThickness }
       if (d.towerHeight > d.towerFrom + 5) {
         const wall = by(Math.min(safe('tower'), safe('motion') * 1.05), 1)
-        n.towerWall = bound(d.towerWall * wall, 0.3, d.towerWidth / 14)
+        if (MODERN[d.towerMaterial].kind === 'steel') n.towerTube = bound(d.towerTube * by(Math.min(safe('tower'), safe('motion') * 1.05), 1.8), 0.15, 2)
+        else n.towerWall = bound(d.towerWall * wall, 0.3, d.towerWidth / 14)
         // Tendons help a light tower that the wind would open, and burden a heavy one: try both ways.
         if (stone && safe('tower') < ENOUGH) {
           const trial = (p: number) => tower(towerAsk({ ...d, prestress: p })).shaft, more = Math.min(MODERN[d.towerMaterial].comp * 0.45, Math.max(1, d.prestress * 1.3)), less = d.prestress > 0.5 ? d.prestress * 0.7 : 0
@@ -45,7 +46,9 @@ export function marvel(from: ModernDesign): Marvel {
     } else {
       const k = Math.max(by(safe('arch'), 1.6), by(safe('sway'), 2.6))
       n.archFoot = bound(d.archFoot * k, d.naveSpan / 120, d.naveSpan / 6); n.archCrown = bound(d.archCrown * k, d.naveSpan / 160, d.naveSpan / 8)
-      if (d.archWall > 0) n.archWall = bound(d.archWall * Math.sqrt(k), MODERN[d.archMaterial].kind === 'steel' ? 0.012 : 0.15, n.archCrown / 3)
+      const open = MODERN[d.archMaterial].kind === 'steel'
+      if (open) n.archTube = bound(d.archTube * by(safe('arch'), 1.6), 0.08, n.archCrown / 4)
+      if (d.archWall > 0 && !open) n.archWall = bound(d.archWall * Math.sqrt(k), 0.15, n.archCrown / 3)
       if (MODERN[d.archMaterial].kind === 'stone' && safe('arch') < ENOUGH) n.prestress = Math.min(MODERN[d.archMaterial].comp * 0.4, Math.max(1, d.prestress * 1.2))
       n.vaultThickness = bound(d.vaultThickness * by(safe('vault'), 1.6), 0.06, 1)
     }
@@ -61,7 +64,7 @@ export function marvel(from: ModernDesign): Marvel {
     if (turn > 9 && (turn - 10) % 4 === 0 && a.safety < 1.2) {
       const p = a.worst.part
       if (d.structure === 'forest' && (p === 'column' || p === 'branch' || p === 'crossing' || p === 'sway')) n.columnMaterial = d.columnMaterial === 'concreteC80' ? 'steelS460' : 'concreteC80'
-      if (p === 'arch' || (p === 'sway' && d.structure === 'hall')) { n.archMaterial = d.archMaterial === 'concreteC80' ? 'steelS460' : 'concreteC80'; n.archWall = n.archMaterial === 'steelS460' ? 0.04 : n.archCrown / 5 }
+      if (p === 'arch' || (p === 'sway' && d.structure === 'hall')) { n.archMaterial = d.archMaterial === 'concreteC80' ? 'steelS460' : 'concreteC80'; if (n.archMaterial === 'steelS460') n.archTube = n.archCrown / 7; else n.archWall = n.archCrown / 5 }
     }
     for (const k of Object.keys(n) as (keyof ModernDesign)[]) if (typeof n[k] === 'number' && n[k] !== d[k]) (n as unknown as Record<string, number>)[k] = k === 'forks' ? n.forks : k === 'damper' ? n.damper : neat(n[k] as number)
     if (JSON.stringify(n) === JSON.stringify(d)) break
@@ -73,17 +76,17 @@ export function marvel(from: ModernDesign): Marvel {
   return { design: end.d, analysis: end.a, changed: (Object.keys(from) as (keyof ModernDesign)[]).filter(k => from[k] !== end.d[k]), sound: end.a.status === 'stands' }
 }
 
-export interface Wish { structure: ModernDesign['structure']; span: number; height: number; /** Top of the tower, or 0 for none. */ tower?: number }
+export interface Wish { structure: ModernDesign['structure']; span: number; height: number; /** Top of the tower, or 0 for none. */ tower?: number; /** Steel and glass instead of concrete and stone. */ steel?: boolean }
 /**
  * A whole church from a span and a height. The forest takes Gaudí's proportions, in which half the nave's span is the
  * module: aisles and bays one module wide, and aisles two thirds as high as the nave.
  */
 export function dream(w: Wish, base: Partial<ModernDesign> = {}): Marvel {
-  const forest = w.structure === 'forest', like = forest ? MODERN_PRESETS[0].design : MODERN_PRESETS[2].design, u = w.span / 2, s = w.span / like.naveSpan, h = w.height / like.height, tower = forest ? w.tower ?? 0 : 0
+  const forest = w.structure === 'forest', like = MODERN_PRESETS.find(p => p.id === (w.steel ? (forest ? 'steel' : 'light') : forest ? 'sagrada' : 'hall'))!.design, u = w.span / 2, s = w.span / like.naveSpan, h = w.height / like.height, tower = forest ? w.tower ?? 0 : 0
   const from = tower ? Math.max(w.height * 1.3, w.height + 10) : 0
   return marvel({
-    ...like, ...(forest ? {} : { archMaterial: MODERN_DEFAULT.archMaterial }), naveSpan: w.span, height: w.height, bayLength: forest ? u : Math.max(5, w.span / 10), aisleSpan: forest ? u : 0, aisleHeight: (w.height * 2) / 3,
-    columnDiameter: like.columnDiameter * Math.sqrt(s * h), aisleDiameter: like.aisleDiameter * Math.sqrt(s * h), archFoot: like.archFoot * s, archCrown: like.archCrown * s, footing: like.footing * s,
-    towerHeight: tower > from + 5 ? tower : 0, towerFrom: from, towerWidth: w.span * 1.2, towerTop: Math.max(4, w.span * 0.4), towerMaterial: tower > 450 ? 'concreteC80' : tower > 200 ? 'granite' : 'sandstone', towerWall: 0.45 * Math.max(1, tower / 172), crossingDiameter: like.crossingDiameter * Math.sqrt(s * h), ...base,
+    ...like, ...(forest || w.steel ? {} : { archMaterial: MODERN_DEFAULT.archMaterial }), naveSpan: w.span, height: w.height, bayLength: forest ? u : Math.max(5, w.span / 10), aisleSpan: forest ? u : 0, aisleHeight: (w.height * 2) / 3,
+    columnDiameter: like.columnDiameter * Math.sqrt(s * h), aisleDiameter: like.aisleDiameter * Math.sqrt(s * h), archFoot: like.archFoot * s, archCrown: like.archCrown * s, archTube: like.archTube * s, footing: like.footing * s,
+    towerHeight: tower > from + 5 ? tower : 0, towerFrom: from, towerWidth: w.span * (w.steel ? 1.65 : 1.2), towerTube: like.towerTube * s, towerTop: Math.max(4, w.span * 0.4), towerMaterial: w.steel ? 'steelS460' : tower > 450 ? 'concreteC80' : tower > 200 ? 'granite' : 'sandstone', towerWall: 0.45 * Math.max(1, tower / 172), crossingDiameter: like.crossingDiameter * Math.sqrt(s * h), ...base,
   })
 }
