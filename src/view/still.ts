@@ -102,7 +102,16 @@ export class Still {
     T.addEventListener('complete', () => this.onState?.({ stage: 'done', progress: 1, samples }))
     this.onState?.({ stage: 'building', progress: 0, samples: 0 })
     await tracer.setScene(scene, v.persp)
-    const tick = () => { if (this.stopped) return; tracer.renderSample(); this.raf = requestAnimationFrame(tick) }
+    // At most two passes wait on the graphics processor, so that Save and Back answer at once however slow it is.
+    const queue = (v.renderer as N).backend.device.queue as GPUQueue
+    let waiting = 0
+    const tick = () => {
+      if (this.stopped) return
+      this.raf = requestAnimationFrame(tick)
+      if (waiting > 1) return
+      waiting++; tracer.renderSample()
+      void queue.onSubmittedWorkDone().then(() => { waiting-- })
+    }
     tick()
   }
 

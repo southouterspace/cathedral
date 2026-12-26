@@ -76,3 +76,9 @@ export const SECTIONS: { id: Section; name: string; note: string; controls: Cont
 
 export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay' }
 export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor' }
+
+/** The vault height is only the player's to set when no figure rules it. */
+export const sectionFor = (id: Section, d: BayDesign) => {
+  const s = SECTIONS.find(x => x.id === id)!
+  return d.scheme === 'free' ? s : { ...s, controls: s.controls.filter(c => c.key !== 'vaultHeight') }
+}

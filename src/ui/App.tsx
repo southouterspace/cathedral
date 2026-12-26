@@ -14,7 +14,7 @@ import { analyse, type Analysis, type PartId } from '../structure/analyse'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
 import { isDrawing, Viewer, type View } from '../view/viewer'
-import { partOf, sectionOf, SECTIONS, type Section } from './controls'
+import { partOf, sectionOf, SECTIONS, sectionFor, type Section } from './controls'
 import { Dials, metres, SunDials } from './Dials'
 
 const VIEWS: { id: View; name: string }[] = [
@@ -23,6 +23,9 @@ const VIEWS: { id: View; name: string }[] = [
 const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground' }
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
 const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
+
+/** Letting go of the figure keeps the height it gave, so that nothing jumps. */
+const ownHeight = (d: BayDesign, p: Partial<BayDesign>) => (p.scheme === 'free' && d.scheme !== 'free' ? { vaultHeight: Math.round(derive(d).H / PIED) } : {})
 
 export default function App() {
   const [saved] = useState(load)
@@ -68,13 +71,13 @@ export default function App() {
   useEffect(() => { if (ready === 'yes') viewer.current?.select(partOf[section] ?? null) }, [section, ready])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
 
-  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...p })); setVerdict(null) }, [])
+  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   /** For changes that do not come from the dials, which must then be redrawn. */
   const replace = useCallback((p: Partial<BayDesign>) => { change(p); setRevision(r => r + 1) }, [change])
 
-  const def = SECTIONS.find(s => s.id === section)!, dims = useMemo(() => derive(design), [design])
+  const def = useMemo(() => sectionFor(section, design), [section, design]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
-  const reading = PART_READINGS[section], meanings = MEANINGS.filter(m => def.controls.some(c => c.key === m.key) && (m.key !== 'vaultHeight' || design.scheme === 'free'))
+  const reading = PART_READINGS[section], meanings = MEANINGS.filter(m => def.controls.some(c => c.key === m.key))
 
   const test = () => {
     const now = analyse(design); setAnalysis(now)
@@ -138,7 +141,7 @@ export default function App() {
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
-          : <Dials key={`${section}-${revision}`} section={def} design={design} onChange={change} />}
+          : <Dials key={`${section}-${revision}-${design.scheme === 'free'}`} section={def} design={design} onChange={change} />}
         <DialRoot mode="inline" theme="dark" productionEnabled />
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         <Exact def={def} design={design} onChange={replace} />
