@@ -469,8 +469,8 @@ export class Viewer {
     if (this.view !== 'walk' || !this.bay || this.crash || this.lit || this.painting || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
-      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', h = g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
-      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church ? 8 : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
+      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', tall = this.bay.cross?.[1] ?? 0, h = Math.max(g.H, tall), w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
+      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church && !tall ? 8 : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
       const k = `${w.toFixed(2)}|${h.toFixed(2)}|${l.toFixed(2)}`
       if (!this.grid || this.grid.userData.k !== k) {
         this.grid?.removeFromParent(); this.grid?.dispose()

@@ -22,7 +22,7 @@ export const MODERN_SECTIONS: { id: ModernSection; name: string; note: string; c
       { key: 'bayLength', label: 'Bay length', kind: 'length', range: [4, 40, 0.25] }, { key: 'bays', label: 'Bays', kind: 'count', range: [1, 24] },
       { key: 'aisleSpan', label: 'Aisle span', kind: 'length', range: [3, 40, 0.25], zero: true, only: forest }, { key: 'aisleHeight', label: 'Aisle height', kind: 'length', range: [6, 140, 0.5], only: forest },
       { key: 'transept', label: 'Transept bays', kind: 'count', range: [0, 6], only: forest }, { key: 'apse', label: 'East end', kind: 'choice', options: [{ value: 'round', label: 'Round' }, { value: 'flat', label: 'Flat' }], only: forest },
-      { key: 'ornament', label: 'Precast ornament', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'spirelets', label: 'Gables and spirelets' }, { value: 'gothic', label: 'Flying buttresses and tracery' }], only: forest },
+      { key: 'ornament', label: 'Ornament', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'spirelets', label: 'Gables and spirelets' }, { value: 'gothic', label: 'Flying buttresses and tracery' }], only: forest },
     ],
   },
   {
