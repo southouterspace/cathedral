@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js'
+import { LightProbeGrid } from './bounced'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
