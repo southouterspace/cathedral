@@ -831,13 +831,16 @@ export class Viewer {
     const rows = (this.bay.places.centre ?? []).length
     const ground = (r: Rubble, set: string) => {
       const g = new THREE.BufferGeometry(), at = this.bay!.places[set], put = (n: string, a: Float32Array, k: number) => g.setAttribute(n, new THREE.BufferAttribute(a, k))
-      put('position', r.pos, 3); put('normal', r.nor, 3); put('uv', r.uv, 2); put('kind', r.kind, 1); put('chunk', r.chunk, 4); put('chunkSeed', r.seed, 4); put('chunkKind', r.tag, 1)
-      g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(p => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn)])), 4))
+      put('position', r.pos, 3); put('normal', r.nor, 3); put('uv', r.uv, 2); put('kind', r.kind, 1)
+      // A graphics card reads from eight lists at once and no more, so what belongs together shares one.
+      const n = r.tag.length, mix = new Float32Array(n * 9); for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) { mix[i * 9 + j] = r.chunk[i * 4 + j]; mix[i * 9 + 4 + j] = r.seed[i * 4 + j] } mix[i * 9 + 8] = r.tag[i] }
+      const piece = new THREE.InterleavedBuffer(mix, 9); g.setAttribute('chunk', new THREE.InterleavedBufferAttribute(piece, 4, 0)); g.setAttribute('chunkSeed', new THREE.InterleavedBufferAttribute(piece, 4, 4)); g.setAttribute('chunkKind', new THREE.InterleavedBufferAttribute(piece, 1, 8))
       // One bay goes first and pulls its neighbours after it.
       // A modern church hangs together. It goes at the crossing or in the nave, and the rest follows quickly.
       const modern = this.scope === 'modern', church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church || modern ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : rows > 6 ? this.slice : 0, reach = (church && !modern && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
-      g.setAttribute('wait', new THREE.InstancedBufferAttribute(new Float32Array(at.map(p => (!church || own ? 0 : ((far: number) => (far > reach ? 1e6 : far * (modern ? 0.02 : 0.055)))(Math.hypot(p.x, p.z - from))))), 1))
-      g.setAttribute('pick', new THREE.InstancedBufferAttribute(new Float32Array(at.map((p, i) => p.pane ?? i)), 1))
+      const wait = (far: number) => (!church || own ? 0 : far > reach ? 1e6 : far * (modern ? 0.02 : 0.055))
+      const spot = new THREE.InstancedInterleavedBuffer(new Float32Array(at.flatMap((p, i) => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn), wait(Math.hypot(p.x, p.z - from)), p.pane ?? i])), 6, 1), of = (name: string, size: number, off: number) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(spot, size, off))
+      of('place', 4, 0); of('wait', 1, 4); of('pick', 1, 5)
       return g
     }
     this.send(true)
