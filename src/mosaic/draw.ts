@@ -4,7 +4,7 @@ export type P2 = [number, number]
 export type Ctx = OffscreenCanvasRenderingContext2D
 /** Colours of the glassmakers: read from photographs of Ravenna, Rome and Sicily, and lightened for the dark they were shot in. */
 export const INK = {
-  gold: '#d8a840', night: '#1c3272', blue: '#2a56a4', sky: '#6f9fc4', green: '#2c7350', leaf: '#5b9a5a', pale: '#a9c79a', red: '#a52c22', rose: '#cf8a72', white: '#ece6d6', grey: '#a5a79f', brown: '#5a3524', black: '#17171c', purple: '#5c2f50', ochre: '#c58b3a',
+  gold: '#e6bd6c', night: '#1c3272', blue: '#2a56a4', sky: '#6f9fc4', green: '#2c7350', leaf: '#5b9a5a', pale: '#a9c79a', red: '#a52c22', rose: '#cf8a72', white: '#ece6d6', grey: '#a5a79f', brown: '#5a3524', black: '#17171c', purple: '#5c2f50', ochre: '#c58b3a',
 }
 
 /** Two canvases drawn as one: the colours, and where the gold leaf goes. Lengths are metres, y down. */

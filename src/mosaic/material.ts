@@ -95,10 +95,16 @@ export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean
   const edge = smoothstep(0, 0.12, inner).mul(0.3).add(0.7)
   const albedo = mix(vec3(mortar.r, mortar.g, mortar.b).mul(0.45), paint.rgb.mul(mix(float(1), edge, close)), solid).toVar()
   const h1 = fract(cell.x.mul(0.1031).add(cell.y.mul(0.0973)).add(0.137)), h2 = fract(h1.mul(h1.add(33.33)).mul(17.13)), h3 = fract(h1.add(h2).mul(43.17).mul(h2.add(1.7)))
-  const bevel = float(1).sub(clamp(inner.div(0.14), 0, 1)).mul(0.35), bend = vec2(h2, h3).mul(2).sub(1).mul(lean).add(stone.zw.mul(bevel)).mul(body).mul(close).toVar()
+  // From far off a stone is smaller than a pixel, but a wall of gold still breaks into glints. Clumps of stones, always a pixel
+  // or two wide, lean as one; two sizes are blended so that none is seen to change.
+  const step = foot.mul(1.2).max(1).log2(), size0 = floor(step), clump = (o: number) => { const p = g.mul(CELL).div(size0.add(o).exp2()), row = floor(p.y), q = vec2(floor(p.x.add(fract(row.mul(0.618)))), row), a = fract(q.x.mul(0.1031).add(q.y.mul(0.0973)).add(0.319)), b = fract(a.mul(a.add(33.33)).mul(17.13)); const v = vec2(b, fract(a.add(b).mul(43.17).mul(b.add(1.7)))).mul(2).sub(1); return v.mul(abs(v).mul(0.7).add(0.3)) }
+  const flock = mix(clump(0), clump(1), fract(step)).mul(lean).mul(float(1).sub(close))
+  // No plasterer's wall is flat: slow waves let the light wander over it.
+  const m2 = uv(), wave = vec2(sin(m2.x.mul(5.1).add(sin(m2.y.mul(2.7)).mul(2.3))), sin(m2.y.mul(4.3).add(sin(m2.x.mul(3.1)).mul(2.1)))).mul(0.035)
+  const bevel = float(1).sub(clamp(inner.div(0.14), 0, 1)).mul(0.35), bend = vec2(h2, h3).mul(2).sub(1).mul(lean).add(stone.zw.mul(bevel)).mul(body).mul(close).add(flock).add(wave.mul(solid)).toVar()
   const normal = normalMap(vec3(bend, float(1)).normalize().mul(0.5).add(0.5))
-  // Beyond the distance at which their leaning can be seen, it makes the gold softer instead.
-  const rough = mix(float(0.92), mix(mix(float(0.62), float(0.26), glass), h2.mul(h3).mul(0.3).mul(close).add(0.13), gold), solid).add(lean.mul(float(1).sub(close)).mul(1.6)).min(1).toVar()
+  // What the clumps cannot show of their leaning makes the gold softer instead.
+  const rough = mix(float(0.92), mix(mix(float(0.62), float(0.26), glass), h2.mul(h3).mul(0.3).mul(close).add(0.13), gold), solid).add(lean.mul(float(1).sub(close)).mul(0.7)).min(1).toVar()
   mat.colorNode = albedo; mat.roughnessNode = rough; mat.metalnessNode = gold; mat.normalNode = normal
   mat.emissiveNode = shine(room, albedo, gold, glass.sub(gold).max(0), rough)
   mat.side = THREE.FrontSide
