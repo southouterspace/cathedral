@@ -26,14 +26,24 @@ export function sunDirection(t: SkyTime) {
   return new THREE.Vector3(south, up, west).normalize()
 }
 
+/** 0 by day, 1 once it is dark. */
+export const nightfall = (dir: THREE.Vector3) => 1 - THREE.MathUtils.smoothstep(dir.y, -0.18, 0.02)
+
+/** Where a full moon hangs at midnight, high in the south-west, so that it falls on the west front and through the south windows. */
+export const MOON = new THREE.Vector3(0.62, 0.62, 0.48).normalize()
+/** Moonlight, once the last of the dusk has gone. It is silver to the eye, and far stronger than it truly is, as in a painting. */
+export const moonlight = (dir: THREE.Vector3) => new THREE.Color(0.5, 0.66, 1).multiplyScalar(0.42 * THREE.MathUtils.smoothstep(-dir.y, 0.1, 0.28))
+
 /** Colour and strength of sun and sky for a sun height. Sunlight reddens as it crosses more air. */
 export function daylight(dir: THREE.Vector3) {
   const e = Math.max(0, dir.y), day = THREE.MathUtils.smoothstep(dir.y, -0.02, 0.12)
   const air = 1 / (e + 0.15 * (Math.asin(e) / rad + 3.885) ** -1.253)
   const sun = new THREE.Color(Math.exp(-0.09 * (air - 1) * 0.5), Math.exp(-0.17 * (air - 1) * 0.62), Math.exp(-0.32 * (air - 1) * 0.75)).multiply(new THREE.Color(1, 0.95, 0.87))
-  const zenith = new THREE.Color(0.2, 0.4, 0.85).lerp(new THREE.Color(0.06, 0.09, 0.2), 1 - day)
-  const horizon = new THREE.Color(0.75, 0.86, 1).lerp(new THREE.Color(1, 0.62, 0.36), Math.exp(-e * 7) * day).lerp(new THREE.Color(0.06, 0.07, 0.12), 1 - day)
-  return { sun, power: day, zenith, horizon, level: 0.12 + 0.88 * day * (0.35 + 0.65 * Math.sqrt(e)) }
+  // The sky holds its light a while after the sun has gone.
+  const dusk = Math.max(day, 0.5 * THREE.MathUtils.smoothstep(dir.y, -0.2, 0.02))
+  const zenith = new THREE.Color(0.2, 0.4, 0.85).lerp(new THREE.Color(0.06, 0.09, 0.2), 1 - dusk)
+  const horizon = new THREE.Color(0.75, 0.86, 1).lerp(new THREE.Color(1, 0.62, 0.36), Math.exp(-e * 7) * dusk).lerp(new THREE.Color(0.06, 0.07, 0.12), 1 - dusk)
+  return { sun, power: day, zenith, horizon, level: 0.12 + 0.3 * (dusk - day) + 0.88 * day * (0.35 + 0.65 * Math.sqrt(e)) }
 }
 
 /** One sky for the live view and the render: an equirectangular map with a soft glow about the sun. */

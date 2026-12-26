@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
-import { daylight } from './sun'
+import { daylight, MOON, nightfall } from './sun'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
@@ -13,7 +13,9 @@ export class Heaven {
   constructor(first: THREE.Texture) { this.light = texture(first, equirectUV(normalWorldGeometry)) }
   set(dir: THREE.Vector3, sky: THREE.Texture) {
     const L = daylight(dir)
-    this.light.value = sky; this.sun.value.copy(dir); this.glow.value.copy(L.sun); this.level.value = L.level; this.night.value = 1 - THREE.MathUtils.smoothstep(dir.y, -0.18, 0.02)
+    this.light.value = sky; this.sun.value.copy(dir); this.level.value = L.level; this.night.value = nightfall(dir)
+    // The last red leaves the clouds soon after sunset, and the moon silvers them.
+    this.glow.value.copy(L.sun).lerp(new THREE.Color(0.24, 0.3, 0.42), THREE.MathUtils.smoothstep(-dir.y, 0.06, 0.22))
   }
   node: N = Fn(() => {
     const d = normalWorldGeometry.normalize().toConst(), base = this.light.rgb.toConst(), up = max(d.y, 0), near = max(dot(d, this.sun), 0)
@@ -24,9 +26,10 @@ export class Heaven {
     const lit = this.glow.mul(this.level).mul(float(0.95).add(near.pow(6).mul(1.4))).add(base.mul(0.35)), under = base.mul(0.75).add(this.level.mul(0.08))
     const cloud = mix(lit, under, smoothstep(0.3, 0.95, heap).mul(0.65))
     const disc = smoothstep(0.99985, 0.99996, near).mul(18).add(near.pow(1400).mul(2.5)).mul(thick.oneMinus())
+    const toward = max(dot(d, vec3(MOON.x, MOON.y, MOON.z)), 0), moon = smoothstep(0.99990, 0.99994, toward).mul(0.75).add(toward.pow(900).mul(0.05)).add(toward.pow(60).mul(0.012)).mul(this.night).mul(thick.oneMinus().max(0.25))
     // Stars, a few thousand, each in its own cell of the sky.
     const q = d.mul(130), c = floor(q), r = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))).mul(43758.5453)), star = smoothstep(0.35, 0.05, fract(q).sub(0.5).length()).mul(smoothstep(0.991, 1, r)).mul(smoothstep(0, 0.25, up)).mul(this.night).mul(0.9)
-    return mix(base, cloud, thick).add(this.glow.mul(disc).mul(this.level)).add(vec3(0.85, 0.92, 1).mul(star).mul(thick.oneMinus()))
+    return mix(base, cloud, thick).add(this.glow.mul(disc).mul(this.level)).add(vec3(0.95, 0.96, 0.9).mul(moon)).add(vec3(0.85, 0.92, 1).mul(star).mul(thick.oneMinus()))
   })()
 }
 

@@ -31,7 +31,7 @@ import { standing } from '../model/saints'
 import { Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
 import { picturesFor } from './programme'
-import { daylight, skyTexture, sunDirection, type SkyTime } from './sun'
+import { daylight, MOON, moonlight, nightfall, skyTexture, sunDirection, type SkyTime } from './sun'
 import { paintSurfaces } from './textures'
 import { Hand, latest } from '../work/client'
 import { Pace } from './pace'
@@ -424,8 +424,10 @@ export class Viewer {
   setTime(t: SkyTime) {
     this.time = t
     const dir = sunDirection(t), L = daylight(dir), G = this.materials.glass
-    G.sun.value.copy(dir); G.sunColor.value.copy(L.sun).multiplyScalar(9 * L.power); G.sky.value = L.level
-    this.sun.visible = L.power > 0.001
+    // By night the moon takes the sun's place, and its light too falls coloured through the glass.
+    const moon = moonlight(dir), lunar = L.power <= 0.001; this.night = nightfall(dir)
+    G.sun.value.copy(lunar ? MOON : dir); if (lunar) G.sunColor.value.copy(moon); else G.sunColor.value.copy(L.sun).multiplyScalar(9 * L.power); G.sky.value = L.level
+    this.sun.visible = !lunar || moon.b > 0.001
     const old = this.scene.background as THREE.Texture | null, tex = skyTexture(dir)
     this.scene.background = tex; this.materials.heaven.value = tex; this.heaven ??= new Heaven(tex); this.heaven.set(dir, tex)
     if (old) setTimeout(() => old.dispose(), 1000)
@@ -433,12 +435,13 @@ export class Viewer {
   }
 
   private heaven?: Heaven
+  private night = 0
   /** 1 under the vaults, 0 under the sky. */
   private shade = 1
   private mood(at?: number) {
     const inside = this.view === 'walk'; this.shade = at ?? (inside ? this.shade : this.closeup ? 1 : 0)
     if (this.grid) this.grid.visible = inside
-    const sky = this.materials.glass.sky.value, dim = 2.1 / Math.max(0.35, sky), bright = 0.62 / Math.max(0.4, sky)
+    const sky = this.materials.glass.sky.value, dim = 2.1 / Math.max(0.35, sky), bright = (0.62 / Math.max(0.4, sky)) * (1 + 1.9 * this.night)
     // Eyes grow used to the dark by steps of light, not of brightness.
     this.bloomed.value = 0.05 + 0.27 * this.shade; this.contrast.value = 1.26 - 0.14 * this.shade
     this.exposure.value = Math.exp(Math.log(bright) + (Math.log(dim) - Math.log(bright)) * this.shade)
@@ -895,7 +898,7 @@ export class Viewer {
   draw() {
     // Until the true light has gathered, a faint even light lets the vault be seen.
     if (this.closeup && (this.view !== 'model' || !indoors(this.bay!, this.persp.position.x, this.persp.position.y, this.persp.position.z))) { this.closeup = false; this.mood() }
-    this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (this.sun.visible ? 1 : 0.15) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
+    this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (1 - 0.85 * this.night) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }
     const T = this.tiles
