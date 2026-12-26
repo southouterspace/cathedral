@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { archY, type BayDesign } from '../model/params'
-import type { Plan } from '../model/plan'
+import type { Tower } from '../belfry/design'
+import { lay, type Plan } from '../model/plan'
+import { MATERIALS } from '../structure/materials'
+import { stoneOf } from './stone'
 import { robed } from './figures'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
@@ -172,15 +175,17 @@ export function ends(d: BayDesign, l: Plan, kind: 'west' | 'transept') {
   while (cy > g.arcadeTop * 0.6 + R && !fits()) cy -= 0.1
   const bar = 0.08 + 0.1 * d.tracery, rose = planRose(cy, R, d.rosePetals, Math.round(d.roseRings), bar)
   // A row of lancets fills the wall between the door and the rose.
-  const lintel = Math.min(g.arcadeTop * 0.42, 6.2), foot = kind === 'west' ? g.triTop : lintel + half * 0.62 + 1.4, room = cy - R - 0.7 - foot, n = kind === 'west' ? 0 : room > 2 ? 5 : 0
-  const w = (half * 0.92) / Math.max(1, n), lancet = n ? planTracery(w - 0.28, foot, foot + room - (w - 0.28) * 1.4, 1.4, 1, 4, 0.06) : null
-  return { rose, lancet, lancets: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 2 * w), lintel, R, cy, bar }
+  const west = kind === 'west', lintel = Math.min(g.arcadeTop * 0.42, 6.2) * (west ? 1 : 0.8), mouth = west ? Math.min(g.a + g.tw / 2 - 0.75, g.a * 0.78) : g.a * 0.52
+  // The porch of an arm keeps below its lancets, or they would look out on its back.
+  const foot = west ? g.triTop : lintel + mouth * 1.32 + 1.5 + mouth * 0.3 * d.portalGable, room = cy - R - 0.7 - foot, n = kind === 'west' ? 0 : room > 2 ? 5 : 0
+  const w = (half * 0.92) / Math.max(1, n), lancet = n ? planTracery(w - 0.28, foot, foot + room - (w - 0.28) * 1.4, 1.4, 1, 4, 0.14) : null
+  return { rose, lancet, lancets: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 2 * w), lintel, mouth, R, cy, bar }
 }
 
 /** The end wall of an arm, seen from outside, built facing +x with its inner face at x = 0. */
 export function front(y: Yard, kind: 'west' | 'transept', place: THREE.Matrix4) {
   const { d, l, p, coarse } = y, g = l.g, west = kind === 'west', T = l.front, e = ends(d, l, kind), xo = g.a + g.tw / 2, seg = coarse ? 3 : 18
-  const wall = p.get('wall', 'wall'), cut = p.get('wall', 'dressed'), mouth = Math.min(xo - 0.75, g.a * 0.78), door = mouth * 0.56 + 0.02, aTop = g.arcadeTop + 0.6, rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55)
+  const wall = p.get('wall', 'wall'), cut = p.get('wall', 'dressed'), mouth = e.mouth, door = mouth * 0.56 + 0.02, aTop = g.arcadeTop + 0.6, rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55)
   const round = (R: number): P2[] => Array.from({ length: coarse ? 14 : 48 }, (_, i) => { const a = (i / (coarse ? 14 : 48)) * Math.PI * 2; return [Math.cos(a) * R, e.cy + Math.sin(a) * R] as P2 })
   const peak = g.wallTop + g.roofRise + 0.9, open = e.lancet ? e.lancets.map(c => opening(e.lancet!.half, e.lancet!.sill, e.lancet!.spring, e.lancet!.rise, coarse ? 3 : 10, c)) : []
   wall.slab(pierced(-xo, xo, [flat(0, door, e.lintel)], [[xo, g.wallTop], [0, peak], [-xo, g.wallTop]], [round(e.R), ...open]), 0, T, 0, 1)
@@ -188,7 +193,7 @@ export function front(y: Yard, kind: 'west' | 'transept', place: THREE.Matrix4) 
   // Splayed rings frame the wheel, inside and out.
   if (!coarse) for (const [x, s] of [[0, -1], [T, 1]]) for (let i = 0; i < 3; i++) cut.sweep(round(e.R + 0.1 + i * 0.2).map(([a, b]) => [x + s * (0.02 - i * 0.02), b, a] as Vec3), [1, 0, 0], rollProfile(0.11, 6), true)
   if (e.lancet) for (const c of e.lancets) p.from(move(0, 0, c), () => addWindow(p, e.lancet!, T * 0.45, 0, { pane: 'lancet', turn: Math.round(c * 7 + 40) % 5, bar: d.barRoll, coarse }))
-  portal(y, 0, mouth, e.lintel, l.portal * (west ? 1 : 0.62), place, true, e.cy - e.R - 1.1)
+  portal(y, 0, mouth, e.lintel, l.portal * (west ? 1 : 0.62), place, true, west ? e.cy - e.R - 1.1 : 0)
   // ---- The aisles behind their own walls
   const zs = (xo + g.outer + 0.55) / 2, sw = Math.min((g.outer - xo) / 2 - 0.5, mouth * 0.72), low = Math.min(e.lintel * 0.84, g.arcadeTop * 0.36)
   for (const k of [1, -1]) {
@@ -267,17 +272,33 @@ function gallery({ d, p, coarse, niches }: Yard, spans: [number, number][], y0: 
 
 const blindAt = (p: Pieces, t: TraceryPlan, x: number, z: number) => p.from(move(0, 0, z), () => blindTracery(p, t, x, 1, 'tower'))
 
+/** The lights of one stage of a tower, alike on its four faces. */
+function lightsOf(y0: number, y1: number, half: number, lights: number, open: boolean) {
+  const w = (half * 0.62) / Math.max(1, lights), foot = y0 + (y1 - y0) * (open ? 0.1 : 0.14), rise = w * 0.86 * 1.7
+  return { w, foot, rise, sp: Math.max(foot + 0.4, y1 - (y1 - y0) * 0.1 - rise - 0.4), cs: Array.from({ length: lights }, (_, i) => (i - (lights - 1) / 2) * 2 * w) }
+}
+const SKIN = 1.15, SLIM = 0.93
+const bells = (l: Plan) => { const floor = l.g.wallTop + 2.7; return { floor, top: Math.max(floor + 3, l.towerTop), half: l.towerHalf * SLIM } }
+
+/** The towers as whoever hangs the bells needs to know them, in world metres. */
+export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
+  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half, Math.max(1, Math.round(d.belfryLights)), true)
+  return (['north', 'south'] as const).map((id, i) => ({
+    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - SKIN), wall: SKIN, floor, height: top - floor, base: l.g.wallTop, top, spire: l.spire,
+    density: MATERIALS[stoneOf(d, 'tower')].density, opening: { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise },
+  }))
+}
+
 /** One west tower, from the ground to the cross on its spire. */
 function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
-  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = 1.15, seg = coarse ? 3 : 12
+  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = SKIN, seg = coarse ? 3 : 12
   // Beside the aisle its outer wall is a second skin, pierced where the aisle has its window.
   const aw = Math.max(0.4, Math.min(g.L / 2 - 0.75, (g.L / 2) * d.windowWidth * 0.86)) + 0.15, aSill = Math.min(2.6, g.arcadeTop * 0.22) - 0.15, zo = k * l.towerOut, zi = k * (g.outer + 0.5)
   const sideHole = opening(aw, aSill, g.arcadeTop - 2.6 - aw, aw * 1.4, seg, -g.L / 2)
   p.from(new THREE.Matrix4().makeRotationY(Math.PI / 2), () => p.get('tower', 'wall').slab(walled(square(-g.L - 0.1, 0, 0, g.triTop).map(([a, b]) => [a, b] as P2), [sideHole]), Math.min(-zo, -zi), Math.max(-zo, -zi), 0, 1))
   const faces = [0, 1, 2, 3].map(i => (i * Math.PI) / 2)
   const stage = (y0: number, y1: number, half: number, lights: number, kind: 'blind' | 'open') => {
-    const w = (half * 0.62) / Math.max(1, lights), foot = y0 + (y1 - y0) * (kind === 'open' ? 0.1 : 0.14), rise = w * 0.86 * 1.7, sp = Math.max(foot + 0.4, y1 - (y1 - y0) * 0.1 - rise - 0.4)
-    const cs = Array.from({ length: lights }, (_, i) => (i - (lights - 1) / 2) * 2 * w), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
+    const { w, foot, rise, sp, cs } = lightsOf(y0, y1, half, lights, kind === 'open'), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
     for (const a of faces) p.from(move(xc, 0, zc, a), () => {
       const b = p.get('tower', 'wall'), c = p.get('tower', 'dressed')
       b.slab(walled(square(-half, y0, half, y1), !coarse && y1 - y0 > 2 ? cs.map(q => hole(q)) : []), half - t, half, 0, 1)
@@ -305,16 +326,16 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4) {
     } })
   }
   const fronts = (y0: number, y1: number, x: number, z: number, half: number) => { arcade(p.get('buttress', 'dressed'), z - half, z + half, y0, y1, x, 1, 0.16, coarse) }
-  const clear = g.wallTop + 2.7, mid = Math.max(clear + 3, l.towerTop)
+  const { floor: clear, top: mid } = bells(l)
   // The lowest stage shows only its front corners and what rises over the aisle.
   for (const s of [1, -1]) { const z = zc + s * (h - 0.7), out = 2.1; p.get('buttress', 'wall').box([l.front - 0.1, 0, z - 0.72], [l.front + out, g.triTop - 1.1, z + 0.72], true); p.get('buttress', 'dressed').frustum([l.front + out / 2, z], [out / 2 + 0.1, 0.76], g.triTop - 1.1, [out * 0.4, 0.7], g.triTop + 0.4, [l.front + out * 0.36, z]); fronts(1.4, g.triTop - 1.9, l.front + out, z, 0.62); tabernacle(y, l.front + out * 0.62, z, g.triTop - 0.3, 0.62, place) }
   for (const s of [1, -1]) { const x = xc + s * (h - 0.72), w = 1.9; p.get('buttress', 'wall').box([x - 0.72, 0, Math.min(zo, zo + k * w)], [x + 0.72, g.triTop - 1.1, Math.max(zo, zo + k * w)], true); p.get('buttress', 'dressed').frustum([x, zo + (k * w) / 2], [0.76, w / 2 + 0.1], g.triTop - 1.1, [0.7, w * 0.4], g.triTop + 0.4, [x, zo + k * w * 0.36]); tabernacle(y, x, zo + k * w * 0.62, g.triTop - 0.3, 0.62, place) }
   stage(g.triTop, clear, h, Math.max(1, Math.round(d.belfryLights)), 'blind')
-  stage(clear, mid, h * 0.93, Math.max(1, Math.round(d.belfryLights)), 'open')
+  stage(clear, mid, h * SLIM, Math.max(1, Math.round(d.belfryLights)), 'open')
   gallery(y, [[zc - h + 1.6, zc + h - 1.6]], g.arcadeTop + 0.55, g.triTop - 0.25, l.front, place, false)
   // A bell the height of a man, for the ear to know where the sound comes from.
   if (!coarse) { const r = 1.05, by = clear + (mid - clear) * 0.45; p.get('fitting', 'gold').lathe([[r, by], [r * 0.93, by + 0.16], [r * 0.7, by + 0.6], [r * 0.58, by + 1.1], [r * 0.5, by + 1.45], [r * 0.2, by + 1.62], [0, by + 1.64]], xc, zc, 24); p.get('fitting', 'timber').box([xc - h * 0.8, by + 1.6, zc - 0.16], [xc + h * 0.8, by + 1.95, zc + 0.16]) }
-  const top = mid, r = h * 0.93
+  const top = mid, r = h * SLIM
   cut.box([xc - r, top - 0.3, zc - r], [xc + r, top, zc + r])
   if (l.spire > 2) {
     const drum = Math.min(5, l.spire * 0.12), R = r * 0.9

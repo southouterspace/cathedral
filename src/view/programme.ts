@@ -1,20 +1,39 @@
-import type { IconId } from './icons'
+import type { Shape } from '../build/pack'
+import { STORY } from '../model/story'
+import { CLIMAX } from '../model/windows'
+import { iconById, type IconId } from './icons'
 
 /**
  * What the windows tell, from the ground up. Low windows teach the pilgrims beside them, the choir looks on the Passion,
  * and the light above the altar belongs to the Lord in glory. Each list is one window; a kind of window has several.
  */
-export const PROGRAMME: Record<string, IconId[][]> = {
+const PROGRAMME: Record<string, IconId[][]> = {
   // High nave: the signs of Christ and the witnesses to him.
   window: [['matthew', 'chi-rho', 'andrew', 'majesty'], ['mark', 'alpha-omega', 'james-great', 'lamb'], ['luke', 'pelican', 'philip', 'chalice'], ['john', 'lion-judah', 'bartholomew', 'vine'], ['keys', 'thomas', 'dove', 'star-of-jacob']],
   // Aisles: stories read close to.
   aisle: [['ark', 'annunciation', 'virgin-child', 'dove'], ['andrew', 'james-great', 'john-apostle', 'paul'], ['philip', 'bartholomew', 'thomas', 'keys'], ['matthew-apostle', 'james-less', 'simon', 'matthias'], ['seven-lamps', 'hand-of-god', 'chalice', 'jude']],
   corner: [['matthew', 'mark', 'luke', 'john']],
-  apse: [['annunciation', 'virgin-child', 'majesty'], ['thorns', 'crucifixion', 'lamb'], ['scourges', 'nails', 'majesty']],
+  // The Passion stands over the altar, and leads to glory on either side.
+  apse: [['scourges', 'thorns', 'lance-sponge'], ['nails', 'chalice', 'lamb'], ['pelican', 'vine', 'dove'], ['hand-of-god', 'seven-lamps', 'alpha-omega']],
   chapel: [['star-of-jacob', 'annunciation', 'virgin-child'], ['lily', 'garden', 'maria'], ['twelve-stars', 'virgin-child', 'crucifixion'], ['thorns', 'lance-sponge', 'pelican'], ['chalice', 'vine', 'lamb']],
   rose: [['andrew', 'james-great', 'john-apostle', 'philip', 'bartholomew', 'thomas', 'matthew-apostle', 'james-less', 'simon', 'jude', 'matthias', 'keys']],
   rose2: [['matthew', 'mark', 'luke', 'john', 'star-of-jacob', 'lily', 'maria', 'twelve-stars']],
   lancet: [['ark', 'star-of-jacob', 'hand-of-god'], ['keys', 'paul', 'lamb'], ['garden', 'annunciation', 'virgin-child']],
   side: [['vine', 'pelican', 'chalice', 'dove']],
   wall: [['matthew', 'mark', 'luke', 'john', 'lamb', 'majesty']],
+}
+
+const pair = (id: string) => STORY.find(p => p.id === id)!
+/** The scenes a window shows, from the ground up. Scenes not yet drawn are left to the glazier's pattern. */
+export function picturesFor(s: Shape, pane: string, i: number): string[] {
+  const list = PROGRAMME[pane] ?? [], usual: string[] = list[i % Math.max(1, list.length)] ?? [], drawn = (l: string[]) => l.filter(x => iconById(x))
+  if (s.scope !== 'church') return usual
+  const w = pane === 'aisle' ? s.story.find(w => w.layer === i) : undefined
+  if (w) { const scenes = drawn(w.pairs.map(id => pair(id)[w.side].scene)); return scenes.length ? scenes : usual }
+  if (pane === 'aisle') return PROGRAMME.aisle[1 + ((i - s.story.length) % 3)]
+  const over = pair(CLIMAX.altar), glory = pair(CLIMAX.rose)
+  if (pane === 'apse' && i === (s.plan.sides - 1) / 2) return drawn([over.type.scene, over.fulfilment.scene, 'majesty'])
+  if (pane === 'rose') return drawn([glory.fulfilment.scene, glory.type.scene, ...usual])
+  if (pane === 'rose2') { const scenes = [CLIMAX.south, CLIMAX.north].flatMap(id => [pair(id).fulfilment.scene, pair(id).type.scene]); return drawn([...scenes, ...usual]) }
+  return usual
 }
