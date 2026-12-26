@@ -3,8 +3,9 @@ import type { Ground, Shape } from '../build/pack'
 const EYE = 1.68
 /** True where a roof or a vault covers the point. The shader's own test in materials.ts must say the same. */
 export function indoors(s: Shape, x: number, y: number, z: number) {
-  const g = s.dims, l = s.plan, high = g.a + g.tw * 0.35, low = g.outer + 0.2, ax = Math.abs(x), az = Math.abs(z), church = s.scope !== 'bay'
+  const g = s.dims, l = s.plan, high = g.a + g.tw * 0.35 + (s.wall ?? 0) * 0.8, low = g.outer + 0.2, ax = Math.abs(x), az = Math.abs(z), church = s.scope !== 'bay'
   const west = church ? l.west + 0.9 : s.box.max[2] - 0.8, east = church ? l.east : west, south = church ? l.south + 0.9 : 0, along = z < west && z > -east, across = ax < south
+  if (s.cross && ax < s.cross[0] + 0.1 && az < s.cross[0] + 0.1 && y < s.cross[1] + 0.2) return true
   // A hall draws in as it rises.
   if (s.bow?.[0] && ax < high && y > (g.H + 0.5) * (1 - (ax / high) ** s.bow[0]) ** s.bow[1]) return false
   if (y < g.H + 0.5 && ((ax < high && along) || (az < high && across))) return true

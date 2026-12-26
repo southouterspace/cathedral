@@ -96,7 +96,7 @@ export function modernShape(d: ModernDesign, base: BayDesign): Shape {
   places.fittings = [{ x: 0, z: 0, turn: 0, id: 'fittings' }]; stone.fittings = pack(base, f.pieces.filter(p => p.finish !== 'flame')); if (fire.length) flame.fittings = pack(base, fire)
   if (f.benches.length && f.rows.length) { places.benches = f.rows; stone.benches = pack(base, f.benches) }
   const wide = Math.max(l.south, g.outer + (d.ornament === 'gothic' ? d.aisleSpan * 0.6 + 3 : 3)), top = Math.max(d.height * 1.15, d.towerHeight)
-  return { scope: 'modern', dims: g, plan: l, stone, glass, flame, places, windows: {}, sheets: { hue: { base: 0, count: HUES } }, traces: {}, niches: f.niches, fitted: f.fitted, story: [], alone: {}, box: { min: [-wide, 0, -l.far - 2], max: [wide, top, l.west + 6] }, bow: profile(d) }
+  return { scope: 'modern', dims: g, plan: l, stone, glass, flame, places, windows: {}, sheets: { hue: { base: 0, count: HUES } }, traces: {}, niches: f.niches, fitted: f.fitted, story: [], alone: {}, box: { min: [-wide, 0, -l.far - 2], max: [wide, top, l.west + 6] }, bow: profile(d), ...(d.structure === 'forest' ? { cross: [l.corner, (d.height * 4) / 3] as [number, number], wall: Math.max(0.35, d.height / 90) } : {}) }
 }
 
 /** How the inside of a hung, pointed or round hall draws in as it rises: the height at x is H (1 − |x / half|^k)^m. */

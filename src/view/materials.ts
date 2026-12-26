@@ -66,10 +66,12 @@ export class Indoors {
   private apse: N = uniform(new THREE.Vector4(0, 0, 0, 0))
   /** How a hall draws in as it rises. x is 0 where the walls stand straight. */
   private bow: N = uniform(new THREE.Vector2(0, 1))
+  /** Half the width and the height of a crossing that outgrows its arms. */
+  private cross: N = uniform(new THREE.Vector2(0, 0))
   set(s: Shape) {
-    const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
+    const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35 + (s.wall ?? 0) * 0.8
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
-    this.bow.value.set(...(s.bow ?? [0, 1]))
+    this.bow.value.set(...(s.bow ?? [0, 1])); this.cross.value.set(s.cross ? s.cross[0] + 0.1 : 0, s.cross ? s.cross[1] + 0.2 : 0)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
   }
@@ -82,7 +84,8 @@ export class Indoors {
     // Chapels open one to each side of the apse.
     const a = q.y.negate().atan(q.x), step = this.apse.w.mul(2), off = a.div(step).fract().sub(0.5).mul(step), mid = this.apse.y.add(this.apse.z).mul(0.5), wide = d.mul(sin(off)), deep = d.mul(cos(off))
     const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
-    return high.or(low).or(round).or(chapel).select(float(1), float(0))
+    const middle = x.max(z).lessThan(this.cross.x).and(p.y.lessThan(this.cross.y))
+    return high.or(low).or(round).or(chapel).or(middle).select(float(1), float(0))
   })()
 }
 
@@ -106,7 +109,7 @@ const falling = Fn(() => {
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
-const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', porphyry: '#b0685c' }
+const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', porphyry: '#cda79b' }
 const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[t as keyof typeof MATERIALS].tone)
 /** Average squared albedo of each surface, for light that has already lost its detail. */
 const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }

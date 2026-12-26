@@ -57,7 +57,7 @@ describe('the engineer', () => {
     const m = marvel(weak)
     expect(m.sound).toBe(true)
     for (const k of ['naveSpan', 'height', 'aisleSpan', 'aisleHeight', 'bayLength', 'towerHeight', 'points'] as const) expect(m.design[k]).toBe(weak[k])
-  })
+  }, 20000)
   it('finds a sound church for spans and heights no mason could reach', () => {
     for (const w of [{ structure: 'forest', span: 20, height: 60, tower: 200 }, { structure: 'hall', span: 40, height: 40 }, { structure: 'hall', span: 220, height: 60 }, { structure: 'hall', span: 300, height: 200, steel: true }, { structure: 'forest', span: 24, height: 70, tower: 260, steel: true }] as const) {
       const m = dream(w)

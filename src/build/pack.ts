@@ -33,6 +33,10 @@ export interface Shape {
   box: { min: [number, number, number]; max: [number, number, number] }
   /** How a hall draws in as it rises: its height at x is H (1 − |x / half|^k)^m. Left out, its walls stand straight. */
   bow?: [number, number]
+  /** A crossing wider and higher than the arms that meet in it: half its width, and its height. */
+  cross?: [number, number]
+  /** Thickness of the walls of the vessel, so that their feet over the aisles count as indoors. */
+  wall?: number
 }
 /** Where a walker may stand: 1 marks stone. Rows run along z. */
 export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array }
