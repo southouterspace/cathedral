@@ -6,6 +6,7 @@ import { build, type Place, type Scope } from './church'
 import type { Fitted } from './fittings'
 import type { Niche } from './front'
 import type { Part } from './pieces'
+import type { StoryWindow } from '../model/windows'
 import type { TraceryPlan } from './shapes'
 import { kindOf, partOfKind } from './stone'
 
@@ -26,6 +27,7 @@ export interface Shape {
   sheets: Record<string, Sheet>
   traces: Traces
   niches: Niche[]
+  story: StoryWindow[]
   fitted: Fitted
   box: { min: [number, number, number]; max: [number, number, number] }
 }
@@ -36,14 +38,16 @@ export interface Double { stone: Packed[]; glass: Packed[]; ground: Ground }
 
 /** How many different pictures are painted for each kind of window, before they repeat. */
 const PICTURES: Record<string, number> = { window: 5, aisle: 5, corner: 1, apse: 3, chapel: 5, rose: 1, rose2: 1, lancet: 3, side: 1, wall: 1 }
-export function sheetsFor(windows: Record<string, TraceryPlan>) {
+export function sheetsFor(windows: Record<string, TraceryPlan>, shows: Record<string, number> = {}) {
   const out: Record<string, Sheet> = {}; let base = 0
-  for (const k of Object.keys(windows)) { out[k] = { base, count: PICTURES[k] ?? 1 }; base += out[k].count }
+  for (const k of Object.keys(windows)) { out[k] = { base, count: shows[k] ?? PICTURES[k] ?? 1 }; base += out[k].count }
   return out
 }
+/** How a pane packs its first picture, the number of pictures and its own turn into one number. */
+export const PICK = 128, PANE = PICK * PICK
 /** The picture a pane shows is its own turn plus the turn of the place it stands in. */
-const paneCode = (s: Sheet | undefined, turn: number) => (s ? s.base * 1024 + s.count * 32 + (turn % s.count) : 32)
-export const layerOf = (code: number, pick: number) => { const base = Math.floor(code / 1024), rest = code - base * 1024, count = Math.max(1, Math.floor(rest / 32)); return base + (((rest % 32) + pick) % count) }
+const paneCode = (s: Sheet | undefined, turn: number) => (s ? s.base * PANE + s.count * PICK + (turn % s.count) : PICK)
+export const layerOf = (code: number, pick: number) => { const base = Math.floor(code / PANE), rest = code - base * PANE, count = Math.max(1, Math.floor(rest / PICK)); return base + (((rest % PICK) + pick) % count) }
 
 export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.Matrix4 }[]): Packed {
   let n = 0, m = 0
@@ -67,7 +71,7 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number; at?: THREE.
   return out
 }
 export function packShape(d: BayDesign, scope: Scope, bays: number): Shape {
-  const b = build(d, scope, bays), sheets = sheetsFor(b.windows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
+  const b = build(d, scope, bays), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
   for (const [name, { pieces, at }] of Object.entries(b.groups)) {
     places[name] = at
     const solid = pieces.filter(p => p.finish !== 'glass' && p.finish !== 'flame'), panes = pieces.filter(p => p.finish === 'glass'), fire = pieces.filter(p => p.finish === 'flame')
@@ -75,14 +79,14 @@ export function packShape(d: BayDesign, scope: Scope, bays: number): Shape {
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, box: b.box }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, box: b.box }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)
 
 /** Walls, webs, floor and glass in few triangles, with a drum for each pier. Carving hardly changes the light it returns. */
 export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
-  const b = build(d, scope, bays, true), g = b.dims, sheets = sheetsFor(b.windows), CELL = 14
+  const b = build(d, scope, bays, true), g = b.dims, sheets = sheetsFor(b.windows, b.shows), CELL = 14
   type List = Parameters<typeof merge>[0]
   const stone = new Map<string, List>(), glass = new Map<string, List>(), all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[] = []
   const into = (m: Map<string, List>, off: THREE.Matrix4, x: List[number]) => { const e = off.elements, k = `${Math.round(e[12] / CELL)},${Math.round(e[14] / CELL)}`; (m.get(k) ?? m.set(k, []).get(k)!).push(x) }
@@ -91,7 +95,7 @@ export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
     for (const q of pieces) {
       if (q.finish === 'flame') continue
       if (q.finish !== 'glass') all.push({ g: q.geometry, at: place })
-      if (q.finish === 'glass') { const s = sheets[q.pane!], code = paneCode(s, 0), turn = ((q.turn ?? 0) + i) % s.count; into(glass, here, { g: q.geometry, kind: code + turn, at: place }) }
+      if (q.finish === 'glass') { const s = sheets[q.pane!], code = paneCode(s, 0), turn = ((q.turn ?? 0) + (p.pane ?? i)) % s.count; into(glass, here, { g: q.geometry, kind: code + turn, at: place }) }
       else if (!(q.finish === 'dressed' && name in { frame: 1, panel: 1, aisle: 1, 'corner panel': 1, 'apse panel': 1, 'tower panel': 1, centre: 1, 'corner centre': 1 }) && q.part !== 'buttress' && q.part !== 'flyer' && q.part !== 'spire') into(stone, here, { g: q.geometry, kind: kindOf(d, q.part, q.finish), at: place })
     }
     if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(d, 'pier', 'dressed'), at: place }) }

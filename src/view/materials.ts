@@ -26,8 +26,8 @@ export class GlassLight {
   stack = (() => { const t = new THREE.DataArrayTexture(new Uint8Array([70, 80, 120, 255]), 1, 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t })()
   /** The colour of the pane being drawn. Its layer is written in the glass itself, and turned by the place it stands in. */
   pane: N = (() => {
-    const code = round(varying(attribute('kind', 'float'))).toInt(), base = code.shiftRight(10), rest = code.bitAnd(1023), count = max(rest.shiftRight(5), 1), pick = round(varying(attribute('pick', 'float'))).toInt()
-    return texture(this.stack, uv()).depth(base.add(rest.bitAnd(31).add(pick).mod(count)))
+    const code = round(varying(attribute('kind', 'float'))).toInt(), base = code.shiftRight(14), rest = code.bitAnd(16383), count = max(rest.shiftRight(7), 1), pick = round(varying(attribute('pick', 'float'))).toInt()
+    return texture(this.stack, uv()).depth(base.add(rest.bitAnd(127).add(pick).mod(count)))
   })()
   stain = new Stain(4096, this.pane.rgb)
   tint = this.stain.tint

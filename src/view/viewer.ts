@@ -7,7 +7,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js'
 import { build, type Scope } from '../build/church'
-import { partAt, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
+import { PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
 import type { Part, Piece } from '../build/pieces'
 import type { Rubble, Wreck } from '../build/shatter'
 import { PARTS } from '../build/stone'
@@ -17,8 +17,8 @@ import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
 import { disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
-import { follow, way, type Station } from './procession'
-import { PROGRAMME } from './programme'
+import { follow, tale, telling, way, type Reading, type Station } from './procession'
+import { picturesFor } from './programme'
 import { daylight, skyTexture, sunDirection, type SkyTime } from './sun'
 import { paintSurfaces } from './textures'
 import { Hand, latest } from '../work/client'
@@ -36,7 +36,7 @@ export type Face = 'free' | 'front' | 'side' | 'nave'
 export const isDrawing = (v: View) => v === 'section' || v === 'elevation' || v === 'plan'
 
 /** One set of pieces, drawn once for all the places it stands in. */
-interface Company { stone?: THREE.InstancedMesh; depth?: THREE.InstancedMesh; glass?: THREE.InstancedMesh; flame?: THREE.InstancedMesh; at: THREE.Matrix4[]; ball: THREE.Sphere; shown: number[]; key: string }
+interface Company { stone?: THREE.InstancedMesh; depth?: THREE.InstancedMesh; glass?: THREE.InstancedMesh; flame?: THREE.InstancedMesh; at: THREE.Matrix4[]; pick: number[]; ball: THREE.Sphere; shown: number[]; key: string }
 const LAMPS = 4
 /** The sets that come down when a bay fails. */
 const LOOSE = ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre']
@@ -62,8 +62,8 @@ export class Viewer {
   /** What to say beside the pointer about the line under it. */
   onGuide?: (g: { x: number; y: number; name: string; ratio: string; size: string; snapped: boolean; held: boolean } | null) => void
   /** For the ear and the guide: a stop on the way in, whether the walker is being led, a footfall, where they stand, and the room about them. */
-  onStation?: (s: Station | null) => void
-  onLed?: (on: boolean) => void
+  onRead?: (r: Reading | null, more?: number) => void
+  onLed?: (on: 'way' | 'tale' | null) => void
   onStep?: () => void
   onPlace?: (p: { x: number; z: number; inside: number; yaw: number }) => void
   onSpace?: (s: ReturnType<Viewer['space']> & object) => void
@@ -180,7 +180,7 @@ export class Viewer {
     this.design = d; this.bay = shape; this.wreck = null
     this.muster(shape)
     this.materials.indoors.set(shape); const room = this.space(); if (room) this.onSpace?.(room)
-    if (this.led) this.led.list = way(shape)
+    if (this.led) this.led.list = (this.led.kind === 'way' ? way : tale)(shape)
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
@@ -196,8 +196,8 @@ export class Viewer {
     for (const [name, at] of Object.entries(s.places)) {
       let c = this.sets.get(name)
       if (c && c.at.length !== at.length) { this.dismiss(c); c = undefined }
-      if (!c) { c = { at: [], ball: new THREE.Sphere(), shown: [], key: '' }; this.sets.set(name, c) }
-      c.at = at.map(placeMatrix); c.key = ''
+      if (!c) { c = { at: [], pick: [], ball: new THREE.Sphere(), shown: [], key: '' }; this.sets.set(name, c) }
+      c.at = at.map(placeMatrix); c.pick = at.map((p, i) => p.pane ?? i); c.key = ''
       const wear = (k: 'stone' | 'glass' | 'flame', p: Packed | undefined, material: THREE.Material) => {
         let m = c![k]
         if (!p) { if (m) { m.geometry.dispose(); m.dispose(); m.removeFromParent(); c![k] = undefined } return }
@@ -232,7 +232,7 @@ export class Viewer {
       for (const m of [c.stone, c.glass, c.flame]) if (m) { shown.forEach((k, i) => m.setMatrixAt(i, c.at[k])); m.count = shown.length; m.instanceMatrix.needsUpdate = true }
       if (c.depth) c.depth.count = shown.length
       const pick = c.glass?.geometry.attributes.pick as THREE.InstancedBufferAttribute | undefined
-      if (pick) { shown.forEach((k, i) => pick.setX(i, k)); pick.needsUpdate = true }
+      if (pick) { shown.forEach((k, i) => pick.setX(i, c.pick[k])); pick.needsUpdate = true }
     }
   }
 
@@ -243,7 +243,7 @@ export class Viewer {
     if (G.stack.image.depth !== total) this.painted = []
     G.room(total)
     const jobs = Object.entries(s.windows).flatMap(([pane, plan]) => Array.from({ length: s.sheets[pane].count }, (_, i) => {
-      const pictures = PROGRAMME[pane]?.[i % PROGRAMME[pane].length] ?? [], key = JSON.stringify([kind, pane, i, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
+      const pictures = picturesFor(s, pane, i), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
       return { layer: s.sheets[pane].base + i, plan, seed: s.sheets[pane].base + i * 3 + 3, pictures, key }
     })).filter(j => this.painted[j.layer] !== j.key)
     if (!jobs.length) return
@@ -451,7 +451,7 @@ export class Viewer {
   private get aspect() { return this.view === 'elevation' || this.view === 'wire' ? `${this.view} ${this.face}` : this.view }
 
   setView(v: View, face: Face = v === 'elevation' ? 'nave' : 'free') {
-    const was = this.view; this.view = v; if (v !== 'walk') this.lead(false); this.face = face
+    const was = this.view; this.view = v; if (v !== 'walk') this.lead(null); this.face = face
     if (was === 'walk' && v !== 'walk') document.exitPointerLock?.()
     this.orbit.enabled = v === 'model' || (v === 'wire' && !this.square); this.drawOrbit.enabled = this.square
     this.persp.fov = v === 'walk' ? 68 : 42
@@ -521,7 +521,7 @@ export class Viewer {
   /** Every piece on its own, for the still renderer. */
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
     const b = build(this.design, this.scope, this.bays)
-    return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick })) }))
+    return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick: p.pane ?? pick })) }))
   }
 
   layer(pane: string, turn: number) { const s = this.bay!.sheets[pane]; return s.base + (turn % s.count) }
@@ -538,17 +538,17 @@ export class Viewer {
     })
     el.addEventListener('pointerup', e => { if (down && !down.moved && e.button === 0) { if (this.view === 'walk') void el.requestPointerLock?.(); else this.pick(e) } down = null })
     document.addEventListener('pointerlockchange', () => this.onLock?.(document.pointerLockElement === el))
-    addEventListener('keydown', e => { if (this.view === 'walk' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) && /^(Key[WASD]|Arrow|Shift)/.test(e.code)) { this.keys.add(e.code); if (e.code.startsWith('Arrow') && document.activeElement === el) e.preventDefault() } })
+    addEventListener('keydown', e => { if (this.view === 'walk' && e.code === 'KeyE' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) this.turnPage(); if (this.view === 'walk' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) && /^(Key[WASD]|Arrow|Shift)/.test(e.code)) { this.keys.add(e.code); if (e.code.startsWith('Arrow') && document.activeElement === el) e.preventDefault() } })
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear())
   }
   private look() { this.persp.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.persp.updateMatrixWorld(); this.move() }
 
-  private led: { list: Station[]; t: number; at: number } | null = null
-  /** Takes the walker from the open air to the altar, or lets them go. */
-  lead(on: boolean) {
-    if (on === !!this.led || !this.bay || this.bay.scope !== 'church') return
-    this.led = on ? { list: way(this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
-    this.onLed?.(on); this.onStation?.(null); this.invalidate()
+  private led: { kind: 'way' | 'tale'; list: Station[]; t: number; at: number } | null = null
+  /** Takes the walker by the hand, into the church or through its story, or lets them go. */
+  lead(on: 'way' | 'tale' | null) {
+    if (on === (this.led?.kind ?? null) || !this.bay || this.bay.scope !== 'church') return
+    this.led = on ? { kind: on, list: (on === 'way' ? way : tale)(this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
+    this.onLed?.(on); this.onRead?.(null); this.zoom(50); this.invalidate()
   }
   private walked = 0
   private tread(d: number) { this.walked += d; if (this.walked > 0.74) { this.walked = 0; this.onStep?.() } }
@@ -563,17 +563,39 @@ export class Viewer {
     const surface = (run * (2 * g.H + 2 * g.arcadeTop + 2 * (high + low)) + round * 3) * 1.6, west = church ? l.west : long / 2, east = church ? l.east : long / 2
     return { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
   }
+  private zoom(fov: number) { if (Math.abs(this.persp.fov - fov) > 0.01) { this.persp.fov = fov; this.persp.updateProjectionMatrix() } }
+  /** Skips to the next or the last stop. */
+  skip(by: number) {
+    const w = this.led; if (!w) return; const to = Math.max(0, Math.min(w.list.length - 1, w.at + by)); let t = 0
+    for (; follow(w.list, t).station < to; t += 0.2); w.t = t; this.invalidate()
+  }
+  private seen: { layer: number; pair: number } | null = null
+  /** Tells what the window says that the walker has stopped to look at. */
+  private regard() {
+    const s = this.bay!, p = this.pos, look = new THREE.Vector3(0, 0, -1).applyQuaternion(this.persp.quaternion), v = new THREE.Vector3(), mid = s.windows.aisle ? (s.windows.aisle.sill + s.windows.aisle.spring) / 2 : 5
+    let best = 0.9, found: (typeof s.story)[number] | null = null
+    if (this.shade > 0.5) for (const w of s.story) { v.set(w.x - p.x, mid - p.y, w.z - p.z); const d = v.length(), dot = v.divideScalar(d).dot(look); if (d < 14 && dot > best) { best = dot; found = w } }
+    if ((found?.layer ?? -1) === (this.seen?.layer ?? -1)) return
+    this.seen = found ? { layer: found.layer, pair: 0 } : null; this.recite()
+  }
+  private recite() {
+    const w = this.seen && this.bay!.story.find(w => w.layer === this.seen!.layer); if (!w?.pairs.length) return this.onRead?.(null)
+    this.onRead?.(telling(w.pairs[this.seen!.pair % w.pairs.length], w.side), w.pairs.length)
+  }
+  /** The next scene in the window being looked at. */
+  private turnPage() { if (this.seen && !this.led) { this.seen.pair++; this.recite() } }
+
   private march(dt: number) {
     const w = this.led!, p = follow(w.list, (w.t += dt))
     this.tread(Math.hypot(p.x - this.pos.x, p.z - this.pos.z))
-    const up = floorAt(this.bay!, p.x, p.z) + EYE; this.pos.set(p.x, this.pos.y + (up - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch
+    const up = floorAt(this.bay!, p.x, p.z) + EYE; this.pos.set(p.x, this.pos.y + (up - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.zoom(p.fov)
     this.persp.position.copy(this.pos); this.look()
-    if (p.station !== w.at) { w.at = p.station; this.onStation?.(w.list[p.station]) }
-    if (p.done) this.lead(false)
+    if (p.station !== w.at) { w.at = p.station; this.onRead?.(w.list[p.station].read ?? null) }
+    if (p.done) this.lead(null)
   }
 
   private stride(dt: number) {
-    if (this.led) { if (!this.keys.size) return this.march(dt); this.lead(false) }
+    if (this.led) { if (!this.keys.size) return this.march(dt); this.lead(null) }
     const k = this.keys, on = (...c: string[]) => (c.some(x => k.has(x)) ? 1 : 0)
     const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), speed = on('ShiftLeft', 'ShiftRight') ? 5.2 : 2.1
     const want = new THREE.Vector3(r, 0, -f); if (want.lengthSq()) want.normalize().multiplyScalar(speed).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw)
@@ -681,7 +703,7 @@ export class Viewer {
   /** Breaks the bay up ahead of time, so that it falls the moment Test is pressed. */
   foresee(cause: PartId) {
     if (!this.design || !this.bay || (this.wreck?.design === this.design && this.wreck.cause === cause)) return
-    this.wreck = { design: this.design, cause, made: this.painter.run('shatter', this.design, cause, Object.fromEntries(Object.entries(this.bay!.sheets).map(([k, s]) => [k, s.base * 1024 + s.count * 32]))) }
+    this.wreck = { design: this.design, cause, made: this.painter.run('shatter', this.design, cause, Object.fromEntries(Object.entries(this.bay!.sheets).map(([k, s]) => [k, s.base * PANE + s.count * PICK]))) }
   }
 
   async collapse(cause: PartId) {
@@ -699,7 +721,7 @@ export class Viewer {
       // One bay goes first and pulls its neighbours after it.
       const from = this.scope === 'church' && rows > 6 ? this.slice : 0
       g.setAttribute('wait', new THREE.InstancedBufferAttribute(new Float32Array(at.map(p => (this.scope === 'church' ? Math.hypot(p.x, p.z - from) * 0.055 : 0))), 1))
-      g.setAttribute('pick', new THREE.InstancedBufferAttribute(new Float32Array(at.map((_, i) => i)), 1))
+      g.setAttribute('pick', new THREE.InstancedBufferAttribute(new Float32Array(at.map((p, i) => p.pane ?? i)), 1))
       return g
     }
     this.send(true)
@@ -719,7 +741,7 @@ export class Viewer {
   private frame(now: number) {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016); this.last = now
     if (this.suspended || !this.bay) return
-    if (this.view === 'walk') { this.stride(dt); this.adapt(dt); this.onPlace?.(this.stand()) } else if (this.square) this.drawOrbit.update(); else this.orbit.update()
+    if (this.view === 'walk') { this.stride(dt); this.adapt(dt); this.onPlace?.(this.stand()); if (!this.led && this.bay.scope === 'church') this.regard() } else if (this.square) this.drawOrbit.update(); else this.orbit.update()
     if (this.crash) {
       this.crash.t += dt
       if (this.crash.t < 14) { fall.time.value = this.crash.t; this.sun.shadow.needsUpdate = true; this.move() }

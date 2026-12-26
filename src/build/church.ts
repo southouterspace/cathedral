@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { archY, m, vaultY, type BayDesign, type Dims } from '../model/params'
 import { lay, type Plan } from '../model/plan'
+import { storyWindows, type StoryWindow } from '../model/windows'
 import { buildBay, type Bay, type Traces } from './bay'
 import { wedge } from './chevet'
 import { crossing } from './crossing'
@@ -11,7 +12,9 @@ import { Pieces, vaultCell, type Piece } from './pieces'
 import { planTracery, ribProfile, type TraceryPlan } from './shapes'
 
 /** One copy of a set: where it stands, how it is turned, and the name by which it can be singled out. */
-export interface Place { x: number; z: number; turn: number; id: string }
+export interface Place { x: number; z: number; turn: number; id: string
+  /** Which picture its window shows. Left out, windows take turns. */
+  pane?: number }
 export interface Group { pieces: Piece[]; at: Place[] }
 export type Scope = 'bay' | 'church'
 export interface Building {
@@ -23,6 +26,9 @@ export interface Building {
   traces: Traces
   niches: Niche[]
   fitted: Fitted
+  story: StoryWindow[]
+  /** How many pictures each kind of window has, where the plan decides it. */
+  shows: Record<string, number>
   /** Half sizes and centre of everything, for framing it and for the shadow of the sun. */
   box: { min: [number, number, number]; max: [number, number, number] }
 }
@@ -34,7 +40,7 @@ function study(d: BayDesign, n: number, coarse: boolean): Building {
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const half = (n * g.L) / 2, far = g.outer + g.bd
   return {
-    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], fitted: { steps: [], lamps: [] },
+    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], story: [], shows: {}, fitted: { steps: [], lamps: [] },
     windows: { window: b.window, aisle: b.aisleWindow, wall: b.endWindow },
     groups: {
       frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: sides }, floor: { pieces: b.floor, at: sides },
@@ -76,6 +82,9 @@ function whole(d: BayDesign, coarse: boolean): Building {
     put(first, g.a + g.A / 2, 'bay 1'); if (s > 0) firstMid.push({ ...a.mid(g.a + g.A / 2), id: `${a.name}, bay 1` })
   }
   for (let i = 1; i < l.sides; i++) { const p = { x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, pier ${i}` }; frame.push(p); flyer.push(p); mass.push(p) }
+  // Every aisle window along the nave and choir has its own place in the story. Those in the arms show the saints.
+  const story = storyWindows(l), others = 4
+  aisle.forEach((p, i) => { const w = story.find(w => Math.abs(w.z - p.z) < 0.01 && (w.side === 'type') === (p.turn > 1)); p.pane = p.x === 0 && w ? w.layer : story.length + (i % others) })
   const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}` }))
   add('frame', common.frame, frame); add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
   if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
@@ -108,7 +117,7 @@ function whole(d: BayDesign, coarse: boolean): Building {
   if (!same) windows.corner = corner.window
   if (te.lancet) windows.lancet = te.lancet
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, apse: l.sides }, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
 }
 
 /** Outlines of the arms, at the foot of the walls and at their head. */

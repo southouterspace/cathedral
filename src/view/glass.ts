@@ -26,8 +26,9 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: s
   let shown = 0
   /** The next picture, in a round panel. */
   const picture = (x: number, y: number, r: number) => {
-    const icon = pictures.length ? iconById(pictures[shown++ % pictures.length]) : undefined
+    const icon = iconById(pictures[shown])
     if (!icon || r * Math.min(sx, sy) < 16) return false
+    shown++
     g.save(); g.translate(X(x), Y(y)); g.scale(sx, sy); icon.paint(g, r); g.restore()
     return true
   }

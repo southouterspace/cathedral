@@ -115,3 +115,5 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .now { position: absolute; right: 20px; bottom: 20px; margin: 0; max-width: 300px; text-align: right; font: italic 13px/1.4 'Iowan Old Style', Palatino, Georgia, serif; color: var(--soft); text-shadow: 0 1px 3px #000; pointer-events: none; }
 .now:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .caption { animation: none; } .app .bar, .walkbar { transition: none; } }
+.caption:has(canvas) { display: flex; gap: 22px; align-items: center; text-align: left; width: min(820px, 92vw); } .caption canvas { width: 168px; height: 168px; flex: none; }
+.caption small { display: block; font-size: 14px; color: #c3cfdd; } .caption .then { margin-top: 9px; }
