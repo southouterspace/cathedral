@@ -1,8 +1,9 @@
+import { flag } from '../flags'
 import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -11,6 +12,9 @@ export type Control =
 
 const yes = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
 const stones = [{ value: 'limestone', label: 'Limestone' }, { value: 'sandstone', label: 'Sandstone' }, { value: 'brick', label: 'Brick' }, { value: 'oak', label: 'Oak' }]
+
+/** What may stand unseen inside a part. The face is stone or wood either way. */
+const cores = [{ value: 'solid', label: 'Solid, as the period built' }, { value: 'concrete', label: 'Precast concrete and bars' }, { value: 'steel', label: 'Steel' }], cast = cores.slice(0, 2)
 
 /** Slider spans follow what High Gothic builders did, c. 1190 to 1350. Typed values may go past them. */
 export interface SectionDef { id: Section; name: string; note: string; group: string; church?: boolean; controls: Control[] }
@@ -34,9 +38,16 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
+    id: 'within', group: 'The whole', name: 'Within the stone', note: 'Building science out of sight. Every face stays stone or wood; only the heart of each part changes.', controls: [
+      { key: 'roofFrame', label: 'Roof frame', kind: 'choice', options: [{ value: 'oak', label: 'Oak' }, { value: 'glulam', label: 'Laminated timber, tied' }, { value: 'steel', label: 'Steel, tied' }] },
+      { key: 'foundation', label: 'Foundations', kind: 'choice', options: [{ value: 'footings', label: 'Stone footings' }, { value: 'piles', label: 'Piles under a slab' }] },
+      { key: 'facing', label: 'Stone round a core', kind: 'length', range: [0.2, 1.5, 0.05] }, { key: 'rebar', label: 'Steel in the concrete', kind: 'number', range: [0.5, 4, 0.25], unit: '%' },
+    ],
+  },
+  {
     id: 'pier', group: 'Inside', name: 'Piers', note: 'The core and the shafts that rise from it.', controls: [
       { key: 'pierDiameter', label: 'Core diameter', kind: 'length', range: [3, 8, 0.1] }, { key: 'pierShafts', label: 'Shafts', kind: 'count', range: [0, 16] },
-      { key: 'shaftDiameter', label: 'Shaft diameter', kind: 'length', range: [0.5, 2, 0.05] }, { key: 'pierStone', label: 'Material', kind: 'choice', options: stones },
+      { key: 'shaftDiameter', label: 'Shaft diameter', kind: 'length', range: [0.5, 2, 0.05] }, { key: 'pierStone', label: 'Material', kind: 'choice', options: stones }, { key: 'pierCore', label: 'Inside', kind: 'choice', options: cores },
     ],
   },
   {
@@ -62,7 +73,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'vault', group: 'Inside', name: 'High vault', note: 'Four webs on crossed ribs.', controls: [
       { key: 'vaultRise', label: 'Arch sharpness', kind: 'number', range: [1, 1.9, 0.01] }, { key: 'webThickness', label: 'Web thickness', kind: 'length', range: [0.4, 1.8, 0.05] },
       { key: 'ribDepth', label: 'Rib depth', kind: 'length', range: [0.6, 2.2, 0.05] },
-      { key: 'vaultStone', label: 'Material', kind: 'choice', options: [...stones.slice(0, 3), { value: 'tufa', label: 'Tufa' }] },
+      { key: 'vaultStone', label: 'Material', kind: 'choice', options: [...stones.slice(0, 3), { value: 'tufa', label: 'Tufa' }] }, { key: 'vaultCore', label: 'Inside', kind: 'choice', options: cast },
     ],
   },
   {
@@ -70,12 +81,13 @@ export const SECTIONS: SectionDef[] = [
       { key: 'flyerTiers', label: 'Tiers', kind: 'count', range: [0, 3] }, { key: 'flyerDepth', label: 'Depth', kind: 'length', range: [1.5, 6, 0.1] },
       { key: 'flyerWidth', label: 'Width', kind: 'length', range: [1.5, 6, 0.1] }, { key: 'flyerSlope', label: 'Slope', kind: 'number', range: [20, 55, 1], unit: '°' },
       { key: 'flyerReach', label: 'Height on the wall', kind: 'number', range: [0.3, 1, 0.01] },
+      { key: 'flyerCore', label: 'Inside', kind: 'choice', options: [...cast, { value: 'ornament', label: 'Ornament, carries nothing' }] },
     ],
   },
   {
     id: 'buttress', group: 'Outside', name: 'Buttresses', note: 'The mass that turns the push into the ground.', controls: [
       { key: 'buttressDepth', label: 'Depth', kind: 'length', range: [6, 26, 0.5] }, { key: 'buttressWidth', label: 'Width', kind: 'length', range: [3, 10, 0.1] },
-      { key: 'pinnacleHeight', label: 'Pinnacle', kind: 'length', range: [0, 36, 0.5] }, { key: 'buttressStone', label: 'Material', kind: 'choice', options: stones },
+      { key: 'pinnacleHeight', label: 'Pinnacle', kind: 'length', range: [0, 36, 0.5] }, { key: 'buttressStone', label: 'Material', kind: 'choice', options: stones }, { key: 'buttressCore', label: 'Inside', kind: 'choice', options: cast },
     ],
   },
   {
@@ -92,7 +104,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'towers', group: 'Outside', church: true, name: 'Towers and spires', note: 'The pair in the west, from the ground to the cross.', controls: [
       { key: 'towerHeight', label: 'Tower height', kind: 'length', range: [120, 270, 1] }, { key: 'towerWall', label: 'Tower wall thickness', kind: 'length', range: [2.5, 9, 0.1] }, { key: 'belfryLights', label: 'Belfry openings', kind: 'count', range: [1, 4] },
-      { key: 'spireHeight', label: 'Spire height', kind: 'length', range: [0, 260, 1] },
+      { key: 'spireHeight', label: 'Spire height', kind: 'length', range: [0, 260, 1] }, { key: 'towerCore', label: 'Inside', kind: 'choice', options: cores },
     ],
   },
   { id: 'belfry', group: 'Outside', church: true, name: 'Belfry', note: 'The bells, the oak frame they hang in, and the louvres.', controls: [] },
@@ -150,12 +162,21 @@ const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
   choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
+const INSIDE: Partial<Record<keyof BayDesign, Part[]>> = { pierCore: ['pier', 'wall', 'crossing'], vaultCore: ['vault'], flyerCore: ['flyer'], buttressCore: ['buttress'], towerCore: ['tower', 'spire'], roofFrame: ['roof'], foundation: ['floor'], facing: ['pier', 'wall', 'buttress'], rebar: ['pier', 'wall', 'buttress'] }
 /** What a control changes. A material lights up everything built of it. */
 export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>
-  key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
+  INSIDE[key] ? { parts: INSIDE[key]!, keys: key === 'foundation' ? ['footingSpread'] : [] } : key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
+
+/** How far the sliders run once a core or a steel frame does the work, in pieds. */
+const FURTHER: [when: (d: BayDesign) => boolean, Partial<Record<keyof BayDesign, number>>][] = [
+  [d => d.pierCore !== 'solid', { naveSpan: 100, aisleSpan: 46, bayLength: 44, vaultHeight: 300 }], [d => d.towerCore !== 'solid', { towerHeight: 460, spireHeight: 400 }], [d => d.roofFrame !== 'oak', { flecheHeight: 260 }],
+]
+const further = (c: Control, d: BayDesign): Control => { const to = FURTHER.find(([when, most]) => most[c.key] && when(d))?.[1][c.key]; return to && (c.kind === 'length') ? { ...c, range: [c.range[0], to, c.range[2]] } : c }
+/** What the period itself built, whatever the slider now allows. */
+export const periodOf = (key: keyof BayDesign) => { const c = SECTIONS.flatMap(s => s.controls).find(c => c.key === key); return c && 'range' in c ? c.range : null }
 
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
-  return { ...s, controls: s.controls.filter(c => (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
+  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

@@ -26,6 +26,7 @@ const KNOBS: Knob[] = [
   { key: 'footingSpread', step: 0.05, most: 3, dear: 0.4, helps: ['ground'] },
   { key: 'ribDepth', step: 0.05, most: 2.2, dear: 0.7, helps: ['vault'] },
   { key: 'webThickness', step: 0.05, most: 1.8, dear: 1, helps: ['vault'] },
+  { key: 'rebar', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire'] },
 ]
 
 export interface Repair { design: BayDesign; analysis: Analysis; changed: (keyof BayDesign)[]; sound: boolean }
@@ -46,11 +47,13 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
   if (left > 0) {
     // Some faults cannot be cured by thickness.
     if (design.buttressStone === 'oak' && status('buttress') !== 'stands') take({ ...design, buttressStone: 'limestone' })
-    if (!Math.round(design.flyerTiers) && status('wall') !== 'stands') take({ ...design, flyerTiers: 2 })
+    // Ornament holds nothing up. Where no core does the work either, the flyers must.
+    if (design.flyerCore === 'ornament' && design.pierCore === 'solid' && status('wall') !== 'stands') take({ ...design, flyerCore: 'concrete' })
+    if (!Math.round(design.flyerTiers) && design.pierCore === 'solid' && status('wall') !== 'stands') take({ ...design, flyerTiers: 2 })
   }
   const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
   for (let turn = 0; turn < 26 && left > 0; turn++) {
-    const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), use = KNOBS.filter(k => k.helps.some(p => weak.has(p)))
+    const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), barred = [design.pierCore, design.vaultCore, design.buttressCore, design.towerCore, design.flyerCore].some(c => c !== 'solid'), use = KNOBS.filter(k => k.helps.some(p => weak.has(p)) && (k.key !== 'rebar' || barred))
     // A part that is nowhere near standing shows no gain from a small change, so larger ones are tried as well.
     const hopeless = analysis.checks.some(c => c.safety < 0.3)
     let best: { d: BayDesign; gain: number; worth: number } | null = null
@@ -70,7 +73,7 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
     // When no single change helps, several must move together.
     if (!best) attempt(use.reduce((d, k) => (k.add ? d : set(d, k, (d[k.key] as number) * 1.2)), design), 1)
     if (!best) {
-      if (!weak.has('wall') || design.flyerTiers >= 3) break
+      if (!weak.has('wall') || design.flyerTiers >= 3 || design.flyerCore === 'ornament') break
       take({ ...design, flyerTiers: Math.round(design.flyerTiers) + 1 }); continue
     }
     take((best as { d: BayDesign }).d)

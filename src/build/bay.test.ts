@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, DEFAULT, type BayDesign } from '../model/params'
+import { PRESETS, DEFAULT, WITHIN, type BayDesign } from '../model/params'
 import { buildBay } from './bay'
+import { packShape } from './pack'
 import { build } from './church'
 import type { Piece } from './pieces'
 import { SECTIONS, showsControl } from '../ui/controls'
@@ -49,4 +50,9 @@ it('every control can point at what it shapes', () => {
     expect(parts.some(p => built.has(p)) || lines.length > 0, c.key).toBe(true)
     expect(lines.every(({ path }) => path.length > 1 && path.flat().every(Number.isFinite)), c.key).toBe(true)
   }
+})
+
+it('looks the same to the last corner whatever stands inside the stone', () => {
+  const plain = packShape(DEFAULT, 'bay', 1), cored = packShape({ ...DEFAULT, ...WITHIN, pierCore: 'steel' }, 'bay', 1)
+  expect(cored.stone).toEqual(plain.stone); expect(cored.places).toEqual(plain.places)
 })

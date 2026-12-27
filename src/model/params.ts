@@ -64,6 +64,23 @@ export interface BayDesign {
   pinnacleHeight: number
   buttressStone: Stone
 
+  // ---- What stands unseen inside. The faces are stone and wood whatever is chosen here; see structure/core.ts.
+  /** The heart of the piers and of the wall above them. */
+  pierCore: 'solid' | 'concrete' | 'steel'
+  vaultCore: 'solid' | 'concrete'
+  /** Flyers may also carry nothing but themselves. */
+  flyerCore: 'solid' | 'concrete' | 'ornament'
+  buttressCore: 'solid' | 'concrete'
+  /** West towers and their spires. */
+  towerCore: 'solid' | 'concrete' | 'steel'
+  /** The frame of the roof, above the vaults and under the lead. */
+  roofFrame: 'oak' | 'glulam' | 'steel'
+  foundation: 'footings' | 'piles'
+  /** Thickness of the stone round a core. */
+  facing: number
+  /** Share of a concrete core that is steel bar, in hundredths. */
+  rebar: number
+
   soil: Soil
   footingSpread: number
   /** Mean wind at roof level, km/h. */
@@ -141,6 +158,7 @@ export const DEFAULT: BayDesign = {
   vaultRise: 1.25, webThickness: 0.8, ribDepth: 1.1, vaultStone: 'limestone',
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
+  pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
   portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
@@ -148,6 +166,11 @@ export const DEFAULT: BayDesign = {
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', own: '', crosses: 'yes', drawn: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',
 }
+
+/** The whole church carried from within, its flyers left as ornament. */
+export const WITHIN = { pierCore: 'concrete', vaultCore: 'concrete', flyerCore: 'ornament', buttressCore: 'concrete', towerCore: 'concrete', roofFrame: 'steel', foundation: 'piles' } as const satisfies Partial<BayDesign>
+/** Stone on stone, oak under lead, as the period built. */
+export const SOLID = { pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings' } as const satisfies Partial<BayDesign>
 
 /** Approximate bays, read from published sections. They calibrate the model; they are not surveys. */
 export const PRESETS: { id: string; name: string; note: string; design: BayDesign }[] = [
