@@ -1,3 +1,4 @@
+import { besideOf, ladyOf } from '../chapels/beside'
 import { bayOf, derive, m, type BayDesign } from './params'
 
 /**
@@ -12,9 +13,10 @@ export function lay(d: BayDesign) {
   // Chapels open between the buttresses of the apse.
   const open = Math.max(0.6, ringHalf - 0.8), chapelR = open + 0.2, straight = chapelR * 0.55 * d.chapelDepth, chapels = d.chapelDepth > 0.05
   const towerIn = g.a, towerOut = g.outer + 0.95, front = 2.3, towerHalf = (towerOut - towerIn) / 2, towerMid = (towerOut + towerIn) / 2
-  const far = east + ring + (chapels ? 0.55 + straight + chapelR + 0.9 : 0.6)
+  // `round` is how far the other chapels reach, and `far` is the end of a Lady chapel that may be longer.
+  const lady = ladyOf(d, chapelR), round = east + ring + (chapels ? 0.55 + straight + chapelR + 0.9 : 0.6), far = round + (chapels ? lady.long : 0)
   return {
-    g, nave, choir, transept, sides, corner, west, south, east, half, apothem, side, ring, ringHalf, open, chapelR, straight, chapels, far, front, towerIn, towerOut, towerHalf, towerMid,
+    g, nave, choir, transept, sides, corner, west, south, east, half, apothem, side, ring, ringHalf, open, chapelR, straight, chapels, lady, beside: besideOf(d, g, nave, choir), round, far, front, towerIn, towerOut, towerHalf, towerMid,
     towerTop: Math.max(g.wallTop + 4, m(d.towerHeight)), spire: m(d.spireHeight), portal: m(d.portalDepth), length: west + front + far,
     /** The bays that differ from the common one. */
     cornerBay: bayOf(d, g.A), apseBay: bayOf(d, side, { a: apothem, va: apothem - g.tw / 2, outer: ring }),

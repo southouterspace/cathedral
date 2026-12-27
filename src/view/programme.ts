@@ -27,7 +27,7 @@ const pair = (id: string) => STORY.find(p => p.id === id)!
 /** The scenes a window shows, from the ground up. Scenes not yet drawn are left to the glazier's pattern. */
 export function picturesFor(s: Shape, pane: string, i: number): string[] {
   // A window that stands alone keeps the picture it had among the others.
-  const own = s.alone[pane]; if (own) return picturesFor(s, own.pane, own.turn % s.sheets[own.pane].count)
+  const own = s.alone[pane]; if (own) return picturesFor(s, own.pane, (typeof own.turn === 'number' ? own.turn : own.turn[i % own.turn.length]) % s.sheets[own.pane].count)
   const list = PROGRAMME[pane] ?? [], usual: string[] = list[i % Math.max(1, list.length)] ?? [], drawn = (l: string[]) => l.filter(x => iconById(x))
   if (s.scope !== 'church') return usual
   const w = pane === 'aisle' ? s.story.find(w => w.layer === i) : undefined

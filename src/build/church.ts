@@ -10,7 +10,10 @@ import { furnish, type Fitted } from './fittings'
 import { ends, front, pinnacle, sideOf, type Niche, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { Pieces, vaultCell, type Piece } from './pieces'
-import { fitOf, numbered, type Fit } from '../chapels/design'
+import { opensAt } from '../chapels/beside'
+import { fitOf, keyOf, numbered, type Fit } from '../chapels/design'
+import { shapeBeside, sideChapel } from '../chapels/side'
+import { baseOf } from './names'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { highWays } from '../heights/runs'
@@ -36,7 +39,7 @@ export interface Building {
   /** How many pictures each kind of window has, where the plan decides it. */
   shows: Record<string, number>
   /** Windows shaped by themselves, and which picture of which kind each shows. */
-  alone: Record<string, { pane: string; turn: number }>
+  alone: Record<string, { pane: string; turn: number | number[] }>
   /** Half sizes and centre of everything, for framing it and for the shadow of the sun. */
   box: { min: [number, number, number]; max: [number, number, number] }
 }
@@ -68,9 +71,9 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [], hung })
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
   /** `alike` names work that reads everything from its yard, so that it need not be done again while nothing it reads has changed. */
-  const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false, fit?: Fit): T => {
-    const done = ({ d, l, fit }: { d: BayDesign; l: Plan; fit?: Fit }) => { const y = { ...yard(), d, l, fit }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
-    const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l, fit }, done) : done({ d, l, fit }); add(name, y.pieces, at)
+  const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false, fit?: Fit, bays = 0): T => {
+    const done = ({ d, l, fit, bays }: { d: BayDesign; l: Plan; fit?: Fit; bays: number }) => { const y = { ...yard(), d, l, fit, bays }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
+    const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l, fit, bays }, done) : done({ d, l, fit, bays }); add(name, y.pieces, at)
     for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
     return y.made
   }
@@ -96,7 +99,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   }
   for (let i = 1; i < l.sides; i++) { const p = { x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, pier ${i}` }; frame.push(p); flyer.push(p); mass.push(p) }
   // Every aisle window along the nave and choir has its own place in the story. Those in the arms show the saints.
-  const story = storyWindows(l), others = 4
+  const story = storyWindows(l).map(w => (opensAt(l, w.z) ? { ...w, x: Math.sign(w.x) * (l.beside!.x1 + 0.36) } : w)), others = 4
   aisle.forEach((p, i) => { const w = story.find(w => Math.abs(w.z - p.z) < 0.01 && (w.side === 'type') === (p.turn > 1)); p.pane = p.x === 0 && w ? w.layer : story.length + (i % others) })
   const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}`, pane: i }))
   add('frame', common.frame, frame)
@@ -104,12 +107,21 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const atTower = (p: Place) => p.x === 0 && Math.abs(p.z - l.west) < 0.01; add('respond', common.respond, frame.filter(p => !atTower(p))); add('corbelled respond', common.corbelled, frame.filter(atTower))
   add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
   if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
-  add('panel', common.panel, panel); add('aisle', common.aisle, aisle); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
+  add('panel', common.panel, panel); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
   add('apse panel', apse.panel, gores)
+  // Bays that open into a chapel between the buttresses are sets of their own, one for each way the chapels are fitted and each side of the church.
+  const open = aisle.filter(p => p.x === 0 && opensAt(l, p.z)), rooms = new Map<string, { fit: Fit; south: boolean; at: Place[] }>(), turns = open.map(p => p.pane!)
+  open.forEach((p, i) => {
+    const south = p.turn < 1, fit = fitOf(d.chapels!, keyOf(p.z > 0 ? 'nave' : 'choir', south ? 'south' : 'north', Math.round((Math.abs(p.z) - l.corner) / g.L - 0.5))), k = `${south} ${JSON.stringify(fit)}`;
+    (rooms.get(k) ?? rooms.set(k, { fit, south, at: [] }).get(k)!).at.push({ ...p, pane: i })
+  })
+  add('aisle', common.aisle, aisle.filter(p => !open.includes(p)))
+  const opened = (from: Bay, south: boolean) => (y: Yard) => { from.cover(y.p); sideChapel(y, south ? -1 : 1) };
+  [...rooms.values()].forEach(({ fit, south, at }, i) => make(`aisle ${i + 2}`, at, opened(common, south), false, fit))
   // Chapels fitted out alike are one set; each that differs is a set of its own.
-  const number = numbered(l.sides), fits = new Map<string, { fit?: Fit; at: Place[] }>()
-  gores.forEach((p, i) => { const fit = d.chapels && l.chapels ? fitOf(d.chapels, number[i]) : undefined, k = JSON.stringify(fit ?? null); (fits.get(k) ?? fits.set(k, { fit, at: [] }).get(k)!).at.push(p) });
-  [...fits.values()].sort((a, b) => b.at.length - a.at.length).forEach(({ fit, at }, i) => make(i ? `apse ${i + 1}` : 'apse', at, wedge, true, fit))
+  const number = numbered(l.sides), fits = new Map<string, { fit?: Fit; bays: number; at: Place[] }>()
+  gores.forEach((p, i) => { const fit = d.chapels && l.chapels ? fitOf(d.chapels, number[i]) : undefined, bays = number[i] === 1 ? l.lady.n : 0, k = `${bays} ${JSON.stringify(fit ?? null)}`; (fits.get(k) ?? fits.set(k, { fit, bays, at: [] }).get(k)!).at.push(p) });
+  [...fits.values()].sort((a, b) => b.at.length - a.at.length).forEach(({ fit, bays, at }, i) => make(i ? `apse ${i + 1}` : 'apse', at, wedge, true, fit, bays))
   // Solid stone between the apse walls, where they turn.
   make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => {
     const w = g.tw * Math.tan(l.half) + 0.12, b = p.get('wall', 'wall'), foot = g.capital + 0.28, top = g.wallTop + (d.heights?.gutter === 'yes' ? 0 : 1), high = d.heights ? ways(d, l).ledge : null, far = g.a / Math.cos(l.half) + g.tw / 2 + 0.12
@@ -145,20 +157,24 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   if (!same) windows.corner = corner.window
   if (te.lancet) windows.lancet = te.lancet
 
+  if (open.length) windows.beside = shapeBeside(d, g, l.beside!).window
+
   // Every high window keeps its own picture, whoever is taken out of the row.
   panel.forEach((p, i) => { p.pane = i })
   // ---- Parts that stand alone are taken out of their set and built from their own design.
-  const alone: Building['alone'] = {}
+  const alone: Building['alone'] = open.length ? { beside: { pane: 'aisle', turn: turns } } : {}
   Object.entries(readOwn(d.own)).forEach(([key, patch], i) => {
-    const [set, id] = key.split('|') as [OwnSet, string], from = groups[set], n = from?.at.findIndex(p => p.id === id) ?? -1; if (n < 0) return
+    const [set, id] = key.split('|') as [OwnSet, string], home = Object.keys(groups).find(k => baseOf(k) === set && !k.startsWith('own ') && groups[k].at.some(p => p.id === id)); if (!home) return
+    const from = groups[home], n = from.at.findIndex(p => p.id === id), chapel = [...rooms.values()].find(r => r.at === from.at)
     const mine = { ...d, ...patch }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) } }), [place] = from.at.splice(n, 1), pane = `own ${i}`
-    const pieces = bay[set].map(p => (p.finish === 'glass' ? { ...p, pane } : p))
-    if (pieces.some(p => p.pane === pane)) { windows[pane] = set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: place.pane ?? n } }
+    const y = yard(); if (chapel) opened(bay, chapel.south)({ ...y, d: mine, fit: chapel.fit })
+    const pieces = (chapel ? y.p.build() : bay[set]).map(p => (p.finish === 'glass' ? { ...p, pane } : p))
+    if (pieces.some(p => p.pane === pane)) { windows[pane] = chapel ? shapeBeside(mine, g, l.beside!).window : set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: chapel ? turns[place.pane!] : place.pane ?? n } }
     groups[`own ${key}`] = { pieces, at: [{ ...place, pane: 0 }], d: mine }
-    if (!from.at.length) delete groups[set]
+    if (!from.at.length) delete groups[home]
   })
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, ...(open.length ? { beside: open.length } : {}), apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
 }
 
 /** Outlines of the arms, at the foot of the walls and at their head. */

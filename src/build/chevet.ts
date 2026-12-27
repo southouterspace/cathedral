@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { archY, vaultY } from '../model/params'
-import { both, low, saint, tomb, TOMB, wallWith, type Wall, type Work } from '../chapels/fit'
+import { both, low, NONE, saint, tomb, TOMB, wallWith, type Wall, type Work } from '../chapels/fit'
 import { walled, type Yard } from './front'
 import type { P2, Vec3 } from './mesh'
 import { addWindow, lift, shaft, vaultCell } from './pieces'
@@ -65,9 +65,18 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
   wall.slab(walled([[-hw - 0.1, 0], [-w, 0], ...mouth, [w, 0], [hw + 0.1, 0], [hw + 0.1, aTop], [-hw - 0.1, aTop]], []), ring - 0.55, ring + 0.55, 0, 1)
   const cut = p.get('chapel', 'dressed')
   if (!coarse) for (const x of [ring - 0.55, ring + 0.55]) cut.sweep(lift([[-w, 0.9], ...archPoints(w, rise, sp, 14), [w, 0.9]], x), [1, 0, 0], rollProfile(0.13, 6))
-  const n = 5, R = l.chapelR, fan = Math.PI / (2 * n), xc = ring + 0.55 + l.straight, thick = 0.85, cap = R * Math.cos(fan), hs = R * Math.sin(fan), vr = Math.min(R * 1.45, rise + 0.5), vs = top + 0.12 - vr
+  const n = 5, R = l.chapelR, fan = Math.PI / (2 * n), xs = ring + 0.55 + l.straight, bays = y.bays ?? 0, long = l.lady.bay, xc = xs + bays * long, thick = 0.85, cap = R * Math.cos(fan), hs = R * Math.sin(fan), vr = Math.min(R * 1.45, rise + 0.5), vs = top + 0.12 - vr
   const wh = Math.max(0.28, hs - 0.24), sill = 1.9, t = planTracery(wh, sill, Math.max(sill + 0.5, top - 0.5 - wh * 1.6), 1.6, wh > 0.75 ? 2 : 1, 4, bar * 0.7), eave = aTop - 0.5
   seen?.(t)
+  /** A buttress with its shaft within, and the rib that springs from it to the crown. */
+  const pier = () => {
+    const b = p.get('chapel', 'wall'), c = p.get('chapel', 'dressed')
+    b.box([R - 0.08, 0, -0.3], [R + 1.35, eave - 1.2, 0.3]); c.frustum([R + 0.7, 0], [0.7, 0.34], eave - 1.2, [0.2, 0.3], eave + 0.2, [R + 0.45, 0])
+    if (coarse) return
+    shaft(c, 0.095, 0.3, vs, R - 0.12, 0, { base: 0.22, cap: 0.32, seg: 10, leaves: 5, carving: d })
+    const path: Vec3[] = []; for (let j = 0; j <= 14; j++) { const s = Math.sin((j / 14) * (Math.PI / 2)) * R; path.push([s, vs + archY(R, vr, s), 0]) }
+    c.sweep(path, [0, 0, -1], ribProfile(0.085, 0.2, d.ribShape))
+  }
   p.from(turn(0, xc), () => {
     for (let i = 0; i < n; i++) p.from(turn(-Math.PI / 2 + fan * (2 * i + 1)), () => {
       const hole = opening(wh, t.sill, t.spring, t.rise, seg)
@@ -79,25 +88,33 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
       const b = p.get('roof', 'lead'), e = cap + thick + 0.15, z = e * Math.tan(fan) + 0.05
       b.quad([e, eave, z], [e, eave, -z], [0, eave + R * 0.95, 0], [0, eave + R * 0.95, 0])
     })
-    for (let i = 0; i <= n; i++) p.from(turn(-Math.PI / 2 + fan * 2 * i), () => {
-      const b = p.get('chapel', 'wall'), c = p.get('chapel', 'dressed')
-      b.box([R - 0.08, 0, -0.3], [R + 1.35, eave - 1.2, 0.3]); c.frustum([R + 0.7, 0], [0.7, 0.34], eave - 1.2, [0.2, 0.3], eave + 0.2, [R + 0.45, 0])
-      if (coarse) return
-      shaft(c, 0.095, 0.3, vs, R - 0.12, 0, { base: 0.22, cap: 0.32, seg: 10, leaves: 5, carving: d })
-      const path: Vec3[] = []; for (let j = 0; j <= 14; j++) { const s = Math.sin((j / 14) * (Math.PI / 2)) * R; path.push([s, vs + archY(R, vr, s), 0]) }
-      c.sweep(path, [0, 0, -1], ribProfile(0.085, 0.2, d.ribShape))
-    })
+    for (let i = 0; i <= n; i++) p.from(turn(-Math.PI / 2 + fan * 2 * i), pier)
     if (!coarse) p.get('chapel', 'dressed').lathe([[0, vs + vr - 0.28], [0.2, vs + vr - 0.24], [0.24, vs + vr - 0.08], [0.2, vs + vr + 0.02]], 0, 0, 12)
   })
+  // A longer Lady chapel: square bays under crossed ribs, each with two windows to a side.
+  for (let j = 0; j < bays; j++) {
+    const xb = xs + (j + 0.5) * long, web = p.get('chapel', 'web'), ribs = p.get('chapel', 'dressed'), dg = Math.hypot(long / 2, R)
+    vaultCell(web, web, long / 2, R, xb, (x, z) => vs + vaultY(long / 2, R, vr, x, z), 0.18, coarse)
+    if (!coarse) {
+      for (const s of [1, -1]) ribs.sweep(Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * (Math.PI / 2)); return [xb + (long / 2) * t, vs + archY(dg, vr, t * dg), s * R * t] as Vec3 }), [s * R, 0, -long / 2], ribProfile(0.085, 0.2, d.ribShape))
+      ribs.lathe([[0, vs + vr - 0.28], [0.2, vs + vr - 0.24], [0.24, vs + vr - 0.08], [0.2, vs + vr + 0.02]], xb, 0, 12)
+    }
+    for (const k of [1, -1]) {
+      const at = turn(-k * Math.PI / 2).setPosition(xb, 0, k * R), w: Wall = { at, z0: 0.2 - long / 2, z1: long / 2 - 0.2, thick, side: k > 0 ? 'south' : 'north' }, holes = [-long / 4, long / 4].map(c => opening(wh, t.sill, t.spring, t.rise, seg).map(([z, v]) => [z + c, v] as P2))
+      wallWith(y, 'chapel', w, -long / 2, long / 2, eave, y.fit ? low(y, y.fit, w, 'plain') : NONE, holes)
+      p.from(at, () => { for (const [i, c] of [-long / 4, long / 4].entries()) p.from(new THREE.Matrix4().makeTranslation(0, 0, c), () => addWindow(p, t, thick * 0.5, 0, { pane: 'chapel', turn: j * 2 + i + (k > 0 ? 1 : 3), bar: d.barRoll, coarse })) })
+      p.from(turn(-k * Math.PI / 2).setPosition(xs + j * long, 0, 0), pier)
+    }
+  }
   // The straight part between the walk and the round.
   if (l.straight > 0.05) {
     const x0 = ring + 0.5
     for (const k of [1, -1]) {
-      if (!y.fit) { wall.box([x0, 0, Math.min(k * R, k * (R + thick))], [xc, eave, Math.max(k * R, k * (R + thick))]); continue }
-      const long = xc - x0, at = turn(-k * Math.PI / 2).setPosition((x0 + xc) / 2, 0, k * R), rim = (end: number) => (k > 0 ? -end : end), ends = [rim(-long / 2 + 0.2), rim(long / 2 - 0.17)], w: Wall = { at, z0: Math.min(...ends), z1: Math.max(...ends), thick, side: k > 0 ? 'south' : 'north' }
+      if (!y.fit) { wall.box([x0, 0, Math.min(k * R, k * (R + thick))], [xs, eave, Math.max(k * R, k * (R + thick))]); continue }
+      const long = xs - x0, at = turn(-k * Math.PI / 2).setPosition((x0 + xs) / 2, 0, k * R), rim = (end: number) => (k > 0 ? -end : end), ends = [rim(-long / 2 + 0.2), rim(long / 2 - 0.17)], w: Wall = { at, z0: Math.min(...ends), z1: Math.max(...ends), thick, side: k > 0 ? 'south' : 'north' }
       wallWith(y, 'chapel', w, -long / 2, long / 2, eave, sideWall(y, w, k > 0, vs))
     }
-    p.get('chapel', 'web').surface(2, coarse ? 8 : 24, (u, v) => { const z = Math.sin((v - 0.5) * Math.PI) * R; return [x0 + (xc - x0) * u, vs + archY(R, vr, z), z] }, (u, v) => [u * (xc - x0), v * R * 2.4])
+    p.get('chapel', 'web').surface(2, coarse ? 8 : 24, (u, v) => { const z = Math.sin((v - 0.5) * Math.PI) * R; return [x0 + (xs - x0) * u, vs + archY(R, vr, z), z] }, (u, v) => [u * (xs - x0), v * R * 2.4])
   }
   const b = p.get('roof', 'lead'), ridge = eave + R * 0.95, e = R + thick + 0.15, xr = ring - 0.4
   for (const k of [1, -1]) { const f: Vec3[] = [[xr, eave, k * e], [xc, eave, k * e], [xc, ridge, 0], [xr, ridge, 0]]; if (k > 0) b.quad(f[0], f[1], f[2], f[3]); else b.quad(f[1], f[0], f[3], f[2]) }

@@ -41,14 +41,14 @@ export function way(s: Shape): Station[] {
 
 /** Genesis to Christ: from the west door to the altar, turning at every window from the promise to its answer. */
 export function tale(s: Shape): Station[] {
-  const l = s.plan, g = l.g, at = rows(l), aisle = s.windows.aisle, mid = aisle.sill + (aisle.spring + aisle.rise - aisle.sill) * 0.5, up = Math.atan2(mid - 1.7, g.outer), out: Station[] = []
-  const fov = Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.52, g.outer) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
+  const l = s.plan, g = l.g, at = rows(l), aisle = s.windows.aisle, mid = aisle.sill + (aisle.spring + aisle.rise - aisle.sill) * 0.5, reach = (i: number) => Math.abs(s.story[i]?.x ?? g.outer), up = (i: number) => Math.atan2(mid - 1.7, reach(i)), out: Station[] = []
+  const fov = (i: number) => Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.52, reach(i)) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
   let told: ChapterId | null = null
   at.forEach((z, i) => {
     for (const id of s.story[i]?.pairs ?? []) {
       const p = STORY.find(p => p.id === id)!
       if (p.chapter !== told) { told = p.chapter; stop({ x: 0, z: z + 2.5, yaw: 0, pitch: 0.2, read: chapter(told) }) }
-      stop({ x: 0, z, yaw: H, pitch: up, fov, read: telling(id, 'type') }); stop({ x: 0, z, yaw: -H, pitch: up, fov, read: telling(id, 'fulfilment') })
+      stop({ x: 0, z, yaw: H, pitch: up(i), fov: fov(i), read: telling(id, 'type') }); stop({ x: 0, z, yaw: -H, pitch: up(i), fov: fov(i), read: telling(id, 'fulfilment') })
     }
   })
   // The greatest scenes are kept for the last: the arms, the altar, and the wheel over the way out.

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { build } from '../build/church'
-import { packShape } from '../build/pack'
+import { packDouble, packShape } from '../build/pack'
+import { baseOf } from '../build/names'
 import { surfaces } from '../build/surfaces'
 import { DEFAULT, PRESETS, type BayDesign } from '../model/params'
 import { lay } from '../model/plan'
+import { writeOwn } from '../model/own'
 import { readSaints, standing, writeSaints } from '../model/saints'
 import { CHAPELS_DEFAULT, fitOf, FIT_DEFAULT, numbered, readChapels, SPAN, type ChapelsDesign, type Fit } from './design'
 import { headOf, riseOf } from './fit'
-import { missing } from './room'
+import { indoors, step } from '../view/ground'
+import { picturesFor } from '../view/programme'
+import { besides, missing } from './room'
 
 const fitted = (d: BayDesign, c: Partial<ChapelsDesign> = {}): BayDesign => ({ ...d, chapels: { ...CHAPELS_DEFAULT, ...c } })
 const deep = { ...DEFAULT, chapelDepth: 2.4 }
@@ -77,4 +81,70 @@ it('leaves the church as it was until it is asked for', () => {
 it('says what has no room', () => {
   expect(missing(lay(DEFAULT), CHAPELS_DEFAULT).join()).toMatch(/tomb/); expect(missing(lay(deep), CHAPELS_DEFAULT)).toEqual([])
   expect(missing(lay({ ...DEFAULT, chapelDepth: 0.4 }), CHAPELS_DEFAULT).join()).toMatch(/too short/); expect(missing(lay({ ...DEFAULT, chapelDepth: 0 }), CHAPELS_DEFAULT)).toEqual([])
+})
+
+describe('chapels between the buttresses', () => {
+  const d = fitted(DEFAULT, { side: 'both' }), b = build(d, 'church', 0), l = b.plan, sets = Object.keys(b.groups).filter(k => baseOf(k) === 'aisle')
+  const spots = (c: typeof b) => Object.entries(c.groups).filter(([k]) => baseOf(k) === 'aisle').flatMap(([, g]) => g.at.map(p => p.id)).sort()
+  it('open from the aisles, clear of the transepts and the west towers', () => {
+    expect(besides(l)).toHaveLength(14); expect(l.beside!.nave).toEqual([1, l.nave - 1]); expect(sets).toEqual(['aisle', 'aisle 2', 'aisle 3'])
+    expect(spots(b)).toEqual(spots(build(DEFAULT, 'church', 0))); expect(new Set(besides(l).map(x => x.name.toLowerCase())).size).toBe(14)
+    expect(besides(l).map(x => x.name.toLowerCase()).sort()).toEqual([...b.groups['aisle 2'].at, ...b.groups['aisle 3'].at].map(p => p.id).sort())
+  })
+  it('are made of sound stone, inside the line of the buttresses', () => {
+    for (const k of ['aisle 2', 'aisle 3']) for (const q of b.groups[k].pieces) {
+      const n = q.geometry.attributes.normal.array; expect(q.geometry.attributes.position.array.every(Number.isFinite), q.part).toBe(true)
+      for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish)
+      q.geometry.computeBoundingBox(); expect(q.geometry.boundingBox!.max.x).toBeLessThan(l.g.outer + l.g.bd + 0.3)
+      if (q.finish === 'glass') for (let i = 0; i < n.length; i += 3) expect(n[i]).toBeCloseTo(-1)
+    }
+  })
+  it('keep every window of the story, each with its own scenes', () => {
+    const s = packShape(d, 'church', 0), plain = packShape(DEFAULT, 'church', 0), of = (x: typeof s) => x.story.map(w => w.pairs)
+    expect(of(s)).toEqual(of(plain)); const turns = s.alone.beside.turn as number[]; expect(turns).toHaveLength(14); expect(s.sheets.beside.count).toBe(14)
+    for (const [i, t] of turns.entries()) { expect(picturesFor(s, 'beside', i)).toEqual(picturesFor(plain, 'aisle', t)); expect(Math.abs(s.story[t].x)).toBeGreaterThan(l.g.outer + 2) }
+  })
+  it('have the altar to the east, and the basin to the south of it', () => {
+    const altars = b.niches.filter(n => n.role === 'altar' && /^(nave|choir)/.test(n.at!)); expect(altars).toHaveLength(14)
+    // A saint over the altar looks west, which is +z.
+    for (const n of altars) expect(-Math.sin(n.turn)).toBeCloseTo(1)
+    for (const [k, k2] of [['aisle 2', 1], ['aisle 3', -1]] as const) {
+      const iron = b.groups[k].pieces.find(q => q.part === 'chapel' && q.finish === 'iron')!, oak = b.groups[k].pieces.find(q => q.part === 'fitting' && q.finish === 'timber')!
+      for (const g of [iron, oak]) g.geometry.computeBoundingBox(); const mid = (g: typeof iron) => ((g.geometry.boundingBox!.min.x + g.geometry.boundingBox!.max.x) / 2) * k2
+      expect(mid(iron)).toBeGreaterThan(mid(oak))
+    }
+  })
+  it('name their saints by the bay, and never give one chapel the same saint twice', () => {
+    const all = standing(b.niches, d).filter(s => /^(nave|choir)/.test(s.niche.at!)); expect(all).toHaveLength(42); expect(new Set(all.map(s => s.id)).size).toBe(42)
+    for (const x of besides(l)) { const mine = all.filter(s => s.niche.at === x.name.toLowerCase()); expect(new Set(mine.map(s => s.who)).size, x.name).toBe(3) }
+    expect(standing(b.niches, d).filter(s => s.niche.role === 'altar' && !/^(nave|choir)/.test(s.niche.at!)).map(s => s.id)).toEqual(standing(build(fitted(DEFAULT), 'church', 0).niches, d).filter(s => s.niche.role === 'altar').map(s => s.id))
+  })
+  it('can be fitted out alone, and a bay with one can be shaped alone', () => {
+    const c = build({ ...fitted(DEFAULT, { side: 'nave', alone: { ns2: { statues: 'none' } } }), own: writeOwn({ 'aisle|nave, bay 3, south side': { foils: 4 } }) }, 'church', 0), own = c.groups['own aisle|nave, bay 3, south side']
+    expect(own.pieces.some(p => p.part === 'chapel')).toBe(true); expect(Object.keys(c.groups).filter(k => /^aisle \d/.test(k))).toHaveLength(3); expect(spots(c)).toHaveLength(spots(b).length)
+  })
+  it('can be walked into, and count as indoors', () => {
+    const s = packShape(d, 'church', 0), ground = packDouble(d, 'church', 0).ground, z = l.corner + 1.5 * l.g.L
+    for (const k of [1, -1]) { expect(indoors(s, k * (l.beside!.x1 - 0.5), 3, z)).toBe(true); expect(indoors(s, k * (l.beside!.x1 - 0.5), 3, l.corner + 0.5 * l.g.L)).toBe(false); let p = { x: k * (l.g.outer - 2), z }; for (let i = 0; i < 60; i++) p = step(ground, p, k * 0.1, 0); expect(Math.abs(p.x)).toBeGreaterThan(l.beside!.x0 + 1.5); expect(Math.abs(p.x)).toBeLessThan(l.beside!.x1) }
+  })
+  it('offer their vaults for mosaic, but not the wall they replace', () => {
+    const list = (c: typeof b, x: BayDesign) => surfaces(x, { scope: 'church', dims: c.dims, places: Object.fromEntries(Object.entries(c.groups).map(([k, g]) => [k, g.at])) }).map(s => s.id), now = list(b, d), was = list(build(DEFAULT, 'church', 0), DEFAULT)
+    expect(now.filter(x => x.startsWith('chapel vault')).length).toBeGreaterThan(13); expect(was.filter(x => x.startsWith('dado')).length - now.filter(x => x.startsWith('dado')).length).toBe(14)
+    expect(now.filter(x => x.startsWith('aisle vault')).sort()).toEqual(was.filter(x => x.startsWith('aisle vault')).sort())
+  })
+  it('say when there is no room', () => { expect(missing(lay(fitted({ ...DEFAULT, buttressDepth: 6 }, { side: 'nave' })), { ...CHAPELS_DEFAULT, side: 'nave' }).join()).toMatch(/between the buttresses/) })
+})
+
+describe('a longer Lady chapel', () => {
+  for (const [name, x] of [['default', DEFAULT], ...PRESETS.map(p => [p.id, p.design] as const), ['bare', { ...DEFAULT, chapelDepth: 0 }]] as [string, BayDesign][]) it(`stands in its own set: ${name}`, () => {
+    const d = fitted(x, { lady: 2, side: 'both' }), b = build(d, 'church', 0), l = b.plan
+    if (!l.chapels) { expect(l.lady.n * 0 + l.far).toBe(l.round); return }
+    expect(l.far - l.round).toBeCloseTo(l.lady.long); const set = Object.entries(b.groups).filter(([k]) => baseOf(k) === 'apse').find(([, g]) => g.pieces.some(p => (p.geometry.computeBoundingBox(), p.geometry.boundingBox!.max.x) > l.round - l.east + 1))!
+    expect(set[1].at).toHaveLength(1); expect(Math.abs(Math.cos(set[1].at[0].turn))).toBeLessThan(0.3)
+    for (const q of set[1].pieces) { const n = q.geometry.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish) }
+  })
+  it('can be walked to its altar', () => {
+    const d = fitted(DEFAULT, { lady: 2 }), s = packShape(d, 'church', 0), l = s.plan, ground = packDouble(d, 'church', 0).ground
+    let p = { x: 0, z: -l.east - l.ring + 0.5 }; for (let i = 0; i < 200; i++) p = step(ground, p, 0, -0.1); expect(p.z).toBeLessThan(-l.far + 4.5); expect(p.z).toBeGreaterThan(-l.far); expect(indoors(s, 0, 2, p.z)).toBe(true); expect(indoors(s, 0, 2, -l.far - 0.5)).toBe(false)
+  })
 })

@@ -58,12 +58,18 @@ export class Indoors {
   private glass: N = uniform(new THREE.Vector2(8, 1e6))
   /** Middle of the apse, and the outer edge of the walk round it. z: radius to the chapels' far wall. */
   private apse: N = uniform(new THREE.Vector4(0, 0, 0, 0))
+  /** Chapels between the buttresses, as distances from the crossing: those of the nave from x to y, those of the choir from z to w. */
+  private beside: N = uniform(new THREE.Vector4(0, 0, 0, 0))
+  /** How far those chapels reach from the middle, half the width of the Lady chapel, where it begins, and the middle of its round end. */
+  private rooms: N = uniform(new THREE.Vector4(0, 0, 0, 0))
   set(s: Shape) {
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
     this.glass.value.set(g.a + 0.02, s.upper ? g.triTop : 1e6)
-    if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
+    if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.round - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
+    const b = s.scope !== 'bay' ? l.beside : null, at = (i: number) => l.corner + i * g.L, long = s.scope !== 'bay' && l.lady.n > 0
+    this.beside.value.set(...(b ? [at(b.nave[0]), at(b.nave[1]), at(b.choir[0]), at(b.choir[1])] as const : [0, 0, 0, 0] as const)); this.rooms.value.set(b ? b.x1 + 0.35 : 0, long ? l.chapelR + 0.35 : 0, l.east + l.ring, l.far - l.chapelR - 0.9)
   }
   at = (p: N): N => Fn(() => {
     const s = this.size, r = this.reach, w = p.y.greaterThan(this.glass.y).select(this.glass.x, s.x).toConst(), x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
@@ -73,7 +79,9 @@ export class Indoors {
     // Chapels open one to each side of the apse.
     const a = q.y.negate().atan(q.x), step = this.apse.w.mul(2), off = a.div(step).fract().sub(0.5).mul(step), mid = this.apse.y.add(this.apse.z).mul(0.5), wide = d.mul(sin(off)), deep = d.mul(cos(off))
     const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
-    return high.or(low).or(round).or(chapel).select(float(1), float(0))
+    const b = this.beside, q2 = this.rooms, east = p.z.negate(), side = x.lessThan(q2.x).and(p.y.lessThan(s.w)).and(p.z.greaterThan(b.x).and(p.z.lessThan(b.y)).or(east.greaterThan(b.z).and(east.lessThan(b.w))))
+    const lady = vec2(x, east.sub(q2.w).max(0)).length().lessThan(q2.y).and(p.y.lessThan(s.w)).and(east.greaterThan(q2.z))
+    return high.or(low).or(round).or(chapel).or(side).or(lady).select(float(1), float(0))
   })()
 }
 

@@ -1,3 +1,4 @@
+import { opensAt } from '../chapels/beside'
 import type { Ground, Shape } from '../build/pack'
 
 const EYE = 1.68
@@ -8,7 +9,9 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
   if (y < g.H + 0.5 && ((ax < high && along) || (az < high && across))) return true
   if (y > g.arcadeTop + 0.35) return church && z <= -l.east && Math.hypot(x, z + l.east) < high && y < g.H + 0.5
   if ((ax < low && along) || (az < low && across)) return true
-  return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.far - l.east - 1 : l.ring)
+  if (church && l.beside && ax < l.beside.x1 + 0.2 && opensAt(l, z)) return true
+  if (church && l.lady.n && z <= -l.east - l.ring && Math.hypot(ax, Math.max(0, -z - l.far + l.chapelR + 0.9)) < l.chapelR + 0.35) return true
+  return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.round - l.east - 1 : l.ring)
 }
 /** How high the floor is, for the altar steps and the stalls. */
 export const floorAt = (s: Shape, x: number, z: number) => s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 ? Math.max(h, p.y) : h), 0)

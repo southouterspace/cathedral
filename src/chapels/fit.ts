@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { nicheAt, walled, type Yard } from '../build/front'
+import { nicheAt, walled, type Niche, type Yard } from '../build/front'
 import { robed } from '../build/figures'
 import type { MeshBuilder, P2, Vec3 } from '../build/mesh'
 import { capital, lift, shaft } from '../build/pieces'
@@ -11,7 +11,7 @@ import type { Fit } from './design'
  * Everything here is laid against a wall whose face is x = 0, with the room towards -x and the stone towards +x. z runs along
  * the wall. `at` says where that wall stands in its chapel.
  */
-export interface Wall { at: THREE.Matrix4; /** The bare part of the wall, along z. */ z0: number; z1: number; /** How thick it is. */ thick: number; side?: 'south' | 'north' }
+export interface Wall { at: THREE.Matrix4; /** The bare part of the wall, along z. */ z0: number; z1: number; /** How thick it is. */ thick: number; side?: Niche['wall'] }
 /** A hollow in a wall: its outline as (z, y), and how deep it goes. The wall itself must be built with the outline cut out. */
 export interface Hollow { outline: P2[]; depth: number }
 export interface Work { hollows: Hollow[]; lay: () => void }

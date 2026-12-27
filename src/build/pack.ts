@@ -30,7 +30,7 @@ export interface Shape {
   traces: Traces
   niches: Niche[]
   story: StoryWindow[]
-  alone: Record<string, { pane: string; turn: number }>
+  alone: Record<string, { pane: string; /** One for all its panes, or one for each. */ turn: number | number[] }>
   fitted: Fitted
   box: { min: [number, number, number]; max: [number, number, number] }
   /** The places above the floor, and the ways to them. */

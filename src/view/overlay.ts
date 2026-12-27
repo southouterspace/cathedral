@@ -1,3 +1,5 @@
+import { baseOf } from '../build/names'
+import { opensAt } from '../chapels/beside'
 import * as THREE from 'three/webgpu'
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
@@ -107,7 +109,7 @@ export function ribLines(shape: Shape) {
   const cross = (at: (x: number, z: number) => V, x0: number, xb: number, q: number) => pos.push(...run([at(x0, -q), at(xb, q)]), ...run([at(x0, q), at(xb, -q)]), ...run([at(x0, -q), at(xb, -q)]), ...run([at(x0, q), at(xb, q)]))
   const from = (p: { x: number; z: number; turn: number }) => { const c = Math.cos(p.turn), s = Math.sin(p.turn); return (x: number, z: number): V => [x * c + z * s + p.x, y, z * c - x * s + p.z] }
   for (const p of shape.places.centre ?? []) cross(from(p), -g.va, g.va, h)
-  for (const p of shape.places.aisle ?? []) cross(from(p), xo, x1, h)
+  for (const [k, at] of Object.entries(shape.places)) if (baseOf(k) === 'aisle') for (const p of at) { cross(from(p), xo, x1, h); if (l.beside && p.x === 0 && opensAt(l, p.z)) cross(from(p), l.beside.x0, l.beside.x1, l.beside.half) }
   if (shape.scope === 'church') {
     for (const p of shape.places['corner centre'] ?? []) cross(from(p), -g.va, g.va, g.A / 2)
     cross((x, z) => [x, y, z], -g.a, g.a, g.a)

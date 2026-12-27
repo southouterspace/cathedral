@@ -1,3 +1,4 @@
+import { baseOf } from '../build/names'
 import { m, type BayDesign } from './params'
 
 /** One pier, bay or buttress may be shaped by itself. These are the choices that do not disturb its neighbours. */
@@ -50,7 +51,7 @@ export function facing(o: Own): Own {
   return { ...o, place: o.place.replace(/(\w+) side$/, (all, s: string) => (swap[s] ? `${swap[s]} side` : all)) }
 }
 export const ownOf = (set: string | undefined, place: string | undefined): Own | null => {
-  const base = set?.replace(/^own /, '').split('|')[0]
+  const base = set && baseOf(set)
   return base && place && isSet(base) ? { set: base, place } : null
 }
 /** The core of a pier in metres, once its patch is laid over the design. */

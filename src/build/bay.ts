@@ -31,6 +31,8 @@ export interface Bay {
   window: TraceryPlan
   aisleWindow: TraceryPlan
   endWindow: TraceryPlan
+  /** Lays the vault and the roof of the aisle alone, for a bay whose outer wall opens into a chapel. */
+  cover: (p: Pieces) => void
   /** For each choice, the outline of what it shapes, so that it can be pointed out. */
   traces: Traces
 }
@@ -219,12 +221,16 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
 
   // ---- Aisle ---------------------------------------------------------------------------------
   const ax = xo + g.aisleHalf + 0.05, aspr = g.arcadeTop - g.aisleRise - 0.25
-  const aw = aisle.get('aisle', 'web'), ar = aisle.get('aisle', 'dressed')
   const AY = (x: number, z: number) => aspr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z)
-  vaultCell(aw, aw, g.aisleHalf, g.vb, ax, AY, 0.2, coarse)
   const ad = Math.hypot(g.aisleHalf, g.vb), arb = Math.min(0.26, rib * 0.75)
-  for (const s of [1, -1]) ar.sweep(arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr), [s * g.vb, 0, -g.aisleHalf], ribProfile(arb * 0.45, arb, d.ribShape))
-  ar.lathe([[0, aspr + g.aisleRise - arb * 1.3], [arb * 0.8, aspr + g.aisleRise - arb * 1.1], [arb, aspr + g.aisleRise - arb * 0.4], [arb * 0.9, aspr + g.aisleRise]], ax, 0, 14)
+  /** The vault over the aisle, which stands whether or not a chapel opens beside it. */
+  const overAisle = (p: Pieces) => {
+    const aw = p.get('aisle', 'web'), ar = p.get('aisle', 'dressed')
+    vaultCell(aw, aw, g.aisleHalf, g.vb, ax, AY, 0.2, coarse)
+    for (const s of [1, -1]) ar.sweep(arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr), [s * g.vb, 0, -g.aisleHalf], ribProfile(arb * 0.45, arb, d.ribShape))
+    ar.lathe([[0, aspr + g.aisleRise - arb * 1.3], [arb * 0.8, aspr + g.aisleRise - arb * 1.1], [arb, aspr + g.aisleRise - arb * 0.4], [arb * 0.9, aspr + g.aisleRise]], ax, 0, 14)
+  }
+  overAisle(aisle)
   const af = frame.get('aisle', 'dressed')
   af.sweep(arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], ribProfile(arb * 0.62, arb * 1.2, d.ribShape))
   const ox = g.outer - g.outerWall / 2
@@ -300,7 +306,7 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   }
 
   // ---- Roofs ---------------------------------------------------------------------------------
-  const lead = panel.get('roof', 'lead'), low = aisle.get('roof', 'lead'), ex = xo + 0.05, ry = g.wallTop + 0.15
+  const lead = panel.get('roof', 'lead'), ex = xo + 0.05, ry = g.wallTop + 0.15
   const rl = Math.min(g.triTop - 0.2, aTop + g.A * 0.55), oy = g.outer + g.outerWall / 2 + 0.15
   /** A lead-covered slope with its boards, closed at the ends so that a section shows its thickness. */
   const slope = (lead: MeshBuilder, x0: number, y0: number, x1: number, y1: number, t: number) => {
@@ -310,7 +316,8 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
     lead.quad([x0, y0 - t, -hb], [x0, y0, -hb], [x0, y0, hb], [x0, y0 - t, hb])
   }
   if (!variant.roofless && !high) slope(lead, ex, ry, 0, ry + g.roofRise, 0.35)
-  slope(low, oy, aTop, xo, rl, 0.25)
+  const aisleRoof = (p: Pieces) => slope(p.get('roof', 'lead'), oy, aTop, xo, rl, 0.25)
+  aisleRoof(aisle)
 
   // ---- Floor ---------------------------------------------------------------------------------
   const fx = g.outer + g.outerWall / 2
@@ -326,6 +333,6 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   end.get('wall', 'wall').slab(es, 0, 1.4, 0, 1)
   addWindow(end, eWin, 0.7, 0, { pane: 'wall', part: 'wall', bar: d.barRoll, coarse })
 
-  return { dims: g, frame: frame.build(), respond: respond.build(), corbelled: corbelled.build(), flyer: flyers.build(), buttress: mass.build(), aisle: aisle.build(), floor: floor.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces }
+  return { dims: g, frame: frame.build(), respond: respond.build(), corbelled: corbelled.build(), flyer: flyers.build(), buttress: mass.build(), aisle: aisle.build(), floor: floor.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces, cover: p => { overAisle(p); aisleRoof(p) } }
 }
 
