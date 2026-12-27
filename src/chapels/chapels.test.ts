@@ -12,6 +12,9 @@ import { headOf, riseOf } from './fit'
 import { indoors, step } from '../view/ground'
 import { picturesFor } from '../view/programme'
 import { besides, missing } from './room'
+import { burden, layCrypt, pit, type CryptKind } from './crypt'
+import { HEIGHTS_DEFAULT } from '../heights/design'
+import { tread, type Tread } from '../heights/tread'
 
 const fitted = (d: BayDesign, c: Partial<ChapelsDesign> = {}): BayDesign => ({ ...d, chapels: { ...CHAPELS_DEFAULT, ...c } })
 const deep = { ...DEFAULT, chapelDepth: 2.4 }
@@ -146,5 +149,56 @@ describe('a longer Lady chapel', () => {
   it('can be walked to its altar', () => {
     const d = fitted(DEFAULT, { lady: 2 }), s = packShape(d, 'church', 0), l = s.plan, ground = packDouble(d, 'church', 0).ground
     let p = { x: 0, z: -l.east - l.ring + 0.5 }; for (let i = 0; i < 200; i++) p = step(ground, p, 0, -0.1); expect(p.z).toBeLessThan(-l.far + 4.5); expect(p.z).toBeGreaterThan(-l.far); expect(indoors(s, 0, 2, p.z)).toBe(true); expect(indoors(s, 0, 2, -l.far - 0.5)).toBe(false)
+  })
+})
+
+describe('a crypt', () => {
+  const all: [string, BayDesign][] = [['default', DEFAULT], ...PRESETS.map(p => [p.id, p.design] as [string, BayDesign])]
+  const under = (x: BayDesign, crypt: CryptKind, more: Partial<BayDesign> = {}) => ({ ...fitted(x, { crypt }), ...more })
+  const kinds = ['shrine', 'hall'] as const, has = all.flatMap(([n, x]) => kinds.map(k => [`${k}, ${n}`, x, k] as const)).filter(([, x, k]) => lay(under(x, k)).crypt)
+  /** Walks from place to place as a hand on the keys would, and tells of any leap or halt. */
+  const walk = (d: BayDesign, stops: [number, number][], from = 0) => {
+    const s = packShape(d, 'church', 1), floor = packDouble(d, 'church', 1).ground; let at: Tread = { x: stops[0][0], y: from, z: stops[0][1], turn: 0, dark: false }, leap = 0, stuck = ''; const levels = [at.y]
+    for (const [i, [x, z]] of stops.entries()) {
+      for (let n = 0; n < 1500; n++) { const dx = x - at.x, dz = z - at.z, l = Math.hypot(dx, dz); if (l < 0.12) break; const go = Math.min(0.06, l), q = tread(s, floor, at, (dx / l) * go, (dz / l) * go); leap = Math.max(leap, Math.abs(q.y - at.y)); at = q }
+      if (!stuck && Math.hypot(x - at.x, z - at.z) > 0.3) stuck = `stop ${i} at ${[x, z].map(v => v.toFixed(2))}, stuck at ${[at.x, at.y, at.z].map(v => v.toFixed(2))}`
+      levels.push(at.y)
+    }
+    return { stuck, leap, levels, at }
+  }
+  it('fits every starting church, or says why not', () => {
+    for (const [n, x] of all) for (const k of kinds) { const l = lay(under(x, k)), c = layCrypt(under(x, k), l); if (typeof c === 'string') expect(missing(l, CHAPELS_DEFAULT, c)[0]).toBe(c); else expect(c?.kind, n).toBe(k) }
+    expect(has.length).toBeGreaterThan(all.length * 2 - 2); expect(lay(fitted(DEFAULT)).crypt).toBeNull()
+  })
+  it.each(has)('is sound stone, and its columns bear their load: %s', (_, x, k) => {
+    const d = under(x, k), b = build(d, 'church', 0), c = b.plan.crypt!; expect(b.groups.crypt.at).toHaveLength(1)
+    for (const q of b.groups.crypt.pieces) { const n = q.geometry.attributes.normal.array; expect(q.geometry.attributes.position.array.every(Number.isFinite), q.part).toBe(true); for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish) }
+    expect(c.crown - c.floor).toBeGreaterThan(2.2); if (k === 'hall') expect(burden(c, 10)!.margin).toBeGreaterThan(3)
+  }, 60000)
+  it.each(has)('can be entered by either stair, and left by the other: %s', (_, x, k) => {
+    const d = under(x, k), c = lay(d).crypt!, [a, b] = c.wells.map(w => (w.x0 + w.x1) / 2), top = c.wells[0].z1 + 0.6, foot = k === 'hall' ? c.west - 0.5 * c.long : (c.west + c.east) / 2
+    const inner = k === 'hall' ? [[a, foot], [0, foot], [0, c.altar + 1.2], [0, foot], [b, foot]] : [[a, foot], [0, foot], [b, foot]]
+    const r = walk(d, [[a, top], [a, c.wells[0].z0 - 0.1], ...inner, [b, c.wells[0].z0 - 0.1], [b, top]] as [number, number][])
+    expect(r.stuck).toBe(''); expect(Math.min(...r.levels)).toBeCloseTo(c.floor, 1); expect(r.at.y).toBeCloseTo(0, 1); expect(r.leap).toBeLessThan(0.4)
+  }, 60000)
+  it('has a choir above it that can be walked up to, as far as the altar', () => {
+    const d = under(DEFAULT, 'hall'), l = lay(d), c = l.crypt!, r = walk(d, [[0, 0], [0, c.front - 0.6], [1.2, c.front - 3]]); expect(r.stuck).toBe(''); expect(r.at.y).toBeCloseTo(c.raise, 1); expect(r.leap).toBeLessThan(0.4)
+  }, 60000)
+  it('lets nobody fall from the raised choir or into a stair', () => {
+    for (const k of kinds) {
+      const d = under(DEFAULT, k), s = packShape(d, 'church', 1), floor = packDouble(d, 'church', 1).ground, c = s.plan.crypt!, starts: [number, number, number][] = [[0, c.raise, c.front - 1], [0, c.raise, c.front - 8], [3, 0, 0], [-3, 0, 0], [0, c.floor, k === 'hall' ? c.west - 0.5 * c.long : (c.west + c.east) / 2]]
+      for (const [x, y, z] of starts) for (let a = 0; a < 6.28; a += 0.21) {
+        let at: Tread = { x, y, z, turn: 0, dark: false }
+        for (let i = 0; i < 220; i++) { const q = tread(s, floor, at, Math.cos(a) * 0.08, Math.sin(a) * 0.08); if (Math.abs(q.y - at.y) > 0.4) expect.fail(`${k}: from ${[x, y, z]} towards ${a.toFixed(2)}, leapt ${at.y.toFixed(2)} to ${q.y.toFixed(2)} at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`); at = q }
+      }
+    }
+  }, 90000)
+  it('stands beside the ways to the heights without disturbing them', () => {
+    const high = packShape({ ...DEFAULT, heights: HEIGHTS_DEFAULT }, 'church', 1).upper!, both = packShape(under(DEFAULT, 'hall', { heights: HEIGHTS_DEFAULT }), 'church', 1).upper!, low = packShape(under(DEFAULT, 'hall'), 'church', 1).upper!
+    expect(both.ways.length).toBe(high.ways.length + low.ways.length); expect(both.climb).toEqual(high.climb); expect(low.high).toBe(false); expect(packShape(fitted(DEFAULT), 'church', 1).upper).toBeUndefined()
+  })
+  it('opens the ground over itself, and nowhere outside the choir', () => { for (const [, x, k] of has) { const l = lay(under(x, k)); for (const [px, pz] of pit(l.crypt!, l)) { expect(Math.abs(px)).toBeLessThan(l.g.a + 0.5); expect(pz).toBeLessThan(0); expect(pz).toBeGreaterThan(-l.east - l.ring) } } })
+  it('raises the mosaic floor of the choir with the choir', () => {
+    const b = build(under(DEFAULT, 'hall'), 'church', 0), f = surfaces(under(DEFAULT, 'hall'), { scope: 'church', dims: b.dims, places: Object.fromEntries(Object.entries(b.groups).map(([k, g]) => [k, g.at])) }).find(s => s.id === 'floor choir')!; expect(f.pos[1]).toBeCloseTo(b.plan.crypt!.raise, 1)
   })
 })

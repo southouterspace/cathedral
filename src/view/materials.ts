@@ -65,7 +65,7 @@ export class Indoors {
   set(s: Shape) {
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
-    this.glass.value.set(g.a + 0.02, s.upper ? g.triTop : 1e6)
+    this.glass.value.set(g.a + 0.02, s.upper && s.upper.high !== false ? g.triTop : 1e6)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.round - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
     const b = s.scope !== 'bay' ? l.beside : null, at = (i: number) => l.corner + i * g.L, long = s.scope !== 'bay' && l.lady.n > 0
@@ -99,7 +99,7 @@ export class Gloom {
   /** Its lowest floor, the floor of the bells and the platform. */
   private floors: N = uniform(new THREE.Vector4(16, 34, 60, 0))
   set(s: Shape, d: BayDesign) {
-    this.on.value = s.upper ? 1 : 0; if (!s.upper) return
+    const high = s.upper && s.upper.high !== false; this.on.value = high ? 1 : 0; if (!high) return
     const l = s.plan, g = l.g, w = ways(d, l), v = towerLevels(d, l), aTop = g.arcadeTop + 0.6
     this.roof.value.set(w.roof.e, w.roof.eaves, w.roof.top, g.H + 0.3); this.lean.value.set(g.outer, w.xo, aTop, Math.min(g.triTop - 0.2, aTop + g.A * 0.55))
     this.reach.value.set(l.west + l.front - 0.3, l.east, l.south + l.front - 0.3, 0); this.tower.value.set(v.zc, l.west + v.xc, v.h - 0.2, v.slim - 0.2); this.floors.value.set(g.triTop, v.clear, v.top, 0)

@@ -7,6 +7,8 @@ import { lay } from '../model/plan'
 import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
 import type { Side } from './beside'
+import { MATERIALS } from '../structure/materials'
+import { burden, layCrypt, type Crypt, type CryptKind } from './crypt'
 import { CHAPELS_DEFAULT, commonOf, fitOf, SPAN, type ChapelsDesign, type Fit } from './design'
 import { besides, missing } from './room'
 import './chapels.css'
@@ -24,6 +26,19 @@ const PICK: { key: Key; name: string; options: [string, string][]; about: string
   { key: 'back', name: 'Behind the saint', options: [['stone', 'Stone'], ['blue', 'Blue and stars'], ['gold', 'Gold']], about: '' },
 ]
 
+const CRYPT: [CryptKind, string][] = [['none', 'None'], ['shrine', 'Shrine'], ['hall', 'Columned hall']]
+const ABOUT: Record<CryptKind, string> = {
+  none: 'A room under the choir, for relics and quiet prayer.',
+  shrine: 'A small vaulted chamber under the high altar, with a stair down on either side of the altar steps. The floor of the church stays as it is.',
+  hall: 'Vaults on rows of short columns under the whole choir, which is raised to give them height. Stairs go down on either side of the steps up.',
+}
+/** What stands below, in figures. */
+function Below({ c, design }: { c: Crypt; design: BayDesign }) {
+  const stone = MATERIALS[design.pierStone === 'oak' ? 'limestone' : design.pierStone], b = burden(c, stone.strength), high = (c.crown - c.floor).toFixed(1), deep = (-c.floor).toFixed(1)
+  if (!b) return <p className="fact">{(c.half * 2).toFixed(1)} m square and {high} m high, its floor {deep} m down.</p>
+  return <p className="fact">{c.columns.length} columns in {c.aisles} aisles, {high} m from floor to vault. The choir stands {c.raise.toFixed(1)} m above the nave, up {c.count} steps, and the floor below is {deep} m down. By a hand estimate each column carries {(b.load / 9810).toFixed(0)} tonnes, and its {stone.name.toLowerCase()} could bear {b.margin.toFixed(0)} times as much.</p>
+}
+
 const WHERE: [Side, string][] = [['none', 'None'], ['nave', 'Nave'], ['choir', 'Choir'], ['both', 'Both']]
 
 /** DialKit writes each label from its name. */
@@ -35,7 +50,7 @@ function Sliders({ value, onChange }: { value: Fit; onChange: (p: Partial<Fit>) 
 }
 
 /** What the chapels hold and how their niches are shaped, all together or one by one. */
-export function ChapelsPanel({ value, design, onChange, onSaints }: { value: ChapelsDesign; design: BayDesign; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void }) {
+export function ChapelsPanel({ value, design, onChange, onSaints, onCrypt }: { value: ChapelsDesign; design: BayDesign; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void; onCrypt?: () => void }) {
   const l = useMemo(() => lay(design), [design]), [picked, setPicked] = useState(''), rooms = useMemo(() => besides(l), [l]), apse = l.chapels ? Array.from({ length: l.sides }, (_, i) => ({ key: `${i + 1}`, name: i ? `Chapel ${i + 1}` : 'The Lady chapel' })) : [], one = [...apse, ...rooms].some(x => x.key === picked) ? picked : '', beside = rooms.some(x => x.key === one), { alone } = value, fit: Fit = one ? fitOf(value, one) : commonOf(value)
   // What a chapel shares with the others is not written down for it, so that it still follows them.
   const set = (p: Partial<Fit>) => onChange(v => {
@@ -43,7 +58,7 @@ export function ChapelsPanel({ value, design, onChange, onSaints }: { value: Cha
     const { alone } = v, all = commonOf(v), mine = Object.fromEntries(Object.entries({ ...alone[one], ...p }).filter(([k, x]) => x !== all[k as keyof Fit])), rest = { ...alone }; delete rest[one]
     return { ...v, alone: Object.keys(mine).length ? { ...rest, [one]: mine } : rest }
   })
-  const notes = useMemo(() => missing(l, value), [l, value]), meanings = [...symbolsOf('piscina'), ...symbolsOf('burial')], [reset, setReset] = useState(0)
+  const notes = useMemo(() => missing(l, value, layCrypt(design, l)), [l, value, design]), meanings = [...symbolsOf('piscina'), ...symbolsOf('burial'), ...(value.crypt === 'none' ? [] : symbolsOf('crypt'))], [reset, setReset] = useState(0)
   const named = (x: { key: string; name: string }) => <option key={x.key} value={x.key}>{x.name}{alone[x.key] ? ', on its own' : ''}</option>
   return <section className="chapels">
     <div className="lead"><h2>Chapels and niches</h2><p>Where the chapels stand, the saints on their walls, the basin and the cupboard beside each altar, and tombs.</p></div>
@@ -52,6 +67,13 @@ export function ChapelsPanel({ value, design, onChange, onSaints }: { value: Cha
       <p className="fact">{l.beside ? `${rooms.length} chapels, each ${(l.beside.half * 2).toFixed(1)} m by ${(l.beside.x1 - l.beside.x0).toFixed(1)} m. ` : ''}The outer wall of the aisle opens, and a new one stands at the face of the buttresses. Notre-Dame in Paris gained its nave chapels this way in the 13th century.</p></div>
     {l.chapels && <div className="turn"><span>The Lady chapel</span>
       <SegmentedControl value={`${value.lady}`} onValueChange={v => v && onChange(c => ({ ...c, lady: Number(v) }))} aria-label="Length of the Lady chapel"><SegmentedControlIndicator />{['Like the others', '1 bay longer', '2 bays', '3 bays'].map((name, i) => <SegmentedControlItem key={i} value={`${i}`}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
+    <div className="turn"><span>Crypt</span>
+      <SegmentedControl value={value.crypt} onValueChange={v => v && onChange(c => ({ ...c, crypt: v as CryptKind }))} aria-label="Crypt"><SegmentedControlIndicator />{CRYPT.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
+      <p className="fact">{ABOUT[value.crypt]}</p>{l.crypt && <Below c={l.crypt} design={design} />}</div>
+    {l.crypt?.kind === 'hall' && <div className="turn"><span>Heads of its columns</span>
+      <SegmentedControl value={value.heads} onValueChange={v => v && onChange(c => ({ ...c, heads: v as ChapelsDesign['heads'] }))} aria-label="Heads of its columns"><SegmentedControlIndicator />{[['block', 'Rounded blocks'], ['leaves', 'Leaves']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
+    {l.crypt && onCrypt && <button className="more" onClick={onCrypt}>Go down into it</button>}
+    {value.crypt !== 'none' && <p className="fact">Out of period in a wholly new Gothic church, says Viollet-le-Duc: from the late 12th century the saints were moved up beside the altars. Older crypts were kept, as at Chartres. Pilgrims went down by one stair and came up by the other.</p>}
     {!l.chapels && !rooms.length ? <p className="fact">No chapels stand yet. Choose some above, or give those behind the altar some depth under Plan.</p> : <>
     <label className="which">Shape<select value={one} onChange={e => setPicked(e.target.value)}>
       <option value="">All the chapels</option>{apse.length > 0 && <optgroup label="Behind the altar">{apse.map(named)}</optgroup>}{rooms.length > 0 && <optgroup label="Between the buttresses">{rooms.map(named)}</optgroup>}

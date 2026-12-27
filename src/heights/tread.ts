@@ -6,8 +6,8 @@ export interface Tread extends Foot { /** How far a winding stair has turned the
 /** One substep. A walker is at home on the floor and on every way above it, and passes from one to the other wherever they meet. */
 function one(s: Shape, floor: Ground, foot: Foot, dx: number, dz: number): Tread {
   const u = s.upper!, x = foot.x + dx, z = foot.z + dz, way = pace(u.ways, foot, dx, dz), ground = floorAt(s, foot.x, foot.z)
-  /** The well of a stair starts at the floor, but there is no floor to walk on inside it. */
-  const well = (x: number, z: number) => u.ways.some(w => w.k === 'vice' && Math.hypot(x - w.v.x, z - w.v.z) < w.v.r + 0.1)
+  /** The well of a stair starts at the floor, but there is no floor to walk on inside it, nor over a flight that goes down. */
+  const well = (x: number, z: number) => u.ways.some(w => w.k === 'vice' && Math.hypot(x - w.v.x, z - w.v.z) < w.v.r + 0.1) || u.holes.some(h => x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1)
   const low = Math.abs(foot.y - ground) < 0.3 && !well(foot.x, foot.z) ? step(floor, foot, dx, dz, 0.3, !pace(u.ways, foot, 0, 0)) : null
   const off = low && !well(low.x, low.z) ? Math.hypot(low.x - x, low.z - z) : Infinity
   if (way && way.off <= off + 0.004) {

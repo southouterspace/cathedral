@@ -14,7 +14,7 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
   return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.round - l.east - 1 : l.ring)
 }
 /** How high the floor is, for the altar steps and the stalls. */
-export const floorAt = (s: Shape, x: number, z: number) => s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 ? Math.max(h, p.y) : h), 0)
+export const floorAt = (s: Shape, x: number, z: number) => s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && (!p.r || Math.hypot(x, z + s.plan.east) < p.r) ? Math.max(h, p.y) : h), 0)
 
 /** A walker as wide as a pair of shoulders, who slides along whatever cannot be walked through. */
 export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: number, r = 0.3, escape = true) {

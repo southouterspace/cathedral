@@ -13,6 +13,7 @@ import { Pieces, vaultCell, type Piece } from './pieces'
 import { opensAt } from '../chapels/beside'
 import { fitOf, keyOf, numbered, type Fit } from '../chapels/design'
 import { shapeBeside, sideChapel } from '../chapels/side'
+import { undercroft } from '../chapels/undercroft'
 import { baseOf } from './names'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
@@ -146,6 +147,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   })
   make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing, true)
 
+  if (l.crypt) make('crypt', [{ x: 0, z: 0, turn: 0, id: 'crypt' }], undercroft, true)
   if (d.heights) make('heights', [{ x: 0, z: 0, turn: 0, id: 'heights' }], highWays, true)
 
   // ---- The three fronts, the furniture and the floor

@@ -7,8 +7,8 @@ import { LEAST, squeeze, TOMB } from './fit'
 export const bare = (l: Plan) => l.straight + 0.05 - 0.37
 
 /** What was asked for and has no room, in words. */
-export function missing(l: Plan, c: ChapelsDesign): string[] {
-  const out: string[] = [], room = roomBeside(l.g)
+export function missing(l: Plan, c: ChapelsDesign, crypt: unknown = null): string[] {
+  const out: string[] = typeof crypt === 'string' ? [crypt] : [], room = roomBeside(l.g)
   if (c.side !== 'none') {
     if (!fits(room)) out.push(`Chapels between the buttresses need ${(SMALL.half * 2).toFixed(1)} m of width and ${SMALL.deep.toFixed(1)} m of depth. These would be ${Math.max(0, room.half * 2).toFixed(1)} m by ${Math.max(0, room.x1 - room.x0).toFixed(1)} m. Longer bays, or deeper and narrower buttresses, would make room.`)
     else if (!l.beside || (c.side === 'both' && !(l.beside.nave[1] && l.beside.choir[1]))) out.push('The bay beside the transept and the bay under the west towers cannot take a chapel, and here that leaves none for part of the church.')

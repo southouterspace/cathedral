@@ -16,7 +16,7 @@ export interface Hole { x0: number; x1: number; z0: number; z1: number }
 export interface Climb { points: Vec3[]; stops: Stop[] }
 export interface Stop { at: number; id: StopId; yaw: number; pitch: number }
 export type StopId = 'door' | 'triforium' | 'ledge' | 'gutter' | 'roof' | 'wheel' | 'bells' | 'top'
-export interface Upper { ways: Stretch[]; holes: Hole[]; climb: Climb | null; /** Steps from the floor to the highest place that can be reached. */ steps: number; /** What could not be built in this design, in words. */ missing: string[] }
+export interface Upper { ways: Stretch[]; holes: Hole[]; climb: Climb | null; /** Steps from the floor to the highest place that can be reached. */ steps: number; /** What could not be built in this design, in words. */ missing: string[]; /** False where the only ways are those down to a crypt. */ high?: false }
 
 const TAU = Math.PI * 2, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const near = (w: Stretch, x: number, y: number, z: number): Vec3 => {

@@ -1,4 +1,5 @@
 import type { Side } from './beside'
+import type { CryptKind } from './crypt'
 
 /** What a chapel holds, and how its niches are shaped. Lengths are metres. */
 export interface Fit {
@@ -35,17 +36,21 @@ export interface ChapelsDesign extends Fit {
   side: Side
   /** Bays by which the Lady chapel reaches out beyond the others. */
   lady: number
+  /** A room under the choir: a chamber for a shrine under the high altar, or a hall of columns with the choir raised over it. */
+  crypt: CryptKind
+  /** The heads of its columns: blocks rounded beneath, or carved with leaves. */
+  heads: 'block' | 'leaves'
   /** Chapels fitted out by themselves. Those of the apse go by number, and 1 is the Lady chapel. Those between the buttresses go by arm, side and number, as in ns2, counted from the crossing. */
   alone: Record<string, Partial<Fit>>
 }
 
 export const FIT_DEFAULT: Fit = { arcade: 'yes', piscina: 'yes', aumbry: 'yes', statues: 'framed', tomb: 'yes', width: 0.95, height: 3.5, depth: 0.5, foot: 2.4, head: 'cusped', shafts: 1, gable: 1, leaves: 1, back: 'stone', candle: 'yes' }
-export const CHAPELS_DEFAULT: ChapelsDesign = { ...FIT_DEFAULT, side: 'none', lady: 0, alone: {} }
+export const CHAPELS_DEFAULT: ChapelsDesign = { ...FIT_DEFAULT, side: 'none', lady: 0, crypt: 'none', heads: 'block', alone: {} }
 /** What the sliders span; sources.md says where the sizes come from. */
 export const SPAN = { width: [0.7, 1.5, 0.05], height: [2.2, 5, 0.1], depth: [0.25, 0.7, 0.05], foot: [1.2, 3.2, 0.1], shafts: [0, 3, 1], gable: [0, 2, 0.1], leaves: [0, 2.5, 0.1] } as const
 const CHOICES = { arcade: ['yes', 'no'], piscina: ['yes', 'no'], aumbry: ['yes', 'no'], statues: ['framed', 'cut', 'none'], tomb: ['yes', 'no'], head: ['round', 'pointed', 'cusped'], back: ['stone', 'blue', 'gold'], candle: ['yes', 'no'] } as const
 
-export const SIDES: Side[] = ['none', 'nave', 'choir', 'both']
+export const SIDES: Side[] = ['none', 'nave', 'choir', 'both'], CRYPTS: CryptKind[] = ['none', 'shrine', 'hall']
 
 function readFit(x: unknown): Partial<Fit> {
   const src = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, out: Record<string, unknown> = {}
@@ -57,13 +62,13 @@ function readFit(x: unknown): Partial<Fit> {
 export function readChapels(x: unknown): ChapelsDesign {
   const alone: ChapelsDesign['alone'] = {}, given = (x as { alone?: unknown } | null)?.alone
   if (given && typeof given === 'object') for (const [k, v] of Object.entries(given).slice(0, 80)) { const f = readFit(v); if (/^(\d{1,2}|[nc][ns]\d{1,2})$/.test(k) && Object.keys(f).length) alone[k] = f }
-  const { side, lady } = (x && typeof x === 'object' ? x : {}) as { side?: unknown; lady?: unknown }
-  return { ...FIT_DEFAULT, ...readFit(x), side: SIDES.find(s => s === side) ?? 'none', lady: typeof lady === 'number' && Number.isFinite(lady) ? Math.min(3, Math.max(0, Math.round(lady))) : 0, alone }
+  const { side, lady, crypt, heads } = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+  return { ...FIT_DEFAULT, ...readFit(x), side: SIDES.find(s => s === side) ?? 'none', lady: typeof lady === 'number' && Number.isFinite(lady) ? Math.min(3, Math.max(0, Math.round(lady))) : 0, crypt: CRYPTS.find(c => c === crypt) ?? 'none', heads: heads === 'leaves' ? 'leaves' : 'block', alone }
 }
 
 /** What one chapel holds, whether shaped with the others or by itself. */
 export const fitOf = (c: ChapelsDesign, n: number | string): Fit => ({ ...commonOf(c), ...c.alone[n] })
-export const commonOf = ({ alone: _, side: _s, lady: _l, ...fit }: ChapelsDesign): Fit => fit
+export const commonOf = ({ alone: _, side: _s, lady: _l, crypt: _c, heads: _h, ...fit }: ChapelsDesign): Fit => fit
 /** The name of a chapel between the buttresses, by its arm, its side and its bay. */
 export const keyOf = (arm: 'nave' | 'choir', side: 'south' | 'north', i: number) => `${arm[0]}${side[0]}${i}`
 /** The number of the chapel on each side of the apse: the one on the axis first, then outwards, south before north. */

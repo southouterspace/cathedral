@@ -3,6 +3,7 @@ import type { BayDesign, Dims } from '../model/params'
 import type { Plan } from '../model/plan'
 import { upper, type Upper } from '../heights/walk'
 import type { Traces } from './bay'
+import { onChoir } from '../chapels/crypt'
 import { build, type Place, type Scope } from './church'
 import type { Fitted } from './fittings'
 import type { Niche } from './front'
@@ -75,6 +76,11 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number | Float32Arr
   }
   return out
 }
+/** The ways to the heights, and those down to a crypt. */
+function allWays(d: BayDesign, l: Plan): Upper | undefined {
+  const high = d.heights ? upper(d, l) : undefined, c = l.crypt; if (!c) return high
+  return high ? { ...high, ways: [...high.ways, ...c.ways], holes: [...high.holes, ...c.wells] } : { ways: c.ways, holes: c.wells, climb: null, steps: 0, missing: [], high: false }
+}
 /** `hung` leaves the towers empty, for a belfry to be hung in them. */
 export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false): Shape {
   const b = build(d, scope, bays, false, hung), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
@@ -85,7 +91,7 @@ export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: d.heights && scope === 'church' ? upper(d, b.plan) : undefined }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: scope === 'church' ? allWays(d, b.plan) : undefined }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)
@@ -107,12 +113,25 @@ export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
     }
     if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(mine, 'pier', 'dressed'), at: place }) }
   })
-  return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: feel(all, b.box) }
+  return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: under(all, b.box, b.plan, scope) }
 }
 
-/** Marks every spot where stone stands between a walker's shin and head. */
-function feel(all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[], box: Shape['box']): Ground {
-  const cell = 0.14, edge = 60, x = box.min[0] - 4, z = box.min[2] - 4, w = Math.ceil((box.max[0] + 4 - x) / cell), h = Math.ceil((box.max[2] + edge - z) / cell), solid = new Uint8Array(w * h), lo = 0.62, hi = 1.55
+type Placed = { g: THREE.BufferGeometry; at: THREE.Matrix4 }[]
+/** What stands in a walker's way, felt from the raised floor of a choir where there is one. */
+function under(all: Placed, box: Shape['box'], l: Plan, scope: Scope): Ground {
+  const low = feel(all, box), c = scope === 'church' ? l.crypt : null; if (!c) return low
+  const { x, z, cell, w, h, solid } = low, col = (v: number) => Math.min(w - 1, Math.max(0, Math.floor((v - x) / cell))), row = (v: number) => Math.min(h - 1, Math.max(0, Math.floor((v - z) / cell)))
+  if (c.raise) {
+    const high = feel(all, box, c.raise).solid
+    for (let r = row(-l.far); r <= row(c.start); r++) for (let i = col(-l.g.outer); i <= col(l.g.outer); i++) if (onChoir(l, x + (i + 0.5) * cell, z + (r + 0.5) * cell)) solid[r * w + i] = high[r * w + i]
+  }
+  for (const [x0, x1, z0, z1] of c.blocks) for (let r = row(z0); r <= row(z1); r++) solid.fill(1, r * w + col(x0), r * w + col(x1) + 1)
+  return low
+}
+
+/** Marks every spot where stone stands between a walker's shin and head, on a floor at `base`. */
+function feel(all: Placed, box: Shape['box'], base = 0): Ground {
+  const cell = 0.14, edge = 60, x = box.min[0] - 4, z = box.min[2] - 4, w = Math.ceil((box.max[0] + 4 - x) / cell), h = Math.ceil((box.max[2] + edge - z) / cell), solid = new Uint8Array(w * h), lo = base + 0.62, hi = base + 1.55
   const line = (ax: number, az: number, bx: number, bz: number) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (cell * 0.7))); for (let i = 0; i <= n; i++) { const c = Math.floor((ax + ((bx - ax) * i) / n - x) / cell), r = Math.floor((az + ((bz - az) * i) / n - z) / cell); if (c >= 0 && c < w && r >= 0 && r < h) solid[r * w + c] = 1 } }
   const v = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   for (const { g, at } of all) {
@@ -120,7 +139,7 @@ function feel(all: { g: THREE.BufferGeometry; at: THREE.Matrix4 }[], box: Shape[
     for (let t = 0; t < I.length; t += 3) {
       for (let k = 0; k < 3; k++) { const i = I[t + k] * 3; v[k * 3] = e[0] * P[i] + e[8] * P[i + 2] + e[12]; v[k * 3 + 1] = P[i + 1]; v[k * 3 + 2] = e[2] * P[i] + e[10] * P[i + 2] + e[14] }
       if (Math.max(v[1], v[4], v[7]) < lo || Math.min(v[1], v[4], v[7]) > hi) continue
-      for (const y of [lo, 1.1, hi]) {
+      for (const y of [lo, base + 1.1, hi]) {
         const hit: number[] = []
         for (let k = 0; k < 3; k++) { const a = k * 3, b = ((k + 1) % 3) * 3; if (v[a + 1] > y !== v[b + 1] > y) { const s = (y - v[a + 1]) / (v[b + 1] - v[a + 1]); hit.push(v[a] + (v[b] - v[a]) * s, v[a + 2] + (v[b + 2] - v[a + 2]) * s) } }
         if (hit.length === 4) line(hit[0], hit[1], hit[2], hit[3])

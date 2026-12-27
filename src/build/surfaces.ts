@@ -106,7 +106,7 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   for (const p of all) if (!open.includes(p)) flat(p, { id: `dado, ${p.id}`, name: `Wall under the window, ${p.id}`, kind: 'wall', group: 'dado', groupName: 'All walls under the aisle windows' }, g.outer - g.outerWall / 2, g.L / 2 - 0.55, 0.35, sill)
 
   // ---- Floors, seen by someone who comes in at the west door
-  const w = g.a - g.D * 0.75, floor = (id: string, name: string, x0: number, x1: number, z0: number, z1: number, more: Partial<Surface> = {}) => { if (x1 - x0 > 0.3 && z1 - z0 > 0.3) out.push({ id, name, kind: 'floor', ...more, ...grid({ x: 0, z: 0, turn: 0, id }, 1, 1, (u, v) => [x0 + (x1 - x0) * u, 0.008, z1 + (z0 - z1) * v]) }) }
+  const w = g.a - g.D * 0.75, floor = (id: string, name: string, x0: number, x1: number, z0: number, z1: number, more: Partial<Surface> = {}, y = 0) => { if (x1 - x0 > 0.3 && z1 - z0 > 0.3) out.push({ id, name, kind: 'floor', ...more, ...grid({ x: 0, z: 0, turn: 0, id }, 1, 1, (u, v) => [x0 + (x1 - x0) * u, y + 0.008, z1 + (z0 - z1) * v]) }) }
   const wide = xo + g.aisleHalf * 2
   if (!church) {
     const n = of('centre').length * g.L / 2
@@ -119,7 +119,9 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   const holes = near.r ? [Array.from({ length: 48 }, (_, i): [number, number] => { const a = (i / 48) * Math.PI * 2, r = near.r + 0.12; return [Math.min(0.999, Math.max(0.001, (Math.cos(a) * r / w + 1) / 2)), (l.west - 0.3 - near.z - Math.sin(a) * r) / (l.west - 0.3 - c)] })] : undefined
   floor('floor nave', 'Nave floor', -w, w, c, l.west - 0.3, holes && { holes })
   floor('floor crossing', 'Floor of the crossing', -w, w, -c, c)
-  floor('floor choir', 'Choir floor', -w, w, -l.east, -c)
+  // Over a columned crypt the choir is raised, and its floor begins at the head of the steps.
+  const under = l.crypt?.raise ? l.crypt : null
+  floor('floor choir', 'Choir floor', -w, w, -l.east, under ? under.front : -c, {}, under?.raise)
   for (const s of [1, -1]) floor(`floor arm ${s}`, `${s > 0 ? 'South' : 'North'} transept floor`, s > 0 ? c : 0.3 - l.south, s > 0 ? l.south - 0.3 : -c, -w, w, { group: 'floor transepts', groupName: 'Both transept floors' })
   for (const s of [1, -1]) floor(`floor aisle ${s}`, `${s > 0 ? 'South' : 'North'} aisle floor`, s > 0 ? xo + 0.4 : -wide, s > 0 ? wide : -xo - 0.4, l.corner, l.west - 0.3, { group: 'floor aisles', groupName: 'All aisle floors' })
   return out

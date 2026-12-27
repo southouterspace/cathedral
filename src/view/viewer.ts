@@ -27,6 +27,7 @@ import type { Tiles } from './tiles'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
+import { pit } from '../chapels/crypt'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
 import { tread } from '../heights/tread'
@@ -247,11 +248,19 @@ export class Viewer {
     this.orbit.target.set(l.at.x, up, l.at.z); this.persp.position.set(l.at.x + dx * far, west ? up * 0.8 : up - 1, l.at.z + dz * far); this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
   }
 
+  private dug = ''
+  /** Opens the ground over a crypt. */
+  private dig(s: Shape) {
+    const c = s.scope === 'church' ? s.plan.crypt : null, hole = c ? pit(c, s.plan) : [], key = hole.map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
+    this.dug = key; this.ground.geometry.dispose()
+    const disc = new THREE.Shape(Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * 400, Math.sin(a) * 400) })); if (hole.length) disc.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))))
+    this.ground.geometry = new THREE.ShapeGeometry(disc).rotateX(-Math.PI / 2)
+  }
   private show(shape: Shape, d: BayDesign) {
     this.reset()
     this.design = d; this.bay = shape; this.wreck = null
     this.muster(shape)
-    this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
+    this.dig(shape); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
     if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = (this.led.kind === 'way' ? way : tale)(shape) }
     this.ascent = undefined; this.footing()
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
@@ -663,7 +672,7 @@ export class Viewer {
   /** How high the walker's feet are, and whether they stand where no daylight comes. */
   private foot = 0; private dark = false
   private ascent?: Ascent | null
-  private land(x: number, z: number) { this.foot = floorAt(this.bay!, x, z); this.dark = false; this.pos.set(x, this.foot + EYE, z) }
+  private land(x: number, z: number) { this.foot = floorAt(this.bay!, x, z); this.dark = false; this.sounding(); this.pos.set(x, this.foot + EYE, z) }
   /** Finds the walker's footing again after the building has changed about them. */
   private footing() {
     const p = this.pos, s = this.bay!; if (this.foot < 0.5 && this.foot > -0.5) return
@@ -679,6 +688,14 @@ export class Viewer {
     const [x, y, z] = c!.points[s.at]; this.foot = y; this.dark = this.gloomy(this.bay!.upper!.ways, x, y, z); this.pos.set(x, y + EYE, z); this.vel.set(0, 0, 0); this.yaw = s.yaw; this.pitch = s.pitch
     this.persp.position.copy(this.pos); this.look(); this.invalidate(4)
   }
+  /** Puts the walker down in the crypt, free to walk on. */
+  descend() {
+    const c = this.bay?.plan.crypt; if (!c || this.bay!.scope !== 'church') return; this.lead(null)
+    this.settled = true; this.foot = c.floor; this.dark = true; this.pos.set(0, c.floor + EYE, c.west - 0.6); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = 0; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
+  }
+  private deep = false
+  /** A crypt answers with an echo of its own. */
+  private sounding() { const deep = this.foot < -1; if (deep === this.deep) return; this.deep = deep; const room = this.space(); if (room) this.onSpace?.(room) }
   private gloomy(ways: Stretch[], x: number, y: number, z: number) { const q = reach(ways, { x, y, z }, x, z); return !!q && q.off < 0.3 && q.way.dark }
   /** Takes the walker by the hand, into the church or through its story, or lets them go. */
   lead(on: Led | null) {
@@ -698,7 +715,11 @@ export class Viewer {
     const volume = run * (high * g.H * 0.92 + low * g.arcadeTop * 0.9) + round * g.arcadeTop + (Math.PI / 2) * g.a ** 2 * g.H * 0.8
     // Walls and floor, and as much again for shafts, mouldings and piers.
     const surface = (run * (2 * g.H + 2 * g.arcadeTop + 2 * (high + low)) + round * 3) * 1.6, west = church ? l.west : long / 2, east = church ? l.east : long / 2
-    return { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
+    const room = { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
+    const c = church ? l.crypt : null; if (!c || this.foot > -1) return room
+    // Below ground: a low, long room, broken up by its columns.
+    const tall = c.crown - c.floor - 0.4, deep = c.west - c.east, floor = deep * c.half * 2 * 0.92
+    return { ...room, volume: floor * tall, surface: floor * 2.4 + 2 * (deep + 2 * c.half) * tall + c.columns.length * 4, length: deep, height: tall }
   }
   private zoom(fov: number) { if (Math.abs(this.persp.fov - fov) > 0.01) { this.persp.fov = fov; this.persp.updateProjectionMatrix() } }
   /** Skips to the next or the last stop. */
@@ -753,7 +774,7 @@ export class Viewer {
     if (this.floor && s.upper && s.scope === 'church') {
       const q = tread(s, this.floor, { x: p.x, y: this.foot, z: p.z }, this.vel.x * dt, this.vel.z * dt)
       // The eyes go round with the stair, so that walking on is enough to climb it.
-      p.x = q.x; p.z = q.z; this.foot = q.y; this.dark = q.dark; if (q.turn) { this.yaw += q.turn; this.look() }
+      p.x = q.x; p.z = q.z; this.foot = q.y; this.dark = q.dark; this.sounding(); if (q.turn) { this.yaw += q.turn; this.look() }
       p.y += (q.y + EYE - p.y) * (1 - Math.exp(-dt * 10)); this.tread(Math.hypot(p.x - x0, p.z - z0)); this.persp.position.copy(p); return this.move()
     }
     if (this.floor) { const q = step(this.floor, p, this.vel.x * dt, this.vel.z * dt); p.x = q.x; p.z = q.z } else p.addScaledVector(this.vel, dt)

@@ -11,7 +11,7 @@ import { archPoints, ccw, foil, opening, poly, rollProfile } from './shapes'
 
 const at = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)
 /** A raised floor, for whoever walks there. */
-export interface Step { x0: number; x1: number; z0: number; z1: number; y: number }
+export interface Step { x0: number; x1: number; z0: number; z1: number; y: number; /** Only this far from the middle of the apse. */ r?: number }
 /** Where a candle or a lamp burns. Large ones light the stone about them. */
 export interface Lamp { x: number; y: number; z: number; power: number }
 
@@ -38,11 +38,19 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
   const flame = (x: number, y: number, z: number, k = 1) => { p.get('fitting', 'flame').lathe([[0, y], [0.016 * k, y + 0.03 * k], [0.021 * k, y + 0.06 * k], [0.008 * k, y + 0.12 * k], [0, y + 0.15 * k]], x, z, 6) }
   const candle = (x: number, y: number, z: number, h: number, r = 0.026) => { p.get('fitting', 'wax').lathe([[r, y], [r * 0.92, y + h], [0, y + h - 0.005]], x, z, 8); flame(x, y + h, z, 1 + r * 12) }
 
-  // ---- High altar, raised on its steps, facing west down the whole church
+  // Over a columned crypt the choir and all that stands in it are raised.
+  const c = l.crypt?.kind === 'hall' ? l.crypt : null, up = c?.raise ?? 0, aloft = (work: () => void) => { if (up) p.from(at(0, up, 0), work); else work() }
+  if (c) {
+    for (let i = 0; i < c.count; i++) steps.push({ x0: -c.side, x1: c.side, z0: c.front - 0.01, z1: c.start - (i * (c.start - c.front)) / c.count, y: ((i + 1) * c.raise) / c.count })
+    steps.push({ x0: -g.a, x1: g.a, z0: -l.east, z1: c.front, y: c.raise }, { x0: -g.a, x1: g.a, z0: -l.east - g.a, z1: -l.east + 0.01, y: c.raise, r: l.apothem })
+  }
+
   const n = Math.round(d.altarSteps), rise = 0.17, tread = 0.42, zA = -l.east + g.a * 0.12, half = Math.min(3.1, g.a * 0.42)
+  aloft(() => {
+  // ---- High altar, raised on its steps, facing west down the whole church
   for (let i = 0; i < n; i++) {
     const o = (n - 1 - i) * tread, s = { x0: -half - o, x1: half + o, z0: zA - 1.5 - o * 0.5, z1: zA + 1.9 + o, y: (i + 1) * rise }
-    p.get('fitting', coarse ? 'dressed' : 'marble').box([s.x0, i * rise, s.z0], [s.x1, s.y, s.z1], true); steps.push(s)
+    p.get('fitting', coarse ? 'dressed' : 'marble').box([s.x0, i * rise, s.z0], [s.x1, s.y, s.z1], true); steps.push({ ...s, y: s.y + up })
   }
   const y = n * rise, w = Math.min(1.75, half * 0.62)
   stone().box([-w, y, zA - 0.55], [w, y + 0.96, zA + 0.55])
@@ -80,8 +88,8 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     const ly = Math.min(g.capital * 0.72, 6), lz = zA + 3.4
     gold().lathe([[0, ly - 0.32], [0.05, ly - 0.24], [0.2, ly - 0.1], [0.24, ly + 0.05], [0.26, ly + 0.08], [0.2, ly + 0.06]], 0, lz, 16); flame(0, ly + 0.06, lz, 2.4)
     for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2; p.get('fitting', 'iron').sweep([[Math.cos(a0) * 0.24, ly + 0.07, lz + Math.sin(a0) * 0.24], [0, ly + 1.5, lz]], [Math.sin(a0), 0, -Math.cos(a0)], [[-0.008, 0], [0, 0.01], [0.008, 0], [0, -0.01]], false) }
-    p.get('fitting', 'iron').lathe([[0.012, ly + 1.45], [0.012, g.H - 0.4]], 0, lz, 5)
-    lamps.push({ x: 0, y: y + 2.4, z: zA + 0.7, power: 1 }, { x: 0, y: ly, z: lz, power: 0.35 })
+    p.get('fitting', 'iron').lathe([[0.012, ly + 1.45], [0.012, g.H - 0.4 - up]], 0, lz, 5)
+    lamps.push({ x: 0, y: y + 2.4 + up, z: zA + 0.7, power: 1 }, { x: 0, y: ly + up, z: lz, power: 0.35 })
   }
 
   // ---- Choir stalls: two rows on each side, the back one under canopies
@@ -90,7 +98,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     const seat = 0.72, count = Math.floor((to - from) / seat), xb = g.a - g.D * 0.72 - 0.35, high = Math.min(4.6, g.capital * 0.62)
     for (const k of [1, -1]) {
       const oak = p.get('fitting', 'timber'), X = (a: number, b: number): [number, number] => (k > 0 ? [a, b] : [-b, -a]), bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const [a, b] = X(x0, x1); oak.box([a, y0, z0], [b, y1, z1]) }
-      bx(xb - 1.35, 0, -to, xb, 0.34, -from); steps.push({ x0: Math.min(k * (xb - 1.35), k * xb), x1: Math.max(k * (xb - 1.35), k * xb), z0: -to, z1: -from, y: 0.34 })
+      bx(xb - 1.35, 0, -to, xb, 0.34, -from); steps.push({ x0: Math.min(k * (xb - 1.35), k * xb), x1: Math.max(k * (xb - 1.35), k * xb), z0: -to, z1: -from, y: 0.34 + up })
       bx(xb - 0.05, 0, -to, xb + 0.06, high, -from); bx(xb - 0.62, high, -to, xb + 0.06, high + 0.14, -from)
       bx(xb - 1.95, 0, -to, xb - 1.86, 1.02, -from); bx(xb - 1.52, 0.34, -to, xb - 1.44, 1.3, -from); bx(xb - 1.62, 1.28, -to, xb - 1.28, 1.34, -from)
       if (coarse) continue
@@ -109,6 +117,8 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     // A great eagle desk stands between the two sides.
     if (!coarse) { const z = -(from + to) / 2; gold().lathe([[0.36, 0], [0.34, 0.08], [0.1, 0.2], [0.07, 0.6], [0.13, 0.72], [0.06, 0.84], [0.06, 1.12], [0.17, 1.24], [0.12, 1.32], [0, 1.36]], 0, z, 16); p.from(new THREE.Matrix4().makeRotationX(-0.55).setPosition(0, 1.48, z), () => { p.get('fitting', 'gold').box([-0.36, 0, -0.02], [0.36, 0.05, 0.42]); p.get('fitting', 'linen').box([-0.3, 0.05, 0.03], [0.3, 0.1, 0.38]) }) }
   }
+
+  })
 
   // ---- The rood: the Crucified between his Mother and John, over the way into the choir
   const zR = -g.a - 0.1, yR = d.choirScreen === 'screen' ? Math.min(5.2, g.capital * 0.72) : Math.min(g.arcadeTop * 0.92, g.capital * 1.25), span = g.a - g.D * 0.45
@@ -180,28 +190,32 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
 
   // ---- Floor
   const floor = p.get('floor', 'paving'), o = g.outer + 0.5, F = (x0: number, x1: number, z0: number, z1: number, y0 = 0) => floor.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0])
-  F(-o, o, -l.east, l.west + 0.05)
+  // The paving is left open over the stairs of a crypt, and where the choir stands over one.
+  const open = l.crypt ? [...l.crypt.wells, ...(c ? [{ x0: -g.a, x1: g.a, z0: -l.east, z1: c.front }, { x0: -c.side, x1: c.side, z0: c.front, z1: c.start }] : [])] : []
+  const zs = [...new Set([-l.east, l.west + 0.05, ...open.flatMap(h => [h.z0, h.z1])])].sort((a, b) => a - b)
+  for (let i = 0; i < zs.length - 1; i++) { let x = -o; const z = (zs[i] + zs[i + 1]) / 2; for (const h of open.filter(h => h.z0 < z && h.z1 > z).sort((a, b) => a.x0 - b.x0)) { if (h.x0 > x) F(x, h.x0, zs[i], zs[i + 1]); x = h.x1 } F(x, o, zs[i], zs[i + 1]) }
   for (const k of [1, -1]) { const a = k * o, b = k * (l.south + 0.05); F(Math.min(a, b), Math.max(a, b), -o, o) }
-  { const R = l.corner + (l.chapels ? 0 : 0.5), m = 24; for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI, b = ((i + 1) / m) * Math.PI, q = (t: number, r: number): Vec3 => [Math.cos(t) * r, 0, -l.east - Math.sin(t) * r]; floor.quad(q(a, R * 1.02), q(b, R * 1.02), [0, 0, -l.east], [0, 0, -l.east]) } }
+  { const R = l.corner + (l.chapels ? 0 : 0.5), m = 24, r0 = c ? l.apothem : 0; for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI, b = ((i + 1) / m) * Math.PI, q = (t: number, r: number): Vec3 => [Math.cos(t) * r, 0, -l.east - Math.sin(t) * r]; floor.quad(q(a, R * 1.02), q(b, R * 1.02), q(b, r0), q(a, r0)) } }
   if (l.chapels) for (let i = 0; i < l.sides; i++) p.from(at(0, 0, -l.east, (i * 2 + 1) * l.half), () => { const b = p.get('floor', 'paving'), more = numbered(l.sides)[i] === 1 ? l.lady.long : 0, x1 = l.ring + 0.6 + l.straight + more, R = l.chapelR + 0.1; b.quad([l.ring - 0.9, 0.002, l.open], [x1 - more, 0.002, R], [x1 - more, 0.002, -R], [l.ring - 0.9, 0.002, -l.open]); if (more) b.quad([x1 - more, 0.002, R], [x1, 0.002, R], [x1, 0.002, -R], [x1 - more, 0.002, -R]); for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + (j / 10) * Math.PI, c = a + Math.PI / 10; b.quad([x1, 0.002, 0], [x1 + Math.cos(c) * R, 0.002, Math.sin(c) * R], [x1 + Math.cos(a) * R, 0.002, Math.sin(a) * R], [x1, 0.002, 0]) } })
   // The place before the west doors, and its three steps.
   F(-o - 6, o + 6, l.west + 0.05, l.west + 46, -0.012); for (const k of [1, -1]) F(Math.min(k * l.south, k * (l.south + 12)), Math.max(k * l.south, k * (l.south + 12)), -o, o, -0.012)
   if (!coarse) {
     const x = g.a - g.D * 0.62, light = p.get('floor', 'marble'), dark = p.get('floor', 'dark'), zW = l.west - 0.1
-    for (const k of [1, -1]) ribbon(dark, [[k * x, zW], [k * x, -l.east]], 0.22, 0.004)
+    for (const k of [1, -1]) { ribbon(dark, [[k * x, zW], [k * x, c ? c.start : -l.east]], 0.22, 0.004); if (c) ribbon(dark, [[k * x, c.front - 0.3], [k * x, -l.east]], 0.22, 0.004 + up) }
     if (d.floorPattern !== 'plain') {
       const t = 0.62, lines = Math.ceil((zW + l.east) / t), across = Math.floor((x * 2 - 0.4) / t), x0 = (-across * t) / 2, { r: R, z: zl } = labyrinthAt(d, l)
       for (let i = 0; i < lines; i++) for (let j = 0; j < across; j++) {
         const cx = x0 + (j + 0.5) * t, cz = zW - (i + 0.5) * t, h = t / 2 - 0.004
-        if ((R && Math.hypot(cx, cz - zl) < R + 0.5) || cz < zA - 1.6) continue
-        ;((i + j) % 2 ? light : dark).quad([cx - h, 0.003, cz + h], [cx + h, 0.003, cz + h], [cx + h, 0.003, cz - h], [cx - h, 0.003, cz - h])
+        if ((R && Math.hypot(cx, cz - zl) < R + 0.5) || cz < zA - 1.6 || open.some(q => q.z1 - q.z0 < 8 && cx > q.x0 - h - 0.2 && cx < q.x1 + h + 0.2 && cz > q.z0 - h - 0.2 && cz < q.z1 + h)) continue
+        const v = 0.003 + (c && cz < c.front ? up : 0)
+        ;((i + j) % 2 ? light : dark).quad([cx - h, v, cz + h], [cx + h, v, cz + h], [cx + h, v, cz - h], [cx - h, v, cz - h])
       }
     }
     if (d.floorPattern === 'cosmati') {
       // Interlaced circles of coloured stone before the altar, as laid at Westminster in 1268.
       const disc = (cx: number, cz: number, r: number, f: 'gold' | 'marble' | 'dark', yy: number) => { const b = p.get('floor', f), c = circle(r, 40, yy, cx, cz); for (let i = 0; i < 40; i++) b.quad([cx, yy, cz], c[(i + 1) % 40], c[i], [cx, yy, cz]) }
       const put = (cz: number, S: number) => { p.get('floor', 'marble').quad([-S, 0.005, cz + S], [S, 0.005, cz + S], [S, 0.005, cz - S], [-S, 0.005, cz - S]); for (const [a, b, r] of [[0, 0, 0.42], [0.62, 0.62, 0.27], [-0.62, 0.62, 0.27], [0.62, -0.62, 0.27], [-0.62, -0.62, 0.27]]) { disc(a * S, cz + b * S, r * S, 'gold', 0.007); disc(a * S, cz + b * S, r * S * 0.9, 'dark', 0.009); disc(a * S, cz + b * S, r * S * 0.62, 'gold', 0.011); disc(a * S, cz + b * S, r * S * 0.55, 'marble', 0.013); disc(a * S, cz + b * S, r * S * 0.26, 'dark', 0.015) } }
-      put(0, g.a * 0.5); put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26))
+      put(0, g.a * 0.5); aloft(() => put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26)))
     }
     const lab = labyrinthAt(d, l)
     if (lab.r) labyrinth(dark, 0, lab.z, lab.r)
