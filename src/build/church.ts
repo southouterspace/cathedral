@@ -10,6 +10,7 @@ import { furnish, type Fitted } from './fittings'
 import { ends, front, pinnacle, sideOf, type Niche, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { Pieces, vaultCell, type Piece } from './pieces'
+import { fitOf, numbered, type Fit } from '../chapels/design'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { highWays } from '../heights/runs'
@@ -44,7 +45,7 @@ const H = Math.PI / 2
 /** Three bays or so, side by side and closed at the ends, for studying one bay closely. */
 function study(whole: BayDesign, n: number, coarse: boolean): Building {
   // The ways to the heights need the towers and the arms.
-  const d: BayDesign = { ...whole, heights: undefined }
+  const d: BayDesign = { ...whole, heights: undefined, chapels: undefined }
   const b = buildBay(d, coarse), g = b.dims, l = lay(d), both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const half = (n * g.L) / 2, far = g.outer + g.bd
@@ -67,9 +68,9 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [], hung })
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
   /** `alike` names work that reads everything from its yard, so that it need not be done again while nothing it reads has changed. */
-  const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false): T => {
-    const done = ({ d, l }: { d: BayDesign; l: Plan }) => { const y = { ...yard(), d, l }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
-    const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l }, done) : done({ d, l }); add(name, y.pieces, at)
+  const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false, fit?: Fit): T => {
+    const done = ({ d, l, fit }: { d: BayDesign; l: Plan; fit?: Fit }) => { const y = { ...yard(), d, l, fit }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
+    const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l, fit }, done) : done({ d, l, fit }); add(name, y.pieces, at)
     for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
     return y.made
   }
@@ -97,14 +98,18 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   // Every aisle window along the nave and choir has its own place in the story. Those in the arms show the saints.
   const story = storyWindows(l), others = 4
   aisle.forEach((p, i) => { const w = story.find(w => Math.abs(w.z - p.z) < 0.01 && (w.side === 'type') === (p.turn > 1)); p.pane = p.x === 0 && w ? w.layer : story.length + (i % others) })
-  const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}` }))
+  const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}`, pane: i }))
   add('frame', common.frame, frame)
   // Where the aisles end in the towers, the last shafts are carried on corbels, clear of the doors to the stairs.
   const atTower = (p: Place) => p.x === 0 && Math.abs(p.z - l.west) < 0.01; add('respond', common.respond, frame.filter(p => !atTower(p))); add('corbelled respond', common.corbelled, frame.filter(atTower))
   add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
   if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
   add('panel', common.panel, panel); add('aisle', common.aisle, aisle); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
-  add('apse panel', apse.panel, gores); make('apse', gores, wedge, true)
+  add('apse panel', apse.panel, gores)
+  // Chapels fitted out alike are one set; each that differs is a set of its own.
+  const number = numbered(l.sides), fits = new Map<string, { fit?: Fit; at: Place[] }>()
+  gores.forEach((p, i) => { const fit = d.chapels && l.chapels ? fitOf(d.chapels, number[i]) : undefined, k = JSON.stringify(fit ?? null); (fits.get(k) ?? fits.set(k, { fit, at: [] }).get(k)!).at.push(p) });
+  [...fits.values()].sort((a, b) => b.at.length - a.at.length).forEach(({ fit, at }, i) => make(i ? `apse ${i + 1}` : 'apse', at, wedge, true, fit))
   // Solid stone between the apse walls, where they turn.
   make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => {
     const w = g.tw * Math.tan(l.half) + 0.12, b = p.get('wall', 'wall'), foot = g.capital + 0.28, top = g.wallTop + (d.heights?.gutter === 'yes' ? 0 : 1), high = d.heights ? ways(d, l).ledge : null, far = g.a / Math.cos(l.half) + g.tw / 2 + 0.12

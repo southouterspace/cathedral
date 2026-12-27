@@ -7,7 +7,7 @@ import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from './church'
 import { belfryTowers } from './front'
 import type { Part } from './pieces'
-import { baseOf } from './pack'
+import { baseOf } from './names'
 import { kindOf } from './stone'
 
 /** What loses its support when a part gives way, and how long after the first crack it goes. */
@@ -108,7 +108,7 @@ const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
 export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope = 'bay', belfry: BelfryDesign | null = null): Wreck {
   const { groups } = build(d, scope, 1, false, !!belfry), out: Wreck = { stone: {}, glass: {}, transfer: [] }
   if (belfry && scope === 'church' && FRONTS.includes(cause)) groups.belfry = { pieces: piecesAtRest(buildBelfry(belfry, belfryTowers(d))), at: [] }
-  for (const set of [...BREAKS, ...Object.keys(groups).filter(k => k.startsWith('own '))]) {
+  for (const set of [...BREAKS, ...Object.keys(groups).filter(k => baseOf(k) !== k)]) {
     const base = baseOf(set), mine = groups[set]?.d ?? d
     // What will not move is left as it is.
     if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, base) !== undefined)) continue

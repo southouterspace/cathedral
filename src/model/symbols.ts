@@ -18,7 +18,7 @@ export const PARTS = {
   towers: 'Towers', spire: 'Spire', pinnacle: 'Pinnacles', cock: 'Weathercock', bells: 'Bells', nave: 'Nave', aisles: 'Aisles', crossing: 'Crossing', choir: 'Choir', stalls: 'Choir stalls',
   altar: 'Altar', altarSteps: 'Altar steps', ambulatory: 'Ambulatory and chapels', crypt: 'Crypt', sacristy: 'Sacristy', cloister: 'Cloister', font: 'Font', labyrinth: 'Labyrinth',
   light: 'Light', window: 'Windows', tracery: 'Tracery', foundation: 'Foundation', wall: 'Walls', pier: 'Piers', capital: 'Capitals', vault: 'Vault', roof: 'Roof', pavement: 'Pavement', stair: 'Spiral stairs',
-  triforium: 'Triforium', buttress: 'Buttresses and flyers', consecration: 'Consecration crosses',
+  triforium: 'Triforium', buttress: 'Buttresses and flyers', consecration: 'Consecration crosses', piscina: 'Piscina', aumbry: 'Aumbry', niche: 'Niches', burial: 'Tombs',
   number: 'Numbers', stone: 'Stone', mortar: 'Mortar', glass: 'Glass', timber: 'Timber', gold: 'Gold', gems: 'Precious stones', bronze: 'Bronze', brick: 'Brick', lead: 'Lead',
 } as const
 export type SymbolPart = keyof typeof PARTS
@@ -101,6 +101,11 @@ export const SYMBOLS: readonly ChurchSymbol[] = [
   { part: 'pavement', title: 'The humble', text: 'The floor is the poor in spirit, and also the working people whose labour carries the Church.', source: 'Durandus, Rationale I.1.28', quote: 'the pavement, which is trodden under foot, representeth the multitude, by whose labours the Church is sustained' },
   { part: 'stair', title: 'Hidden knowledge', text: 'The spiral stairs wind inside the walls as Solomon’s did. They are the knowledge that comes only to those who climb toward heaven.', source: 'Durandus, Rationale I.1.37', quote: 'the hidden knowledge which they only have who ascend to celestial things' },
   { part: 'consecration', title: 'Twelve crosses, twelve lights', text: 'When a church is consecrated, twelve crosses on its walls are anointed and a light is set before each. The lights are the Apostles, who carried the faith of the Crucified to the four quarters of the earth.', source: 'Durandus, Rationale I.6.28–30', quote: 'the twelve Apostles who have illumined the whole world by the faith of the Crucified' },
+
+  { part: 'piscina', title: 'The pity of Christ', text: 'The basin beside the altar is the pity of Christ. The priest washes his hands there, to show that baptism and penance wash away our sin, as Aaron and his sons washed before they went up to the altar.', source: 'Durandus, Rationale I.1.39; Exodus 30:18–20', quote: 'the pity of Christ, in which the priest washeth his hands' },
+  { part: 'burial', title: 'Who may lie within', text: 'Durandus keeps burial inside a church for the holy fathers who are its patrons, for bishops, abbots and worthy priests, and for lay people of great holiness. All others lie outside, round its walls.', source: 'Durandus, Rationale I.5.12', quote: 'laymen of eminent sanctity' },
+  { part: 'aumbry', title: 'No meaning given', text: 'Neither Suger nor Durandus’s book on the church building gives a meaning to the cupboard in the wall. It keeps the vessels of the altar safe.', source: SEARCHED, silent: true },
+  { part: 'niche', title: 'No meaning given', text: 'Neither Suger nor Durandus’s book on the church building gives a meaning to the niche itself. What it holds is the saint, and the saint is who we are asked to look at.', source: SEARCHED, silent: true },
 
   // Light
   { part: 'light', title: 'The light of the world', text: 'The lamp in the church is Christ. Durandus also reads the lights as the Apostles and teachers, to whom Christ said, “You are the light of the world.”', source: 'John 8:12; Matthew 5:14; Durandus, Rationale I.1.40', quote: 'I am the light of the world. He that followeth me walketh not in darkness, but shall have the light of life.' },

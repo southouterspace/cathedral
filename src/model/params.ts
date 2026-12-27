@@ -1,3 +1,4 @@
+import type { ChapelsDesign } from '../chapels/design'
 import type { HeightsDesign } from '../heights/design'
 /** Lengths are stored in pieds du roi: the numbers a medieval mason would have chosen. */
 export const PIED = 0.3248
@@ -12,6 +13,8 @@ export type Scheme = 'quadratum' | 'triangulum' | 'free'
 export interface BayDesign {
   /** How people climb to the upper parts. Left out, no way up is built. */
   heights?: HeightsDesign
+  /** What the chapels hold. Left out, each has its altar and no more. */
+  chapels?: ChapelsDesign
   scheme: Scheme
   /** Pier axis to pier axis across the nave. */
   naveSpan: number

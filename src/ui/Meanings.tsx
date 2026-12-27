@@ -4,7 +4,7 @@ import { numberSymbol, symbolsOf, SYMBOLS, type ChurchSymbol, type SymbolPart } 
 import type { Section, SectionDef } from './controls'
 
 const READS: Record<Section, SymbolPart[]> = {
-  within: [], heights: ['stair'], plan: ['plan', 'church', 'nave', 'aisles', 'choir', 'ambulatory', 'east'], bay: ['proportion'], pier: ['pier', 'stone'], arcade: ['wall', 'mortar', 'stone'], triforium: ['triforium'], window: ['window', 'glass', 'tracery', 'light'], vault: ['vault'],
+  within: [], chapels: ['piscina', 'aumbry', 'burial', 'niche'], heights: ['stair'], plan: ['plan', 'church', 'nave', 'aisles', 'choir', 'ambulatory', 'east'], bay: ['proportion'], pier: ['pier', 'stone'], arcade: ['wall', 'mortar', 'stone'], triforium: ['triforium'], window: ['window', 'glass', 'tracery', 'light'], vault: ['vault'],
   flyer: ['buttress'], buttress: ['pinnacle', 'buttress'], west: ['westFront', 'portals', 'west'], rose: ['rose', 'window'], towers: ['towers', 'spire', 'cock', 'bells'], belfry: ['bells'], organ: [], crossing: ['crossing', 'roof', 'lead', 'timber'], carving: ['capital'], saints: [], mosaic: ['gold', 'gems'],
   furnish: ['altar', 'altarSteps', 'stalls', 'font', 'labyrinth', 'pavement', 'gold', 'consecration'], ground: ['foundation', 'mortar'], light: ['light', 'east'],
 }

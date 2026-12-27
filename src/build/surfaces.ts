@@ -2,6 +2,7 @@ import type { Surface } from '../mosaic/skin'
 import { archY, vaultY, type BayDesign, type Dims } from '../model/params'
 import { lay, type Plan } from '../model/plan'
 import type { Place, Scope } from './church'
+import { baseOf } from './names'
 import { archPoints } from './shapes'
 
 type P3 = [number, number, number]
@@ -50,6 +51,8 @@ function severies(p: Place, a: number, b: number, cx: number, Y: (x: number, z: 
 /** Every place in the building that can take mosaic. */
 export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: Plan = lay(d)): Surface[] {
   const out: Surface[] = [], church = scope === 'church', of = (k: string) => places[k] ?? []
+  // Chapels that differ stand in sets of their own, but the apse over them is one.
+  const round = Object.entries(places).filter(([k]) => baseOf(k) === 'apse').flatMap(([, at]) => at).sort((a, b) => a.turn - b.turn)
   const xi = g.a - g.tw / 2, xo = g.a + g.tw / 2, spr = g.arcadeTop - g.aisleRise - 0.25
   // A design can be so squat that a surface has no height. Such a surface is left out.
   const flat = (p: Place, s: Omit<Surface, 'nu' | 'nv' | 'pos'>, x: number, hb: number, y0: number, y1: number) => { if (y1 - y0 > 0.3 && hb > 0.2) out.push({ ...s, ...grid(p, 1, 1, (u, v) => [x, y0 + (y1 - y0) * v, (u * 2 - 1) * hb]) }) }
@@ -61,7 +64,7 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   }
   for (const p of of('crossing')) out.push(...severies(p, g.a, g.a, 0, (x, z) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z), { group: 'vault crossing', groupName: 'The whole crossing vault' }, 'crossing vault'))
   // The round end is offered as one field, since it is one picture to whoever stands in the nave: a Christ in majesty, or a Mother of God.
-  const gores = of('apse')
+  const gores = round
   if (gores.length) {
     const n = gores.length, r = g.va, rise = g.vaultRise, wide = r * Math.sin(l.half), lip = Math.min(rise, wide * 3.2)
     out.push({ id: 'apse vault', name: 'Vault over the high altar', kind: 'apse', ...grid({ x: 0, z: -l.east, turn: 0, id: '' }, n * 12, 16, (u, v) => {

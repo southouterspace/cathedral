@@ -9,6 +9,7 @@ import type { Niche } from './front'
 import type { Part } from './pieces'
 import type { StoryWindow } from '../model/windows'
 import type { TraceryPlan } from './shapes'
+import { baseOf } from './names'
 import { kindOf, partOfKind } from './stone'
 
 /** Plain arrays, so that a worker can hand them over without copying. */
@@ -75,8 +76,6 @@ export function merge(list: { g: THREE.BufferGeometry; kind: number | Float32Arr
   return out
 }
 /** `hung` leaves the towers empty, for a belfry to be hung in them. */
-/** A part that stands alone is named after the set it was taken from. */
-export const baseOf = (set: string) => (set.startsWith('own ') ? set.slice(4).split('|')[0] : set)
 export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false): Shape {
   const b = build(d, scope, bays, false, hung), sheets = sheetsFor(b.windows, b.shows), stone: Shape['stone'] = {}, glass: Shape['glass'] = {}, flame: Shape['flame'] = {}, places: Shape['places'] = {}
   for (const [name, { pieces, at, d: mine = d }] of Object.entries(b.groups)) {

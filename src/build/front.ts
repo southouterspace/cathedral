@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { archY, m, type BayDesign } from '../model/params'
 import type { Tower } from '../belfry/design'
+import type { Fit } from '../chapels/design'
 import { lay, type Plan } from '../model/plan'
 import { MATERIALS } from '../structure/materials'
 import { stoneOf } from './stone'
@@ -14,8 +15,8 @@ import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
 import { archPoints, ccw, foil, opening, planRose, planTracery, poly, rollProfile, type TraceryPlan } from './shapes'
 
 /** A place made for a statue: where it stands, which way it faces, how tall it may be, and who belongs there. */
-export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty'; at?: string }
-export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[]; /** The belfry brings its own bells and louvres. */ hung?: boolean }
+export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty' | 'saint'; at?: string; /** Which wall of a chapel it stands on. */ wall?: 'south' | 'north' }
+export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[]; /** The belfry brings its own bells and louvres. */ hung?: boolean; /** What this chapel holds. */ fit?: Fit }
 
 const move = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)
 const square = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]

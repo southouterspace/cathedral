@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { archY, vaultY } from '../model/params'
+import { both, low, saint, tomb, TOMB, wallWith, type Wall, type Work } from '../chapels/fit'
 import { walled, type Yard } from './front'
 import type { P2, Vec3 } from './mesh'
 import { addWindow, lift, shaft, vaultCell } from './pieces'
@@ -20,6 +21,12 @@ function gore({ p, coarse }: Yard, r: number, half: number, spring: number, rise
   const uv = (u: number, v: number): P2 => [Math.sin((u * Math.PI) / 2) * r, (v - 0.5) * wide * 2.4]
   b.surface(coarse ? 4 : 16, coarse ? 4 : 12, (u, v) => at(u, v, 0), uv, false)
   if (!coarse) b.surface(8, 6, (u, v) => at(u, v, thick), uv, true)
+}
+
+/** A side wall of a chapel: a tomb in the north one where there is room, and otherwise a saint above the arcade. */
+function sideWall(y: Yard, w: Wall, south: boolean, top: number): Work {
+  const fit = y.fit!
+  return !south && fit.tomb === 'yes' && w.z1 - w.z0 >= TOMB ? tomb(y, fit, w, top) : both(low(y, fit, w, 'plain'), saint(y, fit, w, top))
 }
 
 /** Everything between two piers of the round east end: the high vault, the walk behind the altar, and a chapel. */
@@ -63,7 +70,10 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
   seen?.(t)
   p.from(turn(0, xc), () => {
     for (let i = 0; i < n; i++) p.from(turn(-Math.PI / 2 + fan * (2 * i + 1)), () => {
-      p.get('chapel', 'wall').slab(walled([[-hs - 0.02, 0], [hs + 0.02, 0], [hs + 0.02, eave], [-hs - 0.02, eave]], [opening(wh, t.sill, t.spring, t.rise, seg)]), cap, cap + thick, 0, 1)
+      const hole = opening(wh, t.sill, t.spring, t.rise, seg)
+      // The basins are south of the altar, and the cupboard faces them.
+      if (y.fit) { const w: Wall = { at: new THREE.Matrix4().makeTranslation(cap, 0, 0), z0: 0.17 - hs, z1: hs - 0.17, thick }; wallWith(y, 'chapel', w, -hs - 0.02, hs + 0.02, eave, low(y, y.fit, w, i === 1 ? 'piscina' : i === n - 2 ? 'aumbry' : 'plain'), [hole]) }
+      else p.get('chapel', 'wall').slab(walled([[-hs - 0.02, 0], [hs + 0.02, 0], [hs + 0.02, eave], [-hs - 0.02, eave]], [hole]), cap, cap + thick, 0, 1)
       addWindow(p, t, cap + thick * 0.5, cap, { pane: 'chapel', turn: i, bar: d.barRoll, coarse })
       gore(y, R, fan, vs, vr, 0.18, 'chapel')
       const b = p.get('roof', 'lead'), e = cap + thick + 0.15, z = e * Math.tan(fan) + 0.05
@@ -82,7 +92,11 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
   // The straight part between the walk and the round.
   if (l.straight > 0.05) {
     const x0 = ring + 0.5
-    for (const k of [1, -1]) wall.box([x0, 0, Math.min(k * R, k * (R + thick))], [xc, eave, Math.max(k * R, k * (R + thick))])
+    for (const k of [1, -1]) {
+      if (!y.fit) { wall.box([x0, 0, Math.min(k * R, k * (R + thick))], [xc, eave, Math.max(k * R, k * (R + thick))]); continue }
+      const long = xc - x0, at = turn(-k * Math.PI / 2).setPosition((x0 + xc) / 2, 0, k * R), rim = (end: number) => (k > 0 ? -end : end), ends = [rim(-long / 2 + 0.2), rim(long / 2 - 0.17)], w: Wall = { at, z0: Math.min(...ends), z1: Math.max(...ends), thick, side: k > 0 ? 'south' : 'north' }
+      wallWith(y, 'chapel', w, -long / 2, long / 2, eave, sideWall(y, w, k > 0, vs))
+    }
     p.get('chapel', 'web').surface(2, coarse ? 8 : 24, (u, v) => { const z = Math.sin((v - 0.5) * Math.PI) * R; return [x0 + (xc - x0) * u, vs + archY(R, vr, z), z] }, (u, v) => [u * (xc - x0), v * R * 2.4])
   }
   const b = p.get('roof', 'lead'), ridge = eave + R * 0.95, e = R + thick + 0.15, xr = ring - 0.4

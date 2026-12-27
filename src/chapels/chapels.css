@@ -1,0 +1,12 @@
+.chapels { display: grid; gap: 12px; }
+.chapels .which { display: grid; gap: 4px; font-size: 13px; }
+.chapels select { font: inherit; color: inherit; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .14); border-radius: 8px; padding: 7px 8px; }
+.chapels option { color: #111; }
+.chapels .turn { display: grid; gap: 6px; font-size: 12px; }
+.chapels .way { display: flex; gap: 10px; align-items: start; font-size: 13px; }
+.chapels .way span { display: grid; gap: 2px; }
+.chapels .way b { font-weight: 500; }
+.chapels small { opacity: 0.65; font-size: 11.5px; line-height: 1.4; }
+.chapels .missing { font-size: 12px; line-height: 1.45; color: #e0a63c; margin: 0; }
+.chapels .fact { margin: 0; }
+.chapels h3 { margin: 6px 0 0; }
