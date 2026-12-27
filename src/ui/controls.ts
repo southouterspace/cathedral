@@ -133,7 +133,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'light', group: 'The place', name: 'Sun and season', note: 'The church is oriented, with its altar to the east.', controls: [] },
 ]
 
-export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west' }
+export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west', stair: 'towers' }
 export const partOf: Partial<Record<Section, Part>> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', belfry: 'tower', crossing: 'crossing', furnish: 'fitting' }
 
 const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] }>> = {

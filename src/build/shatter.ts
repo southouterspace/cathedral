@@ -33,11 +33,12 @@ const falls = (cause: PartId, part: Part, set: string) => {
   if (part === 'spire' && !front && !(middle && !FRONTS.includes(cause))) return undefined
   if (middle && part === 'spire' && cause !== 'crossing' && cause !== 'fleche') return 1.3
   if (middle && part === 'crossing' && !FRONTS.includes(cause) && cause !== 'crossing' && cause !== 'fleche') return 1.2
-  return ORDER[cause][part]
+  // The timbers and boards go down with the roof they carry.
+  return ORDER[cause][part === 'stair' ? 'roof' : part]
 }
 /** How far from where it began a fall can reach, in metres. */
 export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13 }
-export const BREAKS = ['frame', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'west front', 'belfry']
+export const BREAKS = ['frame', 'respond', 'corbelled respond', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'heights', 'west front', 'belfry']
 
 /** Cuts a mesh into loose stones: triangles that share a cell of space move together. */
 function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9): Broken {

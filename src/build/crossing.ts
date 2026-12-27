@@ -1,4 +1,5 @@
 import { archY, m, vaultY } from '../model/params'
+import { ways } from '../heights/plan'
 import { spike, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { atticBase, capital, shaft, vaultCell } from './pieces'
@@ -27,16 +28,17 @@ export function crossing({ d, l, p, coarse }: Yard) {
     p.get('vault', 'dressed').sweep(arch(half, s * half, half * Math.SQRT2), [s, 0, -1], ribProfile(rib * 0.46, rib * 0.9, d.ribShape))
   }
   const web = p.get('vault', 'web'), Y = (x: number, z: number) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z)
-  vaultCell(web, web, g.a, g.a, 0, Y, g.web, coarse)
+  const open = !!d.heights && !coarse && !!ways(d, l).attic
+  vaultCell(web, web, g.a, g.a, 0, Y, g.web, coarse, undefined, open ? (rib * 1.05) / g.a : 0)
   if (!coarse) {
     // An open ring at the crown, through which the bells were once hauled and roses let fall at Pentecost.
     const b = p.get('vault', 'dressed'), y = g.H - rib * 0.4, R0 = rib * 1.5
     b.sweep(Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return [Math.cos(a) * R0, y, Math.sin(a) * R0] as Vec3 }), [0, 1, 0], rollProfile(rib * 0.45, 8), true)
-    p.get('vault', 'gold').lathe([[0, g.H - 0.06], [R0, g.H - 0.05]], 0, 0, 24)
+    if (!open) p.get('vault', 'gold').lathe([[0, g.H - 0.06], [R0, g.H - 0.05]], 0, 0, 24)
   }
   // ---- Roofs
   const lead = p.get('roof', 'lead'), ry = g.wallTop + 0.15, top = ry + g.roofRise, e = xo + 0.05
-  for (const k of [1, -1]) {
+  if (!d.heights) for (const k of [1, -1]) {
     lead.quad(...(k > 0 ? [[e, ry, g.a], [e, ry, -g.a], [0, top, -g.a], [0, top, g.a]] : [[-e, ry, -g.a], [-e, ry, g.a], [0, top, g.a], [0, top, -g.a]]) as [Vec3, Vec3, Vec3, Vec3])
     lead.quad(...(k > 0 ? [[-g.a, ry, e], [g.a, ry, e], [g.a, top, 0], [-g.a, top, 0]] : [[g.a, ry, -e], [-g.a, ry, -e], [-g.a, top, 0], [g.a, top, 0]]) as [Vec3, Vec3, Vec3, Vec3])
   }

@@ -1,3 +1,4 @@
+import type { HeightsDesign } from '../heights/design'
 /** Lengths are stored in pieds du roi: the numbers a medieval mason would have chosen. */
 export const PIED = 0.3248
 export const m = (pieds: number) => pieds * PIED
@@ -9,6 +10,8 @@ export type Soil = 'rock' | 'gravel' | 'sand' | 'clay'
 export type Scheme = 'quadratum' | 'triangulum' | 'free'
 
 export interface BayDesign {
+  /** How people climb to the upper parts. Left out, no way up is built. */
+  heights?: HeightsDesign
   scheme: Scheme
   /** Pier axis to pier axis across the nave. */
   naveSpan: number

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BayDesign, Dims } from '../model/params'
 import type { Plan } from '../model/plan'
+import { upper, type Upper } from '../heights/walk'
 import type { Traces } from './bay'
 import { build, type Place, type Scope } from './church'
 import type { Fitted } from './fittings'
@@ -31,6 +32,8 @@ export interface Shape {
   alone: Record<string, { pane: string; turn: number }>
   fitted: Fitted
   box: { min: [number, number, number]; max: [number, number, number] }
+  /** The places above the floor, and the ways to them. */
+  upper?: Upper
 }
 /** Where a walker may stand: 1 marks stone. Rows run along z. */
 export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array }
@@ -83,7 +86,7 @@ export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: d.heights && scope === 'church' ? upper(d, b.plan) : undefined }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)

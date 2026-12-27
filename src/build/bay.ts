@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 import { archY, derive, m, vaultY, type BayDesign, type Dims } from '../model/params'
+import { lay } from '../model/plan'
+import { cutSlab } from '../heights/cut'
+import { ways } from '../heights/plan'
+import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, atticBase, blindTracery, capital, lift, Pieces, shaft, vaultCell, type Piece } from './pieces'
@@ -9,6 +13,9 @@ export interface Bay {
   dims: Dims
   /** Pier, shafts and cross ribs. Repeats at every pier line, on one side. */
   frame: Piece[]
+  /** With ways to the heights: the shafts on the outer wall that catch the aisle's arches, from the floor, and from a corbel over the doors of the towers. */
+  respond: Piece[]
+  corbelled: Piece[]
   /** The arches that lean on the wall there, and the mass they land on. */
   flyer: Piece[]
   buttress: Piece[]
@@ -33,7 +40,7 @@ export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle'
 export type Traces = Partial<Record<keyof BayDesign, Trace[]>>
 
 /** A bay that differs from its neighbours: other sizes, no glass in its high window, or no roof of its own. */
-export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; pane?: string }
+export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; pane?: string; /** The bay beside the crossing, whose high passages turn the corner. */ corner?: boolean }
 
 /** `coarse` gives the same masses in few triangles, for the double that gathers bounced light. */
 export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): Bay {
@@ -41,6 +48,7 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const g = variant.dims ?? derive(d)
   const frame = new Pieces(), panel = new Pieces(), centre = new Pieces(), aisle = new Pieces(), flyers = new Pieces(), mass = new Pieces(), floor = new Pieces()
   const xi = g.a - g.tw / 2, xo = g.a + g.tw / 2, hb = g.L / 2
+  const high = d.heights ? ways(d, lay(d)) : null
   const traces: Traces = {}
   const note = (keys: (keyof BayDesign)[], set: Trace['set'], ...paths: Vec3[][]) => { if (!coarse) for (const k of keys) (traces[k] ??= []).push(...paths.map(path => ({ set, path }))) }
   const ring = (R: number, y: number, x = 0, z = 0): Vec3[] => Array.from({ length: 25 }, (_, i) => [x + Math.cos((i / 24) * Math.PI * 2) * R, y, z + Math.sin((i / 24) * Math.PI * 2) * R])
@@ -125,8 +133,17 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const backDepth = Math.min(g.tw * 0.62, 1)
   const tw = poly(new THREE.Shape(), ccw([[-hb, g.arcadeTop], [hb, g.arcadeTop], [hb, g.triTop], [-hb, g.triTop]]))
   tw.holes.push(poly(new THREE.Path(), hole))
-  wall.slab(tw, xi, xi + backDepth, 0, 1)
-  panel.get('triforium', 'wall').box([xi + backDepth, g.arcadeTop, -hb], [xo, g.triTop, hb])
+  const back = panel.get('triforium', 'wall'), way = !variant.roofless && high?.tri ? { ...high.tri, turn: high.turn } : null
+  if (way && !coarse) {
+    // The passage runs on behind the piers, from bay to bay.
+    wall.slab(tw, xi, way.c0, 0, 1)
+    back.quad([way.c0, ty0, hb], [way.c1, ty0, hb], [way.c1, ty0, -hb], [way.c0, ty0, -hb]); back.quad([way.c0, ty1, -hb], [way.c1, ty1, -hb], [way.c1, ty1, hb], [way.c0, ty1, hb])
+    const s = way.turn - g.a - g.L / 2, doors = variant.corner ? [s, -s].map(c => ccw([[c - 0.4, ty0], [c + 0.4, ty0], [c + 0.4, Math.min(ty1, ty0 + 2.05)], [c - 0.4, Math.min(ty1, ty0 + 2.05)]])) : []
+    cutSlab(back, [[-hb, g.arcadeTop], [hb, g.arcadeTop], [hb, g.triTop], [-hb, g.triTop]], { through: doors }, way.c1, xo)
+  } else {
+    wall.slab(tw, xi, xi + backDepth, 0, 1)
+    back.box([xi + backDepth, g.arcadeTop, -hb], [xo, g.triTop, hb])
+  }
   const w = gal / n, ah = w - 0.09, arise = Math.min(ah * Math.max(1, d.triforiumRise), (ty1 - ty0) * 0.55), aspring = ty1 - 0.22 - arise
   const plate = 0.2
   // Drawn as one outline so that the arches bite into its lower edge.
@@ -170,7 +187,8 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   point(win, xi + g.tw * 0.5, d.foils)
   // Parapet
   dressed.sweep([[xo, g.wallTop, hb], [xo, g.wallTop, -hb]], [0, 1, 0], [[-0.35, 0], [-0.2, 0.2], [0.05, 0.28], [0.25, 0.28], [0.25, 0]])
-  wall.box([xo - 0.25, g.wallTop, -hb], [xo + 0.1, g.wallTop + 1, hb])
+  // Where there are ways along the head of the walls, the parapet and the great roof are built with them.
+  if (!high) wall.box([xo - 0.25, g.wallTop, -hb], [xo + 0.1, g.wallTop + 1, hb])
 
   // ---- High vault ----------------------------------------------------------------------------
   const rib = g.rib, web = centre.get('vault', 'web'), ribs = centre.get('vault', 'dressed')
@@ -210,7 +228,14 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const af = frame.get('aisle', 'dressed')
   af.sweep(arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], ribProfile(arb * 0.62, arb * 1.2, d.ribShape))
   const ox = g.outer - g.outerWall / 2
-  for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(af, q, 0.3, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d })
+  const respond = new Pieces(), corbelled = new Pieces(), over = HEAD_ROOM + 0.95
+  const shafts = (b: MeshBuilder, y: number) => { for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(b, q, y, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d }) }
+  if (!d.heights) shafts(af, 0.3)
+  else {
+    shafts(respond.get('aisle', 'dressed'), 0.3)
+    const c = corbelled.get('aisle', 'dressed'); shafts(c, over)
+    c.box([ox - 0.42, over - 0.14, -0.6], [ox + 0.05, over, 0.6]); c.frustum([ox - 0.02, 0], [0.06, 0.2], over - 0.62, [0.32, 0.52], over - 0.14, [ox - 0.06, 0])
+  }
   if (g.capital < aspr) af.box([xo - 0.1, g.capital, -0.4], [xo + 0.25, aspr, 0.4])
   // Outer wall
   const aTop = g.arcadeTop + 0.6, awh = Math.max(0.35, Math.min(hb - 0.75, hb * d.windowWidth * 0.86)), aSill = Math.min(2.6, g.arcadeTop * 0.22)
@@ -284,7 +309,7 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
     lead.quad([x0, y0 - t, hb], [x0, y0, hb], [x1, y1, hb], [x1, y1 - t, hb]); lead.quad([x1, y1 - t, -hb], [x1, y1, -hb], [x0, y0, -hb], [x0, y0 - t, -hb])
     lead.quad([x0, y0 - t, -hb], [x0, y0, -hb], [x0, y0, hb], [x0, y0 - t, hb])
   }
-  if (!variant.roofless) slope(lead, ex, ry, 0, ry + g.roofRise, 0.35)
+  if (!variant.roofless && !high) slope(lead, ex, ry, 0, ry + g.roofRise, 0.35)
   slope(low, oy, aTop, xo, rl, 0.25)
 
   // ---- Floor ---------------------------------------------------------------------------------
@@ -301,6 +326,6 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   end.get('wall', 'wall').slab(es, 0, 1.4, 0, 1)
   addWindow(end, eWin, 0.7, 0, { pane: 'wall', part: 'wall', bar: d.barRoll, coarse })
 
-  return { dims: g, frame: frame.build(), flyer: flyers.build(), buttress: mass.build(), aisle: aisle.build(), floor: floor.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces }
+  return { dims: g, frame: frame.build(), respond: respond.build(), corbelled: corbelled.build(), flyer: flyers.build(), buttress: mass.build(), aisle: aisle.build(), floor: floor.build(), panel: panel.build(), centre: centre.build(), end: end.build(), window: win, aisleWindow: awin, endWindow: eWin, traces }
 }
 

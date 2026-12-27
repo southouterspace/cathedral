@@ -5,7 +5,7 @@ import { archPoints, opening, poly, rollProfile, type TraceryPlan } from './shap
 
 export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
-  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure'
+  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair'
 export type Finish = 'wall' | 'dressed' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
@@ -106,11 +106,11 @@ export function blindTracery(p: Pieces, t: TraceryPlan, x: number, bar = 1, part
 }
 
 /** Four severies meeting on the diagonals, intrados and extrados. */
-export function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: number, cx: number, Y: (x: number, z: number) => number, thick: number, coarse = false, warp: (x: number, z: number) => [number, number] = (x, z) => [x, z]) {
+export function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: number, cx: number, Y: (x: number, z: number) => number, thick: number, coarse = false, warp: (x: number, z: number) => [number, number] = (x, z) => [x, z], /** Leaves a square opening at the crown, as a share of the span. */ eye = 0) {
   const nu = coarse ? 4 : 16, nv = coarse ? 4 : 14
   for (const dir of [0, 1, 2, 3]) {
     const f = (lift: number) => (u: number, v: number): Vec3 => {
-      const s = Math.max(1e-4, Math.sin(u * Math.PI / 2)), t = Math.sin((v - 0.5) * Math.PI)
+      const s = Math.max(1e-4, eye + (1 - eye) * Math.sin(u * Math.PI / 2)), t = Math.sin((v - 0.5) * Math.PI)
       let x: number, z: number
       if (dir < 2) { const k = dir ? -1 : 1; x = k * s * a; z = k * s * t * b } else { const k = dir === 2 ? 1 : -1; z = k * s * b; x = -k * s * t * a }
       const [wx, wz] = warp(x, z)

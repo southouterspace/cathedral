@@ -45,7 +45,7 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
     const b = p.get('roof', 'lead'), a = x0 * tan, c = x1 * tan
     b.quad([x0, y0, a], [x0, y0, -a], [x1, y1, -c], [x1, y1, c]); b.quad([x1, y1 - 0.25, c], [x1, y1 - 0.25, -c], [x0, y0 - 0.25, -a], [x0, y0 - 0.25, a])
   }
-  lead(ring + 0.7, aTop, xi, rl); lead(xi + 0.05, g.wallTop + 0.15, 0.02, g.wallTop + 0.15 + g.roofRise)
+  lead(ring + 0.7, aTop, xi, rl); if (!d.heights) lead(xi + 0.05, g.wallTop + 0.15, 0.02, g.wallTop + 0.15 + g.roofRise)
   const bar = 0.11 + 0.17 * d.tracery, side: P2[] = [[-hw - 0.1, 0], [hw + 0.1, 0], [hw + 0.1, aTop], [-hw - 0.1, aTop]]
   if (!l.chapels) {
     const h = Math.max(0.35, (hw - 0.75) * 0.84), sill = Math.min(2.6, g.arcadeTop * 0.22), t = planTracery(h, sill, Math.max(sill + 0.6, spr + g.aisleRise - 0.7 - h * d.windowRise), Math.max(1, d.windowRise), Math.min(2, d.lights), Math.min(6, d.foils), bar * 0.85)

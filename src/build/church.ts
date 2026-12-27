@@ -7,9 +7,12 @@ import { buildBay, type Bay, type Traces } from './bay'
 import { wedge } from './chevet'
 import { crossing } from './crossing'
 import { furnish, type Fitted } from './fittings'
-import { ends, front, pinnacle, type Niche, type Yard } from './front'
+import { ends, front, pinnacle, sideOf, type Niche, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { Pieces, vaultCell, type Piece } from './pieces'
+import { face } from '../heights/cut'
+import { ways } from '../heights/plan'
+import { highWays } from '../heights/runs'
 import { remember } from './remember'
 import { planTracery, ribProfile, type TraceryPlan } from './shapes'
 
@@ -39,7 +42,9 @@ export interface Building {
 
 const H = Math.PI / 2
 /** Three bays or so, side by side and closed at the ends, for studying one bay closely. */
-function study(d: BayDesign, n: number, coarse: boolean): Building {
+function study(whole: BayDesign, n: number, coarse: boolean): Building {
+  // The ways to the heights need the towers and the arms.
+  const d: BayDesign = { ...whole, heights: undefined }
   const b = buildBay(d, coarse), g = b.dims, l = lay(d), both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const half = (n * g.L) / 2, far = g.outer + g.bd
@@ -56,8 +61,8 @@ function study(d: BayDesign, n: number, coarse: boolean): Building {
 }
 
 function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
-  const l = lay(d), g = l.g, common = buildBay(d, coarse), same = Math.abs(g.A - g.L) < 0.01
-  const corner: Bay = same ? common : buildBay(d, coarse, { dims: l.cornerBay, pane: 'corner' }), blind = buildBay(d, coarse, { blind: true })
+  const l = lay(d), g = l.g, common = buildBay(d, coarse), same = !d.heights && Math.abs(g.A - g.L) < 0.01
+  const corner: Bay = same ? common : buildBay(d, coarse, { dims: l.cornerBay, pane: 'corner', corner: true }), blind = buildBay(d, coarse, { blind: true })
   const narrow = l.side / g.L, apse = buildBay({ ...d, lights: Math.min(2, d.lights), triforiumArches: Math.max(1, Math.round(d.triforiumArches * narrow)), triforiumRise: Math.max(d.triforiumRise, 1.7) }, coarse, { dims: l.apseBay, pane: 'apse', roofless: true })
   const groups: Record<string, Group> = {}, niches: Niche[] = [], yard = (): Yard => ({ d, l, p: new Pieces(), coarse, niches: [], hung })
   const add = (name: string, pieces: Piece[], at: Place[]) => { if (at.length && pieces.length) groups[name] = { pieces, at } }
@@ -93,12 +98,22 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const story = storyWindows(l), others = 4
   aisle.forEach((p, i) => { const w = story.find(w => Math.abs(w.z - p.z) < 0.01 && (w.side === 'type') === (p.turn > 1)); p.pane = p.x === 0 && w ? w.layer : story.length + (i % others) })
   const gores = Array.from({ length: l.sides }, (_, i) => ({ x: 0, z: -l.east, turn: (i * 2 + 1) * l.half, id: `apse, side ${i + 1}` }))
-  add('frame', common.frame, frame); add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
+  add('frame', common.frame, frame)
+  // Where the aisles end in the towers, the last shafts are carried on corbels, clear of the doors to the stairs.
+  const atTower = (p: Place) => p.x === 0 && Math.abs(p.z - l.west) < 0.01; add('respond', common.respond, frame.filter(p => !atTower(p))); add('corbelled respond', common.corbelled, frame.filter(atTower))
+  add('flyer', common.flyer, flyer); add('buttress', common.buttress, mass)
   if (same) { panel.push(...first); centre.push(...firstMid) } else { add('corner panel', corner.panel, first); add('corner centre', corner.centre, firstMid) }
   add('panel', common.panel, panel); add('aisle', common.aisle, aisle); add('centre', common.centre, centre); add('tower panel', blind.panel, tower)
   add('apse panel', apse.panel, gores); make('apse', gores, wedge, true)
   // Solid stone between the apse walls, where they turn.
-  make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => { const w = g.tw * Math.tan(l.half) + 0.12; p.get('wall', 'wall').box([g.a - 0.1, g.capital + 0.28, -w], [g.a / Math.cos(l.half) + g.tw / 2 + 0.12, g.wallTop + 1, w]) })
+  make('apse corner', Array.from({ length: l.sides + 1 }, (_, i) => ({ x: 0, z: -l.east, turn: i * 2 * l.half, id: `apse, turn ${i + 1}` })), ({ p }) => {
+    const w = g.tw * Math.tan(l.half) + 0.12, b = p.get('wall', 'wall'), foot = g.capital + 0.28, top = g.wallTop + (d.heights?.gutter === 'yes' ? 0 : 1), high = d.heights ? ways(d, l).ledge : null, far = g.a / Math.cos(l.half) + g.tw / 2 + 0.12
+    b.box([g.a - 0.1, foot, -w], [far, high ? high.y - 0.1 : top, w])
+    if (!high) return
+    // Beside the walk the turn of the wall is cut to a clean edge, so that a walker can pass.
+    const q = l.apseBay, edge = (q.a + q.tw / 2) / Math.cos(l.half), t = Math.tan(l.half)
+    for (const s of [1, -1]) face(b, [[edge, high.y - 0.1, 0], [edge, top, 0], [edge - w * t, top, s * w], [edge - w * t, high.y - 0.1, s * w]], [1, 0, s])
+  })
 
   // ---- The four squares where aisle meets aisle, and the pier outside each that catches the arches of two arms.
   const mid = (g.a + g.tw / 2 + l.corner) / 2, quarter = [0, 1, 2, 3].map(i => ({ x: 0, z: 0, turn: i * H, id: ['south-west', 'south-east', 'north-east', 'north-west'][i] + ' corner' }))
@@ -113,6 +128,8 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     cornerPinnacle(p, d, c, g.buttressTop + 0.2, Math.max(4, g.pinnacle * 1.25), coarse)
   })
   make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing, true)
+
+  if (d.heights) make('heights', [{ x: 0, z: 0, turn: 0, id: 'heights' }], highWays, true)
 
   // ---- The three fronts, the furniture and the floor
   make('west front', [{ x: 0, z: l.west, turn: -H, id: 'west front' }], y => front(y, 'west', new THREE.Matrix4()), true); make('transept front', [{ x: l.south, z: 0, turn: 0, id: 'south front' }, { x: -l.south, z: 0, turn: Math.PI, id: 'north front' }], y => front(y, 'transept', new THREE.Matrix4()), true)
@@ -154,7 +171,7 @@ function armTraces(d: BayDesign, l: Plan): Traces {
 }
 
 /** The same proportions as the windows cut in front.ts and chevet.ts, for painting their glass. */
-function sideWindow(d: BayDesign, l: Plan, bar: number) { const g = l.g, h = Math.max(0.5, Math.min(1.7, (g.outer - g.a - g.tw / 2) / 2 - 1.1)); return planTracery(h, 3, g.arcadeTop - 2.4 - h * 1.5, 1.5, 2, 6, bar) }
+function sideWindow(d: BayDesign, l: Plan, bar: number) { const g = l.g, { h } = sideOf(d, l); return planTracery(h, 3, g.arcadeTop - 2.4 - h * 1.5, 1.5, 2, 6, bar) }
 function chapelWindow(d: BayDesign, l: Plan) {
   const y: Yard = { d, l, p: new Pieces(), coarse: true, niches: [] }
   let seen: TraceryPlan | null = null
