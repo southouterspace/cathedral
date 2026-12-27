@@ -63,6 +63,13 @@ interface Hung { bell: Bell; ch: Channel }
 /** One performance. Dropping it fades it and lets the echo finish the phrase. */
 interface Cue { gain: GainNode; over: boolean }
 
+/** Someone who plays the organ that was designed for this church, in place of the recorded one. */
+export interface Organist {
+  /** Plays one piece, and ends when it has been heard or `stop` is called. */
+  play(tell: (p: Playing) => void): Promise<void>
+  stop(): void
+}
+
 /** What a test puts in the browser's place. */
 export interface Seams { context?: () => AudioContext; render?: Render; load?: Load }
 
@@ -95,6 +102,7 @@ export class Sound {
   private occasion: Occasion = 'feast'
   private trial: { over: boolean; gain: GainNode } | null = null
   private steps: Taken | null = null
+  private organist: Organist | null = null
   private foot = 0
   private told: Playing | null = null
   private resting: ReturnType<typeof setTimeout> | undefined
@@ -133,7 +141,7 @@ export class Sound {
   stop() {
     if (!this.ctx || !this.running) return
     this.running = false
-    this.drop(this.cue, 0.3); this.hush(); this.cue = null; this.tell(null)
+    this.drop(this.cue, 0.3); this.organist?.stop(); this.hush(); this.cue = null; this.tell(null)
     this.ramp(this.g.out.gain, 0, 0.25)
     this.rest()
   }
@@ -141,7 +149,7 @@ export class Sound {
   /** Lets go of everything. The object cannot be used again. */
   dispose() {
     this.running = false; for (const t of [this.resting, this.echoTimer, this.placeTimer]) clearTimeout(t)
-    this.drop(this.cue, 0.05); this.hush(); this.cue = null; if (this.trial) this.trial.over = true
+    this.drop(this.cue, 0.05); this.organist?.stop(); this.hush(); this.cue = null; if (this.trial) this.trial.over = true
     this.hand?.end(); void this.ctx?.close(); this.ctx = null; this.hand = null
   }
 
@@ -170,6 +178,16 @@ export class Sound {
     else this.ramp(this.g.on[kind].group.gain, this.loud(kind), 0.15)
     if (!turned || !this.running) return
     if (kind === 'bells') this.ring(); else this.perform()
+  }
+
+  /** The way into the organ's place in the church. What is sent there is heard from it, in the echo, once `start` has been called. */
+  async seat(): Promise<{ ctx: AudioContext; into: AudioNode }> { await this.wake(); if (!this.ctx) throw new Error('the sound was put away'); this.rest(); return { ctx: this.ctx, into: this.g.on.organ.group } }
+
+  /** Gives the organ to a player of its own, or with null back to the recorded one. */
+  setOrganist(o: Organist | null) {
+    if (o === this.organist) return
+    this.organist?.stop(); this.organist = o
+    if (this.ctx && this.running && this.state.organ.on) this.perform()
   }
 
   /** Hangs the tower's bells. The newest set wins, and an empty one is silence. Until it is called four bells hang where `Spots` says. */
@@ -315,15 +333,21 @@ export class Sound {
 
   /** Chooses who sings or plays, and carries on through the chants until something changes. */
   private perform() {
-    this.drop(this.cue); this.cue = null
-    const { organ, chant } = this.state
+    this.drop(this.cue); this.organist?.stop(); this.cue = null
+    const { organ, chant } = this.state, player = this.organist
     if (!this.running) return
     if (!organ.on && !chant.on) { this.tell(null); return }
     this.cue = this.open(chant.on ? 'chant' : 'organ')
-    void this.recite(this.cue, organ.on, chant.on).catch(e => this.failed(e))
+    void (player && organ.on && !chant.on ? this.voluntary(this.cue, player) : this.recite(this.cue, organ.on && !player, chant.on, organ.on ? player : null)).catch(e => this.failed(e))
   }
 
-  private async recite(cue: Cue, organ: boolean, chant: boolean) {
+  /** The organist plays one piece after another, with time between for the echo to die. */
+  private async voluntary(cue: Cue, player: Organist) {
+    while (!cue.over && this.ctx) { await player.play(p => { if (!cue.over) this.tell(p) }); if (!this.ctx || !(await this.until(this.ctx.currentTime + 9, cue))) return }
+  }
+
+  /** `player` is an organist who waits while the choir sings, and plays between its songs. */
+  private async recite(cue: Cue, organ: boolean, chant: boolean, player: Organist | null = null) {
     let t = this.ctx!.currentTime + 0.35, missed = 0
     const gains = { organ: cue.gain, chant: cue.gain }
     // With both, the organ gets a gain of its own that follows the performance.
@@ -377,6 +401,7 @@ export class Sound {
           if (last) t += 9
           if (!(await this.until(t - (last ? 4 : AHEAD), cue))) return
           this.at = { ...this.at, ...(last ? { song: (song + 1) % SONGS.length, clip: 0 } : { clip: clip + 1 }) }
+          if (last && player) { if (!(await this.until(t - 2, cue))) return; await player.play(p => { if (!cue.over) this.tell(p) }); if (cue.over || !this.ctx) return; t = this.ctx.currentTime + 7 }
         } else {
           const { piece, verse } = this.at, last = verse === CHANTS[piece].verses.length - 1
           if (!(await play(piece, verse))) return

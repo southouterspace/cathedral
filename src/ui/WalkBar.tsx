@@ -1,6 +1,8 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useEffect, useRef, useState } from 'react'
+import type { OrganDesign } from '../organ/design'
+import type { OrganPlayer } from '../organ/player'
 import type { Music, Playing, Ring, Sound } from '../sound'
 import { OCCASIONS, type Occasion } from '../sound/bells'
 import { CREDITS } from '../sound/credits'
@@ -34,15 +36,16 @@ function Recordings({ open, onOpen }: { open: boolean; onOpen: (o: boolean) => v
 }
 
 /** Everything a walker may want, kept to one quiet strip that leaves with the pointer. */
-export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer: Viewer; /** The bells that hang in the towers, once a belfry is designed. */ ring?: Ring; time: SkyTime; onTime: (t: SkyTime) => void; light: number; locked: boolean }) {
+export function WalkBar({ viewer, time, onTime, light, locked, ring, organ }: { /** The organ that stands in the church, if one was designed. */ organ?: OrganDesign | null; viewer: Viewer; /** The bells that hang in the towers, once a belfry is designed. */ ring?: Ring; time: SkyTime; onTime: (t: SkyTime) => void; light: number; locked: boolean }) {
   const sound = useRef<Sound | null>(null), [on, setOn] = useState<Record<Music, boolean>>({ bells: false, organ: false, chant: false })
   const [playing, setPlaying] = useState<Playing | null>(null), [read, setRead] = useState<{ r: Reading; more?: number } | null>(null), [led, setLed] = useState<'way' | 'tale' | null>(null), [failed, setFailed] = useState(false)
   useEffect(() => {
     viewer.onRead = (r, more) => setRead(r && { r, more }); viewer.onLed = setLed
     viewer.onStep = () => sound.current?.footstep(); viewer.onPlace = p => sound.current?.setPlace(p)
     viewer.onSpace = s => sound.current?.setSpace(s)
-    return () => { viewer.onRead = viewer.onLed = viewer.onStep = viewer.onPlace = viewer.onSpace = undefined; viewer.lead(null); sound.current?.dispose(); sound.current = null }
+    return () => { viewer.onRead = viewer.onLed = viewer.onStep = viewer.onPlace = viewer.onSpace = undefined; viewer.lead(null); organist.current?.dispose(); organist.current = null; sound.current?.dispose(); sound.current = null }
   }, [viewer])
+  const organist = useRef<OrganPlayer | null>(null), instrument = useRef(organ); useEffect(() => { instrument.current = organ; if (organ) organist.current?.setOrgan(organ) }, [organ])
   const [why, setWhy] = useState<Occasion>('feast'), [credits, setCredits] = useState(false)
   useEffect(() => { if (ring) sound.current?.setBells(ring) }, [ring])
   useEffect(() => { sound.current?.setOccasion(why) }, [why])
@@ -51,6 +54,7 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
     if (sound.current) return sound.current
     const { Sound } = await import('../sound'), s = (sound.current = new Sound())
     s.onPlaying = setPlaying; const room = viewer.space(); if (room) s.setSpace(room); s.setPlace(viewer.stand()); if (ring) s.setBells(ring); s.setOccasion(why)
+    if (instrument.current) { const m = await import('../organ/player'); if (sound.current !== s) return s; const p = (organist.current = new m.OrganPlayer(s, instrument.current)); s.setOrganist(m.organist(p, () => instrument.current!)) }
     await s.start(); return s
   }
   const play = async (m: Music, want: boolean) => { setOn(o => ({ ...o, [m]: want })); try { (await wake()).play(m, want, 0.8) } catch (e) { console.error(e); setFailed(true); setOn(o => ({ ...o, [m]: false })) } }

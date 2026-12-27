@@ -205,4 +205,13 @@ describe('Sound', () => {
     const b = browser(); await b.sound.start(); b.sound.play('organ', true); await vi.advanceTimersByTimeAsync(5000); b.sound.stop(); await vi.advanceTimersByTimeAsync(3000); expect(b.ctx.state).toBe('suspended')
     const n = b.asked.length; await vi.advanceTimersByTimeAsync(60000); expect(b.asked.length).toBe(n); await b.sound.start(); await vi.advanceTimersByTimeAsync(1000); expect(b.ctx.state).toBe('running'); expect(b.asked.length).toBeGreaterThan(n); b.sound.dispose()
   })
+  test('an organist takes the organ over, waits for the choir, and rests with the sound', async () => {
+    const b = browser(), log: string[] = []; let end = () => {}
+    const player = { play: (tell: (p: { by: 'organ'; id: string; title: string; about: string; verse: number; verses: number }) => void) => { log.push('play'); tell({ by: 'organ', id: 'mine', title: '', about: '', verse: 1, verses: 1 }); return new Promise<void>(r => { end = r }) }, stop: () => { log.push('stop'); end() } }
+    b.sound.setOrganist(player); await b.sound.start(); b.sound.play('organ', true); await vi.advanceTimersByTimeAsync(1000); expect(log.at(-1)).toBe('play'); expect(b.asked.some(a => a.job === 'organ')).toBe(false)
+    const n = log.length; end(); await vi.advanceTimersByTimeAsync(12000); expect(log.slice(n)).toEqual(['play'])
+    b.sound.play('chant', true); await vi.advanceTimersByTimeAsync(3000); expect(log.at(-1)).toBe('stop'); b.sound.play('chant', false); await vi.advanceTimersByTimeAsync(500); expect(log.at(-1)).toBe('play')
+    b.sound.stop(); expect(log.at(-1)).toBe('stop'); await vi.advanceTimersByTimeAsync(20000); expect(log.at(-1)).toBe('stop'); await b.sound.start(); await vi.advanceTimersByTimeAsync(500); expect(log.at(-1)).toBe('play')
+    b.sound.setOrganist(null); await vi.advanceTimersByTimeAsync(3000); expect(b.asked.some(a => a.job === 'organ')).toBe(true); b.sound.dispose()
+  })
 })

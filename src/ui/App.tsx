@@ -13,6 +13,8 @@ import { recommend } from '../belfry/guide'
 import { ringOf } from '../belfry/ring'
 import type { BellSound } from '../belfry/listen'
 import { BelfryPanel } from '../belfry/BelfryPanel'
+import { ORGAN_DEFAULT, type OrganDesign } from '../organ/design'
+import { settle as fitOrgan } from '../organ/layout'
 import { flag } from '../flags'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
@@ -32,13 +34,14 @@ import { Hand, latest } from '../work/client'
 import { partOf, periodOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Alone, aloneDef, concerns, Standing } from './Alone'
 import { Dials, metres, SunDials } from './Dials'
+import type { Sound } from '../sound'
 import { Models } from './Models'
 import { Within } from './Within'
 import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
 import { Meanings } from './Meanings'
 
-const MosaicSide = lazy(() => import('./MosaicSide'))
+const MosaicSide = lazy(() => import('./MosaicSide')), OrganPanel = lazy(() => import('../organ/OrganPanel').then(m => ({ default: m.OrganPanel })))
 const VIEWS: { id: View; name: string }[] = [
   { id: 'section', name: 'Section' }, { id: 'elevation', name: 'Elevation' }, { id: 'plan', name: 'Plan' }, { id: 'wire', name: 'Wireframe' }, { id: 'model', name: 'Model' }, { id: 'walk', name: 'Walk' },
 ]
@@ -61,6 +64,8 @@ export default function App() {
   // Until someone chooses, the belfry is the one that suits these towers.
   const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(design) : []), [design])
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
+  // The same holds for the organ: until one is chosen, a Gothic block organ is fitted to the church. Null is a church without one.
+  const [ownOrgan, setOrgan] = useState<OrganDesign | null | undefined>(saved.organ), [firstOrgan] = useState(ORGAN_DEFAULT), organ = useMemo(() => (ownOrgan === undefined ? fitOrgan(firstOrgan, design) : ownOrgan), [ownOrgan, firstOrgan, design])
   const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>(), 
     toModel = useCallback(() => setView(v => (isDrawing(v) || v === 'wire' ? 'model' : v)), [])
   const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
@@ -87,7 +92,7 @@ export default function App() {
   const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
-  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined }), [chosen, mosaic])
+  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan }), [chosen, mosaic, ownOrgan])
 
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
@@ -110,9 +115,12 @@ export default function App() {
   const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
+  // Only what is seen of the organ sets the masons to work. Voicing and tuning change nothing in the church.
+  const standing = JSON.stringify(organ && { ...organ, temper: 'equal', wind: 80, bellows: 2, bellowsArea: 1, give: 0, couplers: [], divisions: organ.divisions.map(d => ({ id: d.id, name: '', from: 36, to: 84, stops: d.stops.map(s => ({ id: s.id, kind: s.kind, name: '', feet: s.feet, ranks: s.ranks })) })) })
+  useEffect(() => { if (ready === 'yes' && flag('organ')) viewer.current?.setOrgan(JSON.parse(standing) as OrganDesign | null) }, [standing, ready])
   const laying = section === 'mosaic'
   useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(mosaic, laying || mosaic.length > 0) } }, [mosaic, laying, ready])
-  const bellsound = useBells(section === 'belfry')
+  const bellsound = useSound(section === 'belfry') as BellSound | null, organsound = useSound(section === 'organ' && view !== 'walk')
   const statics = useRef<((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => void) | null>(null), mason = useRef<Hand | null>(null)
   useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => h.run('forces', a.d, a.scope, a.belfry), setAnalysis); return () => h.end() }, [])
   useEffect(() => { statics.current?.({ d: design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging])
@@ -180,7 +188,7 @@ export default function App() {
   const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
-  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []) }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setOrgan(x.organ) }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
@@ -222,7 +230,7 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -245,7 +253,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />
@@ -276,7 +284,7 @@ export default function App() {
         </>}
       </footer>
 
-      {view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} ring={ring} />}
+      {view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} ring={ring} organ={flag('organ') ? organ : null} />}
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}
@@ -285,13 +293,13 @@ export default function App() {
   )
 }
 
-/** The walk's own bells, fetched only once the belfry is opened. They stay silent until a click. */
-function useBells(wanted: boolean) {
-  const [sound, setSound] = useState<BellSound | null>(null)
+/** The walk's own sound, fetched only once a part that is heard is opened. It stays silent until a click. */
+function useSound(wanted: boolean) {
+  const [sound, setSound] = useState<Sound | null>(null)
   useEffect(() => {
     if (!wanted) return
     let gone = false, mine: { dispose(): void } | null = null
-    void import('../sound').then(({ Sound }) => { if (gone) return; const s = new Sound(); mine = s; setSound(s as BellSound) }).catch(e => console.error(e))
+    void import('../sound').then(({ Sound }) => { if (gone) return; const s = new Sound(); mine = s; setSound(s) }).catch(e => console.error(e))
     return () => { gone = true; mine?.dispose(); setSound(null) }
   }, [wanted])
   return sound
