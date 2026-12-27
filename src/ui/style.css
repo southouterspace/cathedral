@@ -94,6 +94,8 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 @media (max-width: 1180px) { [data-slot='segmented-control-item'] { padding: 5px 8px; } h1, .row { min-width: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .dialkit-root.dialkit-root { --dial-glass-bg: transparent; --dial-dropdown-bg: #141d2a; --dial-surface: rgb(150 185 230 / .09); --dial-surface-hover: rgb(150 185 230 / .15); --dial-surface-active: rgb(150 185 230 / .2); --dial-text-label: #c3cfdd; }
+/* The kit paints its menus and pickers in the panel's own colour, which is clear here, so they need a ground of their own. */
+.dialkit-root.dialkit-root :is(.dialkit-select-dropdown, .dialkit-preset-dropdown, .dialkit-color-popover, .dialkit-image-popover, .dialkit-timeline-popover) { background: #141d2a; border: 1px solid var(--line); box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 .guide { position: fixed; z-index: 5; translate: 16px 18px; pointer-events: none; display: grid; gap: 1px; padding: 7px 10px; border-radius: 8px; background: rgb(18 22 28 / 0.92); color: #e9edf2; font-size: 12px; line-height: 1.35; white-space: nowrap; }
 .guide span { color: #d6a84c; }
 .guide[data-snapped='true'] span { color: #ffe2a0; font-weight: 600; }
