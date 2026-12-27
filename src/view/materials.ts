@@ -5,6 +5,7 @@ import type { Shape } from '../build/pack'
 import type { BayDesign } from '../model/params'
 import { LAYERS, PARTS, stoneOf, surfaceFor, TONES, toneOf } from '../build/stone'
 import { MATERIALS } from '../structure/materials'
+import { towerLevels, ways } from '../heights/plan'
 import { GH, GW } from './glass'
 import { Stain } from './stain'
 import { TILE } from './surfaces'
@@ -13,7 +14,7 @@ import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, attribute, cameraPosition, cos, cross, dot, float, frontFacing, max, min, mix, normalMap, normalView, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, attribute, cameraPosition, cos, cross, dot, float, frontFacing, max, min, mix, normalMap, normalView, normalWorld, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
 
 /** The windows and the sky, as everything indoors sees them. */
 export class GlassLight {
@@ -53,23 +54,56 @@ export class Indoors {
   private size: N = uniform(new THREE.Vector4(8, 16, 30, 13))
   /** How far each arm runs from the crossing: west, east, south and north. */
   private reach: N = uniform(new THREE.Vector4(20, 20, 0, 0))
+  /** Above the triforium the glass itself divides inside from outside, where a walker comes close enough to see: x is its distance from the middle, y the height from which that holds. */
+  private glass: N = uniform(new THREE.Vector2(8, 1e6))
   /** Middle of the apse, and the outer edge of the walk round it. z: radius to the chapels' far wall. */
   private apse: N = uniform(new THREE.Vector4(0, 0, 0, 0))
   set(s: Shape) {
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
+    this.glass.value.set(g.a + 0.02, s.upper ? g.triTop : 1e6)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
   }
   at = (p: N): N => Fn(() => {
-    const s = this.size, r = this.reach, x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
-    const high = p.y.lessThan(s.z).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
+    const s = this.size, r = this.reach, w = p.y.greaterThan(this.glass.y).select(this.glass.x, s.x).toConst(), x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
+    const high = p.y.lessThan(s.z).and(x.lessThan(w).and(along).or(z.lessThan(w).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
     const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
-    const round = behind.and(d.lessThan(s.x).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
+    const round = behind.and(d.lessThan(w).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
     // Chapels open one to each side of the apse.
     const a = q.y.negate().atan(q.x), step = this.apse.w.mul(2), off = a.div(step).fract().sub(0.5).mul(step), mid = this.apse.y.add(this.apse.z).mul(0.5), wide = d.mul(sin(off)), deep = d.mul(cos(off))
     const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
     return high.or(low).or(round).or(chapel).select(float(1), float(0))
+  })()
+}
+
+/** How much daylight reaches what stands under a roof but outside the church's own rooms: over the vaults, in the towers and behind the triforium. */
+export class Gloom {
+  private on: N = uniform(0)
+  /** The great roof: half width at the eaves, heights of the eaves and the ridge, height of the vaults' crown. */
+  private roof: N = uniform(new THREE.Vector4(8, 30, 40, 29))
+  /** The roof over the aisles: from the outer wall up to the high wall, and its heights there. */
+  private lean: N = uniform(new THREE.Vector4(16, 9, 14, 17))
+  /** How far the roofs run: west, east, south and north. */
+  private reach: N = uniform(new THREE.Vector4(20, 20, 20, 0))
+  /** Middle of a tower, across and along, and half its width. */
+  private tower: N = uniform(new THREE.Vector4(12, 70, 4, 0))
+  /** Its lowest floor, the floor of the bells and the platform. */
+  private floors: N = uniform(new THREE.Vector4(16, 34, 60, 0))
+  set(s: Shape, d: BayDesign) {
+    this.on.value = s.upper ? 1 : 0; if (!s.upper) return
+    const l = s.plan, g = l.g, w = ways(d, l), v = towerLevels(d, l), aTop = g.arcadeTop + 0.6
+    this.roof.value.set(w.roof.e, w.roof.eaves, w.roof.top, g.H + 0.3); this.lean.value.set(g.outer, w.xo, aTop, Math.min(g.triTop - 0.2, aTop + g.A * 0.55))
+    this.reach.value.set(l.west + l.front - 0.3, l.east, l.south + l.front - 0.3, 0); this.tower.value.set(v.zc, l.west + v.xc, v.h - 0.2, v.slim - 0.2); this.floors.value.set(g.triTop, v.clear, v.top, 0)
+  }
+  /** 1 under the open sky. */
+  at = (p: N): N => Fn(() => {
+    const r = this.roof, x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(this.reach.x).and(p.z.greaterThan(this.reach.y.negate())), across = x.lessThan(this.reach.z)
+    const wide = min(r.x.mul(r.z.sub(p.y)).div(r.z.sub(r.y)), r.x).toConst(), apse = p.z.lessThan(this.reach.y.negate().add(0.1)).and(vec2(p.x, p.z.add(this.reach.y)).length().lessThan(wide))
+    const attic = p.y.greaterThan(r.w).and(x.lessThan(wide).and(along).or(z.lessThan(wide).and(across)).or(apse))
+    const q = this.lean, under = (t: N) => p.y.lessThan(mix(q.w, q.z, t.sub(q.y).div(q.x.sub(q.y)).clamp(0, 1))), aisle = x.lessThan(q.x).and(along).and(under(x)).or(z.lessThan(q.x).and(across).and(under(z)))
+    const t = this.tower, f = this.floors, ax = x.sub(t.x).abs(), az = p.z.sub(t.y).abs(), room = max(ax, az), low = p.y.greaterThan(f.x).and(p.y.lessThan(f.y)).and(room.lessThan(t.z)), bells = p.y.greaterThan(f.y.sub(0.1)).and(p.y.lessThan(f.z.sub(0.05))).and(room.lessThan(t.w))
+    return this.on.lessThan(0.5).select(float(1), bells.select(float(0.3), attic.or(aisle).or(low).select(float(0.08), float(1))))
   })()
 }
 
@@ -108,6 +142,9 @@ const blankSky = () => { const t = new THREE.DataTexture(new Uint8Array([90, 110
 export class Materials {
   glass = new GlassLight()
   indoors = new Indoors()
+  gloom = new Gloom()
+  /** The light a walker carries where there is no other: 0 is out. */
+  lantern: N = uniform(0)
   /** The sky's light, for everything out of doors. */
   heaven: N = pmremTexture(blankSky())
   /** xyz: colour laid over a part, w: how strongly. */
@@ -131,12 +168,16 @@ export class Materials {
     const mat = new THREE.MeshStandardNodeMaterial() as N
     const { part, layer, tone } = kindOfVertex()
     // A roof always has the sky above it, even where a hall's own curve is only guessed at.
-    mat.envNode = part.equal(PARTS.indexOf('roof')).select(this.heaven.mul(0.8), this.daylight)
+    mat.envNode = part.equal(PARTS.indexOf('roof')).select(this.heaven.mul(0.8), this.daylight.mul(this.gloom.at(positionWorld.add(normalWorldGeometry.mul(0.12)))).mul(part.equal(PARTS.indexOf('stair')).select(float(0.05), float(1))))
     const at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
-    mat.colorNode = this.marked(texel.rgb.mul(texel.rgb).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55)
+    const colour = this.marked(texel.rgb.mul(texel.rgb).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55).toVar()
+    mat.colorNode = colour
+    // A lantern in the hand, a little below the eye.
+    const beam = cameraPosition.sub(vec3(0, 0.35, 0)).sub(positionWorld), far = beam.length()
+    mat.emissiveNode = colour.mul(vec3(1, 0.72, 0.44)).mul(max(dot(normalWorld, beam.div(far)), 0).mul(0.85).add(0.15)).mul(this.lantern.mul(1.2)).div(far.mul(far).mul(0.16).add(1.6))
     const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
     mat.roughnessNode = gilt.select(float(0.34), polished.select(texel.a.mul(0.5), texel.a))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), float(0)))

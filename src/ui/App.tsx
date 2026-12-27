@@ -14,6 +14,8 @@ import { ringOf } from '../belfry/ring'
 import type { BellSound } from '../belfry/listen'
 import { BelfryPanel } from '../belfry/BelfryPanel'
 import { flag } from '../flags'
+import { HEIGHTS_DEFAULT } from '../heights/design'
+import { HeightsPanel } from '../heights/HeightsPanel'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { moveKnot, type Knot } from '../model/figure'
@@ -58,8 +60,10 @@ export default function App() {
   const [design, setDesign] = useState(saved.design)
   const [versions, setVersions] = useState<Version[]>(saved.versions)
   const [revision, setRevision] = useState(0)
+  // The ways up are kept beside the design, and join it only to be built.
+  const [heights, setHeights] = useState(saved.heights ?? HEIGHTS_DEFAULT), high = flag('heights'), built = useMemo(() => (high ? { ...design, heights } : design), [high, design, heights])
   // Until someone chooses, the belfry is the one that suits these towers.
-  const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(design) : []), [design])
+  const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(built) : []), [built])
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
   const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>(), 
     toModel = useCallback(() => setView(v => (isDrawing(v) || v === 'wire' ? 'model' : v)), [])
@@ -87,12 +91,12 @@ export default function App() {
   const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
-  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined }), [chosen, mosaic])
+  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, heights: high ? heights : saved.heights }), [chosen, mosaic, high, heights, saved.heights])
 
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : sectionOf[p])) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : sectionOf[p])) } }
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
@@ -104,9 +108,9 @@ export default function App() {
   // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
     if (ready !== 'yes') return
-    const a = requestAnimationFrame(() => { viewer.current?.setScope(scope, design); viewer.current?.setDesign(design) })
+    const a = requestAnimationFrame(() => { viewer.current?.setScope(scope, built); viewer.current?.setDesign(built) })
     return () => cancelAnimationFrame(a)
-  }, [design, scope, ready])
+  }, [built, scope, ready])
   const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
@@ -180,7 +184,7 @@ export default function App() {
   const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
-  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []) }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setHeights(x.heights ?? HEIGHTS_DEFAULT) }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
@@ -222,7 +226,7 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'heights' || high) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -245,7 +249,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />

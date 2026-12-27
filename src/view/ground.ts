@@ -14,7 +14,7 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
 export const floorAt = (s: Shape, x: number, z: number) => s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 ? Math.max(h, p.y) : h), 0)
 
 /** A walker as wide as a pair of shoulders, who slides along whatever cannot be walked through. */
-export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: number, r = 0.3) {
+export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: number, r = 0.3, escape = true) {
   const free = (x: number, z: number) => {
     const c0 = Math.floor((x - r - g.x) / g.cell), c1 = Math.floor((x + r - g.x) / g.cell), r0 = Math.floor((z - r - g.z) / g.cell), r1 = Math.floor((z + r - g.z) / g.cell)
     if (c0 < 0 || r0 < 0 || c1 >= g.w || r1 >= g.h) return false
@@ -23,7 +23,7 @@ export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: 
   }
   let { x, z } = from; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.07))
   // Someone who begins inside a stone, because the building changed about them, may always walk out.
-  if (!free(x, z)) return { x: x + dx, z: z + dz }
+  if (!free(x, z)) return escape ? { x: x + dx, z: z + dz } : { x, z }
   for (let i = 0; i < n; i++) {
     const sx = dx / n, sz = dz / n
     if (free(x + sx, z + sz)) { x += sx; z += sz } else if (free(x + sx, z)) x += sx; else if (free(x, z + sz)) z += sz

@@ -6,7 +6,8 @@ import { OCCASIONS, type Occasion } from '../sound/bells'
 import { CREDITS } from '../sound/credits'
 import { iconById } from '../view/icons'
 import type { Reading } from '../view/procession'
-import type { Viewer } from '../view/viewer'
+import type { Led, Viewer } from '../view/viewer'
+import { STOP_NAMES } from '../heights/ascent'
 import { sunDirection, type SkyTime } from '../view/sun'
 
 const MUSIC: { id: Music; name: string }[] = [{ id: 'bells', name: 'Bells' }, { id: 'organ', name: 'Organ' }, { id: 'chant', name: 'Chant' }]
@@ -36,11 +37,11 @@ function Recordings({ open, onOpen }: { open: boolean; onOpen: (o: boolean) => v
 /** Everything a walker may want, kept to one quiet strip that leaves with the pointer. */
 export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer: Viewer; /** The bells that hang in the towers, once a belfry is designed. */ ring?: Ring; time: SkyTime; onTime: (t: SkyTime) => void; light: number; locked: boolean }) {
   const sound = useRef<Sound | null>(null), [on, setOn] = useState<Record<Music, boolean>>({ bells: false, organ: false, chant: false })
-  const [playing, setPlaying] = useState<Playing | null>(null), [read, setRead] = useState<{ r: Reading; more?: number } | null>(null), [led, setLed] = useState<'way' | 'tale' | null>(null), [failed, setFailed] = useState(false)
+  const [playing, setPlaying] = useState<Playing | null>(null), [read, setRead] = useState<{ r: Reading; more?: number } | null>(null), [led, setLed] = useState<Led | null>(null), [failed, setFailed] = useState(false), /* A new building may have other places to go to. */ [, setBuilt] = useState(0)
   useEffect(() => {
     viewer.onRead = (r, more) => setRead(r && { r, more }); viewer.onLed = setLed
     viewer.onStep = () => sound.current?.footstep(); viewer.onPlace = p => sound.current?.setPlace(p)
-    viewer.onSpace = s => sound.current?.setSpace(s)
+    viewer.onSpace = s => { sound.current?.setSpace(s); setBuilt(n => n + 1) }
     return () => { viewer.onRead = viewer.onLed = viewer.onStep = viewer.onPlace = viewer.onSpace = undefined; viewer.lead(null); sound.current?.dispose(); sound.current = null }
   }, [viewer])
   const [why, setWhy] = useState<Occasion>('feast'), [credits, setCredits] = useState(false)
@@ -54,8 +55,8 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
     await s.start(); return s
   }
   const play = async (m: Music, want: boolean) => { setOn(o => ({ ...o, [m]: want })); try { (await wake()).play(m, want, 0.8) } catch (e) { console.error(e); setFailed(true); setOn(o => ({ ...o, [m]: false })) } }
-  const lead = (how: 'way' | 'tale') => { viewer.lead(how); void (how === 'way' ? play('bells', true).then(() => play('organ', true)) : Promise.resolve()).then(() => play('chant', true)) }
-  const r = read?.r
+  const lead = (how: Led) => { viewer.lead(how); if (how === 'climb') return; void (how === 'way' ? play('bells', true).then(() => play('organ', true)) : Promise.resolve()).then(() => play('chant', true)) }
+  const r = read?.r, high = viewer.heights()
   return <>
     {r && <figure className={r.scene ? 'caption scene' : 'caption'} key={r.title}>
       {r.scene && <Medallion id={r.scene} />}
@@ -66,7 +67,11 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring }: { viewer:
     </figure>}
     <div className="walkbar" data-quiet={locked || !!led}>
       {led ? <><button onClick={() => viewer.skip(-1)} aria-label="Previous stop">‹</button><button className="primary" onClick={() => viewer.lead(null)}>Walk by myself</button><button onClick={() => viewer.skip(1)} aria-label="Next stop">›</button></>
-        : <><button className="primary" onClick={() => lead('way')}>Lead me in</button><button onClick={() => lead('tale')}>Tell me the story</button></>}
+        : <><button className="primary" onClick={() => lead('way')}>Lead me in</button><button onClick={() => lead('tale')}>Tell me the story</button>{high && <button onClick={() => lead('climb')}>Take me up</button>}</>}
+      {high && !led && <Select items={high.stops.map((id, i) => ({ value: String(i), label: STOP_NAMES[id] }))} value={null} onValueChange={v => v !== null && viewer.climbTo(Number(v))}>
+        <SelectTrigger aria-label="Go to a place above"><SelectValue placeholder="Go to" /> <span aria-hidden>▾</span></SelectTrigger>
+        <SelectContent>{high.stops.map((id, i) => <SelectItem key={id} value={String(i)}>{STOP_NAMES[id]}</SelectItem>)}</SelectContent>
+      </Select>}
       <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</button>)}
         {on.bells && <Select items={WHY} value={why} onValueChange={v => v && setWhy(v as Occasion)}>
           <SelectTrigger aria-label="What the bells ring for"><SelectValue /><span aria-hidden>▾</span></SelectTrigger>

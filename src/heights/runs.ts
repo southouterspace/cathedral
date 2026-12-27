@@ -81,6 +81,8 @@ function roofOf({ d, l, p, coarse }: Yard, w: Ways, r: Run, lead: MeshBuilder) {
   const plate = (x0: number, x1: number, a0: number, a1: number, b0: number, b1: number) => {
     // a: the lower edge, b: the upper one.
     face(lead, [[x0, Y(x0), a0], [x0, Y(x0), a1], [x1, Y(x1), b1], [x1, Y(x1), b0]], [1, 1, 0])
+    // The underside of the lead throws the roof's shadow on the boards beneath it: the sun sees only the backs of things.
+    face(lead, [[x0, Y(x0) - 0.06, a0], [x0, Y(x0) - 0.06, a1], [x1, Y(x1) - 0.06, b1], [x1, Y(x1) - 0.06, b0]], [-1, -1, 0])
     if (!coarse) face(p.get('stair', 'timber'), [[x0, Y(x0) - under, a0], [x0, Y(x0) - under, a1], [x1, Y(x1) - under, b1], [x1, Y(x1) - under, b0]], [-1, -1, 0])
   }
   const lo = at(e, -1), hi = at(e, 1), LO = at(peak, -1), HI = at(peak, 1)
@@ -103,7 +105,7 @@ function corners({ p, l }: Yard, w: Ways) {
     const o = p.get('stair', 'timber'), k = w.turn + 0.52
     o.box([xo, y - 0.08, xo], [k, y, k])
     // The boards of the roof over this corner.
-    face(o, [[oy, aTop - 0.2, oy], [xo, rl - 0.2, xo], [xo, rl - 0.2, oy], [xo, rl - 0.2, oy]], [-1, -1, 0]); face(o, [[oy, aTop - 0.2, oy], [oy, rl - 0.2, xo], [xo, rl - 0.2, xo], [xo, rl - 0.2, xo]], [0, -1, -1])
+    for (const [b, t] of [[o, 0.2], [p.get('roof', 'lead'), 0.05]] as const) { face(b, [[oy, aTop - t, oy], [xo, rl - t, xo], [xo, rl - t, oy], [xo, rl - t, oy]], [-1, -1, 0]); face(b, [[oy, aTop - t, oy], [oy, rl - t, xo], [xo, rl - t, xo], [xo, rl - t, xo]], [0, -1, -1]) }
     for (const [a, c] of [[k, xo + 0.1], [k, k], [xo + 0.1, k]]) beam(o, [a, y, c], [a, y + 1, c], 0.08)
     beam(o, [k, y + 1, xo], [k, y + 1, k + 0.04], 0.07); beam(o, [xo, y + 1, k], [k + 0.04, y + 1, k], 0.07)
   })
@@ -174,6 +176,6 @@ function hoist({ p, l }: Yard, w: Ways) {
   for (const z of [c.z - 0.85, c.z + 0.8, 0.45]) { if (z > -0.7 && z < 0.7 && c.y - y < 2.1) continue; for (const s of [1, -1]) beam(o, [c.x + s * 0.75, y - 0.1, z], [c.x + s * 0.1, c.y, z], 0.14) }
   // The rope runs from the axle over a pulley above the hatch.
   const top = c.y + 0.75, rope = p.get('fitting', 'linen'); beam(o, [-1.1, top + 0.22, 0], [1.1, top + 0.22, 0], 0.18, 0.2); for (const s of [1, -1]) beam(o, [s * 1.0, y, 0], [s * 1.0, top + 0.22, 0], 0.15)
-  beam(rope, [c.x - 0.12, c.y + 0.05, 0], [0.12, top, 0], 0.035); beam(rope, [0, top, 0], [0, y + 0.55, 0], 0.035); for (let i = 0; i < 5; i++) beam(rope, [c.x - 0.16, c.y, -0.12 + i * 0.05], [c.x + 0.16, c.y, -0.12 + i * 0.05], 0.04, 0.34)
+  beam(rope, [c.x - 0.12, c.y + 0.05, 0], [0.12, top, 0], 0.035); beam(rope, [0, top, 0], [0, y + 0.55, 0], 0.035); p.from(new THREE.Matrix4().makeRotationX(H).setPosition(c.x, c.y, 0), () => p.get('fitting', 'linen').lathe(Array.from({ length: 19 }, (_, i) => [0.2 + 0.018 * Math.abs(Math.sin((i * Math.PI) / 2)), -0.18 + i * 0.02] as [number, number]), 0, 0, 14))
   const iron = p.get('fitting', 'iron'); beam(iron, [0, y + 0.55, 0], [0, y + 0.3, 0], 0.05); beam(iron, [0, y + 0.3, 0], [0.12, y + 0.24, 0], 0.045); beam(iron, [0.12, y + 0.24, 0], [0.13, y + 0.36, 0], 0.04)
 }

@@ -359,14 +359,14 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
     const doors = (i: number, x: number): P2[][] => {
       if (coarse || !own) return []
       const out = i === 0 ? rooms.filter(q => q.y0 >= y0 && q.y0 < y1 - 0.5 && Math.abs(q.x0 - (xc + x)) < 0.01).map(q => square(q.z0 - zc, q.y0, q.z1 - zc, q.y1)) : i === side ? rooms.filter(q => q.y0 >= y0 && q.y0 < y1 - 0.5 && q.x1 < own.vice.x - own.r && Math.abs(Math.min(Math.abs(q.z0), Math.abs(q.z1)) - (l.towerMid + x)) < 0.01).map(q => square(-k * (q.x0 - xc), q.y0, -k * (q.x1 - xc), q.y1)) : []
-      if (own.link && kind === 'blind' && i === 4 - side) out.push(square(-HALF, own.link.y0, HALF, own.link.y1))
+      if (own.link && kind === 'blind' && i === 4 - side) out.push(square(-HALF - 0.03, own.link.y0 - 0.03, HALF + 0.03, own.link.y1 + 0.03))
       return out
     }
     const { w, foot, rise, sp, cs } = lightsOf(y0, y1, half * fitOf(d, l, half), lights, kind === 'open', own && kind === 'blind' ? [v.room + HEAD + 0.15, v.loft - 0.15] : undefined), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
     faces.forEach((a, i) => p.from(move(xc, 0, zc, a), () => {
       const b = p.get('tower', 'wall'), c = p.get('tower', 'dressed'), corner = coarse ? 0 : cornerOf(i), z0 = corner < 0 ? -own!.trim : -half, z1 = corner > 0 ? own!.trim : half, edge = (p: P2, q: P2) => !corner || p[0] !== q[0] || p[0] !== corner * own!.trim, lit = !coarse && y1 - y0 > 2 ? cs.map(q => hole(q)) : []
       if (own && !coarse) {
-        const link = own.link && kind === 'blind' && i === 4 - side ? [square(-HALF, own.link.y0, HALF, own.link.y1)] : []
+        const link = own.link && kind === 'blind' && i === 4 - side ? [square(-HALF - 0.03, own.link.y0 - 0.03, HALF + 0.03, own.link.y1 + 0.03)] : []
         cutSlab(b, square(z0, y0, z1, y1), { through: [...lit, ...link], inner: link.length ? [] : doors(i, kind === 'open' ? half - t : half - t - 0.5) }, half - t, half, edge)
         if (kind === 'blind') { const q = doors(i, half - t - 0.5); cutSlab(b, square(z0, y0, z1, y1), { through: q }, half - t - 0.5, half - t, edge) }
       } else {
@@ -450,6 +450,8 @@ function insides(y: Yard, k: 1 | -1, own: TowerStair) {
     mass(p.get('wall', 'wall'), [{ x0: q.x0 - t, x1: q.x1 + t, y0: g.wallTop - 0.2, y1: eave, z0: lo, z1: hi }], [{ x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: lo - 1, z1: lo }, { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: hi, z1: hi + 1 }])
     const a: Vec3[] = [[q.x1 + t + 0.1, eave, hi], [q.x1 + t + 0.1, eave, lo], [xc, ridge, lo], [xc, ridge, hi]], b: Vec3[] = [[q.x0 - t - 0.1, eave, lo], [q.x0 - t - 0.1, eave, hi], [xc, ridge, hi], [xc, ridge, lo]]
     lead.quad(a[0], a[1], a[2], a[3]); lead.quad(b[0], b[1], b[2], b[3])
+    // Seen by no one, but it keeps the sun out.
+    lead.quad([q.x0 - t, eave - 0.02, hi], [q.x0 - t, eave - 0.02, lo], [q.x1 + t, eave - 0.02, lo], [q.x1 + t, eave - 0.02, hi])
     face.quad([q.x0 - t, eave, lo], [xc, ridge, lo], [q.x1 + t, eave, lo], [q.x1 + t, eave, lo]); face.quad([q.x1 + t, eave, hi], [xc, ridge, hi], [q.x0 - t, eave, hi], [q.x0 - t, eave, hi])
   }
   // The walk round the foot of the spire, behind a pierced parapet. Its corner is left open for the stair.

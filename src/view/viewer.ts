@@ -24,6 +24,9 @@ import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
+import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
+import { tread } from '../heights/tread'
+import { reach, type Stretch } from '../heights/walk'
 import { drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
 import { standing } from '../model/saints'
 import { Saints } from './company'
@@ -43,6 +46,8 @@ const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV,
 /** Choices that change who stands in the niches and nothing else. */
 const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge', 'drawn', ...Object.keys(SOLID) as (keyof BayDesign)[], 'facing', 'rebar'])
 const FAINT = 0.26
+/** Being led in by the great door, through the story in the windows, or up the stairs. */
+export type Led = 'way' | 'tale' | 'climb'
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
 export type Face = 'free' | 'front' | 'side' | 'nave'
@@ -77,7 +82,7 @@ export class Viewer {
   onGuide?: (g: { x: number; y: number; name: string; ratio: string; size: string; snapped: boolean; held: boolean } | null) => void
   /** For the ear and the guide: a stop on the way in, whether the walker is being led, a footfall, where they stand, and the room about them. */
   onRead?: (r: Reading | null, more?: number) => void
-  onLed?: (on: 'way' | 'tale' | null) => void
+  onLed?: (on: Led | null) => void
   onStep?: () => void
   onPlace?: (p: { x: number; z: number; inside: number; yaw: number }) => void
   onSpace?: (s: ReturnType<Viewer['space']> & object) => void
@@ -232,8 +237,9 @@ export class Viewer {
     this.reset()
     this.design = d; this.bay = shape; this.wreck = null
     this.muster(shape)
-    this.materials.indoors.set(shape); const room = this.space(); if (room) this.onSpace?.(room)
-    if (this.led) this.led.list = (this.led.kind === 'way' ? way : tale)(shape)
+    this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
+    if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = (this.led.kind === 'way' ? way : tale)(shape) }
+    this.ascent = undefined; this.footing()
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
@@ -557,7 +563,7 @@ export class Viewer {
     const n = s.niche, far = n.height * (this.view === 'walk' ? 1.5 : 2.6), x = n.x + Math.cos(n.turn) * far, z = n.z - Math.sin(n.turn) * far, y = n.y + n.height * 0.55
     if (this.view === 'model') { this.orbit.target.set(n.x, y, n.z); this.persp.position.set(x, y + n.height * 0.15, z); this.orbit.update(); this.closeup = indoors(this.bay!, x, y, z); this.mood() }
     else if (y > 4) return void this.setView('model')
-    else { this.pos.set(x, this.pos.y, z); this.persp.position.copy(this.pos); this.yaw = Math.atan2(-(n.x - x), -(n.z - z)); this.pitch = Math.atan2(y - this.pos.y, far); this.look(); this.move() }
+    else { this.land(x, z); this.persp.position.copy(this.pos); this.yaw = Math.atan2(-(n.x - x), -(n.z - z)); this.pitch = Math.atan2(y - this.pos.y, far); this.look(); this.move() }
     this.invalidate(4)
   }
 
@@ -571,6 +577,7 @@ export class Viewer {
     this.framed.add(this.aspect); this.framedH = this.extent()
     if (this.view === 'walk') {
       this.settled = true
+      this.foot = 0; this.dark = false
       if (church) { this.pos.set(0, EYE, p.west + p.front + 40); this.yaw = 0; this.pitch = 0.42 } else { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2 }
       this.persp.position.copy(this.pos); this.look(); this.mood(church ? 0 : 1); return
     }
@@ -637,11 +644,32 @@ export class Viewer {
   }
   private look() { this.persp.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.persp.updateMatrixWorld(); this.move() }
 
-  private led: { kind: 'way' | 'tale'; list: Station[]; t: number; at: number } | null = null
+  private led: { kind: Led; list: Station[]; t: number; at: number } | null = null
+  /** How high the walker's feet are, and whether they stand where no daylight comes. */
+  private foot = 0; private dark = false
+  private ascent?: Ascent | null
+  private land(x: number, z: number) { this.foot = floorAt(this.bay!, x, z); this.dark = false; this.pos.set(x, this.foot + EYE, z) }
+  /** Finds the walker's footing again after the building has changed about them. */
+  private footing() {
+    const p = this.pos, s = this.bay!; if (this.foot < 0.5 && this.foot > -0.5) return
+    const q = s.upper && reach(s.upper.ways, { x: p.x, y: this.foot, z: p.z }, p.x, p.z)
+    if (q && q.off < 0.6) { this.foot = q.y; this.dark = q.way.dark; p.set(q.x, q.y + EYE, q.z); return }
+    if (Math.abs(this.foot - floorAt(s, p.x, p.z)) > 0.5) this.settled = false
+  }
+  /** The places above that this church has, from the lowest to the highest. */
+  heights() { const u = this.bay?.upper; return u?.climb ? { stops: u.climb.stops.map(s => s.id), steps: u.steps } : null }
+  /** Puts the walker down at one of the stops of the climb, free to walk on. */
+  climbTo(stop: number) {
+    const c = this.bay?.upper?.climb, s = c?.stops[stop]; if (!s) return; this.lead(null)
+    const [x, y, z] = c!.points[s.at]; this.foot = y; this.dark = this.gloomy(this.bay!.upper!.ways, x, y, z); this.pos.set(x, y + EYE, z); this.vel.set(0, 0, 0); this.yaw = s.yaw; this.pitch = s.pitch
+    this.persp.position.copy(this.pos); this.look(); this.invalidate(4)
+  }
+  private gloomy(ways: Stretch[], x: number, y: number, z: number) { const q = reach(ways, { x, y, z }, x, z); return !!q && q.off < 0.3 && q.way.dark }
   /** Takes the walker by the hand, into the church or through its story, or lets them go. */
-  lead(on: 'way' | 'tale' | null) {
+  lead(on: Led | null) {
     if (on === (this.led?.kind ?? null) || !this.bay || this.bay.scope !== 'church') return
-    this.led = on ? { kind: on, list: (on === 'way' ? way : tale)(this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
+    if (on === 'climb' && !(this.ascent ??= ascentOf(this.bay))) return
+    this.led = on ? { kind: on, list: on === 'climb' ? [] : (on === 'way' ? way : tale)(this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
     this.onLed?.(on); this.onRead?.(null); this.zoom(50); this.invalidate()
   }
   private walked = 0
@@ -660,7 +688,9 @@ export class Viewer {
   private zoom(fov: number) { if (Math.abs(this.persp.fov - fov) > 0.01) { this.persp.fov = fov; this.persp.updateProjectionMatrix() } }
   /** Skips to the next or the last stop. */
   skip(by: number) {
-    const w = this.led; if (!w) return; const to = Math.max(0, Math.min(w.list.length - 1, w.at + by)); let t = 0
+    const w = this.led; if (!w) return
+    if (w.kind === 'climb') { w.t = arrives(this.ascent!, Math.max(0, Math.min(this.ascent!.legs.length - 1, w.at + by))); return this.invalidate() }
+    const to = Math.max(0, Math.min(w.list.length - 1, w.at + by)); let t = 0
     for (; follow(w.list, t).station < to; t += 0.2); w.t = t; this.invalidate()
   }
   private seen: { layer: number; pair: number } | null = null
@@ -668,7 +698,7 @@ export class Viewer {
   private regard() {
     const s = this.bay!, p = this.pos, look = new THREE.Vector3(0, 0, -1).applyQuaternion(this.persp.quaternion), v = new THREE.Vector3(), mid = s.windows.aisle ? (s.windows.aisle.sill + s.windows.aisle.spring) / 2 : 5
     let best = 0.9, found: (typeof s.story)[number] | null = null
-    if (this.shade > 0.5) for (const w of s.story) { v.set(w.x - p.x, mid - p.y, w.z - p.z); const d = v.length(), dot = v.divideScalar(d).dot(look); if (d < 14 && dot > best) { best = dot; found = w } }
+    if (this.shade > 0.5 && this.foot < 1.5) for (const w of s.story) { v.set(w.x - p.x, mid - p.y, w.z - p.z); const d = v.length(), dot = v.divideScalar(d).dot(look); if (d < 14 && dot > best) { best = dot; found = w } }
     if ((found?.layer ?? -1) === (this.seen?.layer ?? -1)) return
     this.seen = found ? { layer: found.layer, pair: 0 } : null; this.recite()
   }
@@ -680,7 +710,16 @@ export class Viewer {
   private turnPage() { if (this.seen && !this.led) { this.seen.pair++; this.recite() } }
 
   private march(dt: number) {
-    const w = this.led!, p = follow(w.list, (w.t += dt))
+    const w = this.led!
+    if (w.kind === 'climb') {
+      const a = this.ascent!, p = ascend(a, (w.t += dt)), far = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), jump = far > 1.5 || Math.abs(p.y - this.foot) > 1
+      if (!jump) this.tread(far); this.foot = p.y; this.dark = this.gloomy(this.bay!.upper!.ways, p.x, p.y, p.z)
+      this.pos.set(p.x, jump ? p.y + EYE : this.pos.y + (p.y + EYE - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.persp.position.copy(this.pos); this.look()
+      if (p.stop !== w.at) { w.at = p.stop; this.onRead?.(a.reads[p.stop] ?? null) }
+      if (p.done) this.lead(null)
+      return
+    }
+    const p = follow(w.list, (w.t += dt)); this.foot = 0; this.dark = false
     this.tread(Math.hypot(p.x - this.pos.x, p.z - this.pos.z))
     const up = floorAt(this.bay!, p.x, p.z) + EYE; this.pos.set(p.x, this.pos.y + (up - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.zoom(p.fov)
     this.persp.position.copy(this.pos); this.look()
@@ -696,6 +735,12 @@ export class Viewer {
     this.vel.lerp(want, 1 - Math.exp(-dt * 9))
     if (this.vel.lengthSq() < 1e-4) return
     const s = this.bay!, p = this.pos, x0 = p.x, z0 = p.z
+    if (this.floor && s.upper && s.scope === 'church') {
+      const q = tread(s, this.floor, { x: p.x, y: this.foot, z: p.z }, this.vel.x * dt, this.vel.z * dt)
+      // The eyes go round with the stair, so that walking on is enough to climb it.
+      p.x = q.x; p.z = q.z; this.foot = q.y; this.dark = q.dark; if (q.turn) { this.yaw += q.turn; this.look() }
+      p.y += (q.y + EYE - p.y) * (1 - Math.exp(-dt * 10)); this.tread(Math.hypot(p.x - x0, p.z - z0)); this.persp.position.copy(p); return this.move()
+    }
     if (this.floor) { const q = step(this.floor, p, this.vel.x * dt, this.vel.z * dt); p.x = q.x; p.z = q.z } else p.addScaledVector(this.vel, dt)
     const up = floorAt(s, p.x, p.z) + EYE; p.y += (up - p.y) * (1 - Math.exp(-dt * 10))
     this.tread(Math.hypot(p.x - x0, p.z - z0)); this.persp.position.copy(p); this.move()
@@ -887,7 +932,8 @@ export class Viewer {
   }
 
   private adapt(dt: number) {
-    const p = this.persp.position, want = indoors(this.bay!, p.x, p.y, p.z) ? 1 : 0
+    const p = this.persp.position, want = this.dark || indoors(this.bay!, p.x, p.y, p.z) ? 1 : 0, lit = this.dark ? 1 : 0, lamp = this.materials.lantern
+    if (Math.abs(lamp.value - lit) > 0.002) { lamp.value += (lit - lamp.value) * (1 - Math.exp(-dt * 2.5)); this.invalidate(1) }
     if (Math.abs(want - this.shade) < 0.004) { if (want !== this.shade) this.mood(want); return }
     this.mood(this.shade + (want - this.shade) * (1 - Math.exp(-dt * 1.5))); this.invalidate(1)
   }
@@ -895,6 +941,7 @@ export class Viewer {
   draw() {
     // Until the true light has gathered, a faint even light lets the vault be seen.
     if (this.closeup && (this.view !== 'model' || !indoors(this.bay!, this.persp.position.x, this.persp.position.y, this.persp.position.z))) { this.closeup = false; this.mood() }
+    if (this.view !== 'walk') this.materials.lantern.value = 0
     this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (1 - 0.85 * this.night) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }
