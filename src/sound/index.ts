@@ -1,4 +1,4 @@
-export { DEFAULT_SPACE, Sound, type Music, type Place, type Playing, type SpaceAt, type Spots } from './Sound'
+export { DEFAULT_SPACE, Sound, type Music, type Organist, type Place, type Playing, type SpaceAt, type Spots } from './Sound'
 export { OCCASIONS, type Bell, type Occasion, type Ring } from './bells'
 export { CHANTS } from './chants'
 export { CREDITS, type Credit } from './credits'

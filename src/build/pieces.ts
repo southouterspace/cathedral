@@ -6,7 +6,7 @@ import { archPoints, opening, poly, rollProfile, type TraceryPlan } from './shap
 export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
   | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair'
-export type Finish = 'wall' | 'dressed' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze'
+export type Finish = 'wall' | 'dressed' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
 

@@ -8,6 +8,9 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js'
 import { buildBelfry, piecesAtRest } from '../belfry/build'
 import type { BelfryDesign } from '../belfry/design'
+import type { OrganDesign } from '../organ/design'
+import { buildOrgan, organPieces } from '../organ/build'
+import { layoutOrgan } from '../organ/layout'
 import { build, type Scope } from '../build/church'
 import { belfryTowers } from '../build/front'
 import { baseOf, PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
@@ -191,13 +194,13 @@ export class Viewer {
   /** True once the stone has its texture. */
   ready = false
   /** The bay is carved on another thread; the newest design always wins. */
-  private shape = latest((a: { d: BayDesign; scope: Scope; bays: number; belfry: BelfryDesign | null }) => this.smith.run('shape', a.d, a.scope, a.bays, a.belfry), (s, a) => this.show(s, a.d))
+  private shape = latest((a: { d: BayDesign; scope: Scope; bays: number; belfry: BelfryDesign | null; organ: OrganDesign | null }) => this.smith.run('shape', a.d, a.scope, a.bays, a.belfry, a.organ), (s, a) => this.show(s, a.d))
   private asked?: BayDesign
   setDesign(d: BayDesign, whole = false) {
     this.asked = d
     // A change of saints needs no new stone.
     if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); this.lines(); this.invalidate(); return }
-    this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry })
+    this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry, organ: this.organ })
   }
   private people() { this.saints.set(this.bay!.scope !== 'bay' ? standing(this.bay!.niches, this.design) : [], this.design.statueAge) }
   /** Mosaics, once any are asked for. Their engine is fetched only then. */
@@ -232,6 +235,16 @@ export class Viewer {
   private belfry: BelfryDesign | null = null
   /** Hangs a belfry in the west towers. */
   setBelfry(b: BelfryDesign | null) { if (b === this.belfry) return; this.belfry = b; if (this.asked) this.setDesign(this.asked, true) }
+
+  private organ: OrganDesign | null = null
+  /** Sets an organ in the church, or takes it out. */
+  setOrgan(o: OrganDesign | null) { this.organ = o; if (this.asked) this.setDesign(this.asked, true) }
+  /** Brings the eye before the organ, from the floor of the nave or, for a high one, from the air across from it. */
+  seekOrgan() {
+    const s = this.bay; if (!s || s.scope !== 'church' || !this.organ || this.view !== 'model') return
+    const l = layoutOrgan(this.organ, this.design, s.plan), g = s.plan.g, west = this.organ.place === 'west', far = west ? Math.max(l.main.crowned, l.main.width) * 1.75 : g.a * 1.55, up = l.at.y + l.main.crowned * 0.45, dx = Math.sin(l.turn), dz = Math.cos(l.turn)
+    this.orbit.target.set(l.at.x, up, l.at.z); this.persp.position.set(l.at.x + dx * far, west ? up * 0.8 : up - 1, l.at.z + dz * far); this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
+  }
 
   private show(shape: Shape, d: BayDesign) {
     this.reset()
@@ -518,7 +531,7 @@ export class Viewer {
   aside = 50
 
   private askedDouble?: BayDesign
-  private double = latest((d: BayDesign) => this.painter.run('double', d, this.scope, this.bays), (made, d) => {
+  private double = latest((d: BayDesign) => this.painter.run('double', d, this.scope, this.bays, this.organ), (made, d) => {
     if (d !== this.design) return
     this.floor = made.ground
     for (const c of [...this.plain.children]) { (c as THREE.Mesh).geometry.dispose(); c.removeFromParent() }
@@ -622,6 +635,7 @@ export class Viewer {
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
     const hung = this.scope === 'church' ? this.belfry : null, b = build(this.design, this.scope, this.bays, false, !!hung)
     if (hung) b.groups.belfry = { pieces: piecesAtRest(buildBelfry(hung, belfryTowers(this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    if (this.organ && this.scope === 'church') b.groups.organ = { pieces: organPieces(buildOrgan(this.organ, layoutOrgan(this.organ, this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'organ' }] }
     return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick: p.pane ?? pick })) }))
   }
 
@@ -683,7 +697,7 @@ export class Viewer {
     const volume = run * (high * g.H * 0.92 + low * g.arcadeTop * 0.9) + round * g.arcadeTop + (Math.PI / 2) * g.a ** 2 * g.H * 0.8
     // Walls and floor, and as much again for shafts, mouldings and piers.
     const surface = (run * (2 * g.H + 2 * g.arcadeTop + 2 * (high + low)) + round * 3) * 1.6, west = church ? l.west : long / 2, east = church ? l.east : long / 2
-    return { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
+    return { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
   }
   private zoom(fov: number) { if (Math.abs(this.persp.fov - fov) > 0.01) { this.persp.fov = fov; this.persp.updateProjectionMatrix() } }
   /** Skips to the next or the last stop. */

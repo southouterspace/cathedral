@@ -175,7 +175,7 @@ function hoist({ p, l }: Yard, w: Ways) {
   beam(o, [c.x, c.y, c.z - 0.95], [c.x, c.y, 0.55], 0.26)
   for (const z of [c.z - 0.85, c.z + 0.8, 0.45]) { if (z > -0.7 && z < 0.7 && c.y - y < 2.1) continue; for (const s of [1, -1]) beam(o, [c.x + s * 0.75, y - 0.1, z], [c.x + s * 0.1, c.y, z], 0.14) }
   // The rope runs from the axle over a pulley above the hatch.
-  const top = c.y + 0.75, rope = p.get('fitting', 'linen'); beam(o, [-1.1, top + 0.22, 0], [1.1, top + 0.22, 0], 0.18, 0.2); for (const s of [1, -1]) beam(o, [s * 1.0, y, 0], [s * 1.0, top + 0.22, 0], 0.15)
-  beam(rope, [c.x - 0.12, c.y + 0.05, 0], [0.12, top, 0], 0.035); beam(rope, [0, top, 0], [0, y + 0.55, 0], 0.035); p.from(new THREE.Matrix4().makeRotationX(H).setPosition(c.x, c.y, 0), () => p.get('fitting', 'linen').lathe(Array.from({ length: 19 }, (_, i) => [0.2 + 0.018 * Math.abs(Math.sin((i * Math.PI) / 2)), -0.18 + i * 0.02] as [number, number]), 0, 0, 14))
+  const top = c.y + 0.75, rope = p.get('fitting', 'timber'); beam(o, [-1.1, top + 0.22, 0], [1.1, top + 0.22, 0], 0.18, 0.2); for (const s of [1, -1]) beam(o, [s * 1.0, y, 0], [s * 1.0, top + 0.22, 0], 0.15)
+  beam(rope, [c.x - 0.12, c.y + 0.05, 0], [0.12, top, 0], 0.035); beam(rope, [0, top, 0], [0, y + 0.55, 0], 0.035); p.from(new THREE.Matrix4().makeRotationX(H).setPosition(c.x, c.y, 0), () => p.get('fitting', 'timber').lathe(Array.from({ length: 19 }, (_, i) => [0.2 + 0.018 * Math.abs(Math.sin((i * Math.PI) / 2)), -0.18 + i * 0.02] as [number, number]), 0, 0, 14))
   const iron = p.get('fitting', 'iron'); beam(iron, [0, y + 0.55, 0], [0, y + 0.3, 0], 0.05); beam(iron, [0, y + 0.3, 0], [0.12, y + 0.24, 0], 0.045); beam(iron, [0.12, y + 0.24, 0], [0.13, y + 0.36, 0], 0.04)
 }

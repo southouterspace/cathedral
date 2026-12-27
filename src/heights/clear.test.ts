@@ -3,6 +3,10 @@ import { packShape, placeMatrix, type Shape } from '../build/pack'
 import type { Vec3 } from '../build/mesh'
 import { DEFAULT, PRESETS, type BayDesign } from '../model/params'
 import { HEIGHTS_DEFAULT } from './design'
+import { stopAt } from './walk'
+import { buildOrgan, packOrgan } from '../organ/build'
+import { ORGAN_DEFAULT } from '../organ/design'
+import { bulkOf, layoutOrgan, settle } from '../organ/layout'
 
 /** The triangles of the building near a path, by the metre of space they pass through. */
 function around(s: Shape, path: Vec3[]) {
@@ -51,4 +55,14 @@ it.each(CASES)('nothing stands in the way, and there is a floor under every step
   })
   if (wrong.length) console.log(name, wrong.length, '\n' + wrong.slice(0, 40).join('\n'))
   expect(wrong.length).toBe(0)
+}, 120000)
+
+it.each(['west', 'nest', 'choir'] as const)('an organ leaves the ways up clear: %s', place => {
+  const d = { ...DEFAULT, heights: HEIGHTS_DEFAULT }, s = packShape(d, 'church', 1), u = s.upper!, organ = settle({ ...ORGAN_DEFAULT(), place }, d), l = layoutOrgan(organ, d, s.plan), ways = stopAt(u.ways, bulkOf(l))
+  s.stone = { organ: packOrgan(buildOrgan(organ, l), d) }; s.places = { organ: [{ x: 0, z: 0, turn: 0, id: 'organ' }] }
+  const lines = [paces(u.climb!.points), ...ways.flatMap(w => (w.k === 'strip' ? [paces([w.a, w.b], 0.45)] : []))], cast = around(s, lines.flat()), wrong: string[] = []
+  for (const fine of lines) fine.forEach((p, i) => { const q = fine[i + 1]; if (q) for (const h of [0.4, 0.75, 1.3, 1.68]) if (cast([p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]])) wrong.push(p.map(v => v.toFixed(2)).join(' ')) })
+  expect(wrong).toEqual([])
+  // Only an organ over the choir arcade stands in a passage, and it stands in one.
+  expect(ways.length - u.ways.length).toBe(place === 'choir' ? 1 : 0)
 }, 120000)

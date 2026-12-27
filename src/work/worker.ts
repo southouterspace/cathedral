@@ -1,5 +1,9 @@
 import { atRest, buildBelfry } from '../belfry/build'
 import type { BelfryDesign } from '../belfry/design'
+import type { OrganDesign } from '../organ/design'
+import { blockGround, buildOrgan, packOrgan } from '../organ/build'
+import { bulkOf, layoutOrgan } from '../organ/layout'
+import { stopAt } from '../heights/walk'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
@@ -16,12 +20,13 @@ import type { SurfaceId } from '../build/stone'
 
 /** Everything slow that needs no screen: carving, statics, painting and breaking. */
 export const jobs = {
-  shape: (d: BayDesign, scope: Scope, bays: number, belfry: BelfryDesign | null = null) => {
+  shape: (d: BayDesign, scope: Scope, bays: number, belfry: BelfryDesign | null = null, organ: OrganDesign | null = null) => {
     const s = packShape(d, scope, bays, !!belfry)
     if (belfry && scope === 'church') { s.stone.belfry = atRest(buildBelfry(belfry, belfryTowers(d, s.plan))); s.places.belfry = [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    if (organ && scope === 'church') { const l = layoutOrgan(organ, d, s.plan); s.stone.organ = packOrgan(buildOrgan(organ, l), d); s.places.organ = [{ x: 0, z: 0, turn: 0, id: 'organ' }]; if (s.upper) s.upper = { ...s.upper, ways: stopAt(s.upper.ways, bulkOf(l)) } }
     return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const
   },
-  double: (d: BayDesign, scope: Scope, bays: number) => { const s = packDouble(d, scope, bays); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
+  double: (d: BayDesign, scope: Scope, bays: number, organ: OrganDesign | null = null) => { const s = packDouble(d, scope, bays); if (organ && scope === 'church') blockGround(s.ground, layoutOrgan(organ, d)); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
   forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? analyseChurch(d, bellsIn(d, belfry)) : analyse(d), []] as const,
   repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => analyseChurch(x, bellsIn(x, belfry)) : analyse), []] as const,
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const bells = scope === 'church' ? bellsIn(d, belfry) : [], judge = scope === 'church' ? (x: BayDesign) => analyseChurch(x, bells) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },

@@ -175,3 +175,21 @@ function climbOf(l: Plan, w: Ways, vices: Record<string, Vice>, lv: ReturnType<t
   return { points, stops }
 }
 export type { Run }
+
+/** A thing set down in the church, from the lowest corner to the highest. */
+export interface Bulk { lo: Vec3; hi: Vec3 }
+/** Ends every passage at something that fills it, and takes it up again on the far side. */
+export function stopAt(list: Stretch[], { lo, hi }: Bulk): Stretch[] {
+  return list.flatMap((w): Stretch[] => {
+    if (w.k !== 'strip') return [w]
+    // The part of the line that a body at least 0.3 m wide each way, from the knee to the crown, could not pass.
+    let t0 = 0, t1 = 1
+    for (const [k, less, more] of [[0, 0.3, 0.3], [1, 1.8, -0.4], [2, 0.3, 0.3]]) {
+      const a = w.a[k], d = w.b[k] - a, x = lo[k] - less, y = hi[k] + more
+      if (Math.abs(d) < 1e-6) { if (a <= x || a >= y) return [w] } else { t0 = Math.max(t0, Math.min((x - a) / d, (y - a) / d)); t1 = Math.min(t1, Math.max((x - a) / d, (y - a) / d)) }
+    }
+    if (t0 >= t1) return [w]
+    const on = (t: number) => [0, 1, 2].map(k => w.a[k] + (w.b[k] - w.a[k]) * t) as Vec3
+    return [...(t0 > 0 ? [{ ...w, b: on(t0) }] : []), ...(t1 < 1 ? [{ ...w, a: on(t1) }] : [])]
+  })
+}

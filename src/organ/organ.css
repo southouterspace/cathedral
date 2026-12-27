@@ -1,0 +1,47 @@
+/* The console needs more room than the other parts' sliders do. */
+.panel.right:has(> .organ) { width: min(400px, calc(100vw - 24px)); }
+.organ { display: grid; gap: 12px; }
+.organ > * { min-width: 0; margin: 0; }
+.organ p, .organ h3, .organ h4 { margin: 0; } .organ p { color: var(--soft); } .organ b { font-weight: 600; }
+.organ .lead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.organ button { padding: 5px 9px; } .organ [aria-pressed='true'] { border-color: var(--gold); }
+.organ .row { min-width: 0; justify-content: flex-start; align-items: center; flex-wrap: wrap; } .organ label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+
+.organ .view { position: sticky; top: -13px; z-index: 3; margin: 0 -13px; padding: 9px 13px 10px; background: #0f1724; border-block: 1px solid var(--line); }
+.organ .front { display: block; width: 100%; height: clamp(150px, 26vh, 250px); }
+.organ figcaption { margin-top: 6px; min-height: 58px; }
+.organ svg .oak { fill: #7d5733; stroke: #0f1724; stroke-width: .6px; vector-effect: non-scaling-stroke; } .organ svg .tin { fill: #ccd3da; stroke: #5d6875; stroke-width: .5px; vector-effect: non-scaling-stroke; }
+.organ svg .dark { fill: #1b1613; } .organ svg .gold { fill: var(--gold); } .organ svg .stone { fill: #46546a; } .organ svg .wing { fill: #2f4f86; stroke: var(--gold); stroke-width: 1px; vector-effect: non-scaling-stroke; } .organ svg .man { fill: #e6ebf2; } .organ svg .mouth { fill: #120e0b; }
+.organ svg .rose { fill: #1d2c45; stroke: #6f8fbf; stroke-width: 1px; } .organ svg .rose * { vector-effect: non-scaling-stroke; }
+
+.organ .play { display: grid; gap: 7px; } .organ .play .row { flex-wrap: nowrap; justify-content: space-between; } .organ .play [data-slot='select-trigger'] { flex: 1; min-width: 0; display: flex; justify-content: space-between; text-align: left; } .organ .play .primary { min-width: 64px; }
+.organ .acts, .organ .blends, .organ .couplers { display: flex; gap: 6px; flex-wrap: wrap; } .organ .undo { margin-left: auto; } .organ .couplers h3 { width: 100%; }
+.organ .check { display: grid; gap: 5px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--risk); } .organ .check[data-status='fails'] { border-color: var(--fails); } .organ .check div { display: flex; gap: 6px; flex-wrap: wrap; } .organ .check button { text-align: left; }
+.organ [data-slot='segmented-control-item'] { flex: 1; padding: 5px 4px; text-align: center; }
+
+.organ .choice { display: grid; gap: 6px; } .organ .choice h3 { color: var(--ink); font-size: 13px; } .organ .wide { display: flex; gap: 6px; } .organ .wide .option { flex: 1; text-align: center; } .organ .tall { display: grid; gap: 6px; }
+.organ .option { display: block; width: 100%; text-align: left; padding: 7px 10px; } .organ .option[aria-pressed='true'] { background: rgb(214 168 76 / .12); } .organ .option b { display: flex; justify-content: space-between; gap: 6px; } .organ .wide .option b { justify-content: center; } .organ .option b span { color: var(--soft); font-weight: 400; } .organ .option small { display: block; color: var(--soft); font-size: 12px; line-height: 1.35; }
+.organ cite { display: block; padding: 4px 10px 0; font-family: inherit; font-size: 11.5px; line-height: 1.35; color: var(--soft); } .organ a { color: var(--ink); }
+
+.organ .division { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } .organ .division h3 { display: flex; align-items: center; justify-content: space-between; } .organ .division h3 button { color: var(--ink); font-size: 13px; }
+.organ .knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px 4px; } .organ .knobs > span { display: grid; justify-items: center; align-content: start; gap: 2px; }
+/* Draw-knobs of turned wood with ivory faces, as on a console. The ones that are drawn come forward. */
+.organ .knob { width: 42px; height: 42px; padding: 0; border-radius: 50%; border: 3px solid #3b2a1b; background: radial-gradient(circle at 40% 34%, #e9e0ca, #b7ab8d 78%); color: #2a2116; opacity: .55; }
+.organ .knob em { font: 600 13px/1 'Iowan Old Style', Palatino, Georgia, serif; } .organ .knob:hover:not(:disabled) { background: radial-gradient(circle at 40% 34%, #f6efdd, #c9bd9e 78%); opacity: .85; }
+.organ .knob[aria-pressed='true'] { opacity: 1; border-color: var(--gold); box-shadow: 0 4px 9px rgb(0 0 0 / .55); } .organ [data-family='reed'] .knob em { color: #9c2f22; }
+.organ .name { border: 0; background: none; padding: 1px 2px; font-size: 11.5px; line-height: 1.2; text-align: center; color: var(--soft); overflow-wrap: anywhere; } .organ .name:hover { color: var(--ink); text-decoration: underline; }
+.organ .add { align-self: center; font-size: 12px; color: var(--soft); border-style: dashed; } .organ .adder { grid-column: 1 / -1; display: grid; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; } .organ .adder div { display: flex; flex-wrap: wrap; gap: 5px; } .organ .adder h4 { width: 100%; font-size: 12px; color: var(--soft); font-weight: 600; }
+.organ .tools { gap: 6px 14px; } .organ .tools input[type='range'] { width: 90px; accent-color: var(--gold); } .organ .note { flex: 1; } .organ .note input[type='range'] { flex: 1; } .organ input[type='text'] { flex: 1; min-width: 0; background: rgb(0 0 0 / .3); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+
+.organ .desk { position: sticky; bottom: -13px; z-index: 3; margin: 0 -13px; padding: 8px 13px 11px; background: #0f1724; border-top: 1px solid var(--line); }
+.organ .keys { position: relative; height: 74px; margin-top: 6px; touch-action: none; user-select: none; border-radius: 4px; }
+.organ .keys i { position: absolute; top: 0; height: 100%; background: #ece4cf; border: 1px solid #6e6350; border-radius: 0 0 3px 3px; box-sizing: border-box; display: grid; align-items: end; justify-items: center; font: 9px/1.6 ui-sans-serif, system-ui; color: #6e6350; cursor: pointer; }
+.organ .keys .sharp { height: 60%; background: #241c15; border-color: #0d0a07; z-index: 1; } .organ .keys i[data-lit='true'] { background: var(--gold); }
+
+.organ .pipe { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; } .organ .pipe svg { width: 96px; height: 216px; background: #0f1724; border-radius: 8px; }
+.organ .pipe dl { margin: 0; display: grid; gap: 3px; } .organ .pipe dl div { display: flex; justify-content: space-between; gap: 8px; } .organ dt { color: var(--soft); } .organ dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.organ .scale { width: 100%; background: #0f1724; border-radius: 8px; } .organ .scale path { fill: none; stroke-width: 1.6px; vector-effect: non-scaling-stroke; } .organ .scale .norm { stroke: var(--soft); stroke-dasharray: 3 3; } .organ .scale .mine { stroke: var(--gold); } .organ .scale line { stroke: var(--ink); stroke-opacity: .3; vector-effect: non-scaling-stroke; } .organ .scale text { font-size: 5.5px; fill: var(--soft); } .organ .scale .end { text-anchor: end; }
+.organ .key { display: flex; align-items: center; gap: 6px; font-size: 12px; } .organ .key i { width: 18px; border-top: 2px solid var(--gold); } .organ .key .norm { border-top: 2px dashed var(--soft); margin-left: 10px; }
+.organ .about { margin: 0; display: grid; gap: 7px; } .organ .about dt { color: var(--ink); } .organ .about dd { text-align: left; color: var(--soft); }
+.organ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .organ caption { text-align: left; color: var(--soft); padding-bottom: 4px; } .organ th { font-weight: 500; color: var(--soft); text-align: left; } .organ td, .organ thead th + th { text-align: center; } .organ tbody th + td:last-child:nth-child(2) { text-align: left; } .organ td, .organ th { padding: 3px 4px; border-top: 1px solid var(--line); } .organ td[data-wide='true'] { color: var(--risk); }
+.organ details { display: grid; gap: 8px; } .organ summary { cursor: pointer; color: var(--soft); } .organ details p { margin-top: 7px; } .organ details .blends { margin-top: 8px; } .organ .limits { font-size: 12px; }
