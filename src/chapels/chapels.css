@@ -1,8 +1,8 @@
-.chapels { display: grid; gap: 12px; }
+.chapels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .chapels .which { display: grid; gap: 4px; font-size: 13px; }
 .chapels select { font: inherit; color: inherit; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .14); border-radius: 8px; padding: 7px 8px; }
 .chapels option { color: #111; }
-.chapels .turn { display: grid; gap: 6px; font-size: 12px; }
+.chapels .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12px; }
 .chapels .way { display: flex; gap: 10px; align-items: start; font-size: 13px; }
 .chapels .way span { display: grid; gap: 2px; }
 .chapels .way b { font-weight: 500; }

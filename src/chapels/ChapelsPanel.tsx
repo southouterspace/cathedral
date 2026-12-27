@@ -50,8 +50,9 @@ function Sliders({ value, onChange }: { value: Fit; onChange: (p: Partial<Fit>) 
 }
 
 /** What the chapels hold and how their niches are shaped, all together or one by one. */
-export function ChapelsPanel({ value, design, onChange, onSaints, onCrypt }: { value: ChapelsDesign; design: BayDesign; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void; onCrypt?: () => void }) {
-  const l = useMemo(() => lay(design), [design]), [picked, setPicked] = useState(''), rooms = useMemo(() => besides(l), [l]), apse = l.chapels ? Array.from({ length: l.sides }, (_, i) => ({ key: `${i + 1}`, name: i ? `Chapel ${i + 1}` : 'The Lady chapel' })) : [], one = [...apse, ...rooms].some(x => x.key === picked) ? picked : '', beside = rooms.some(x => x.key === one), { alone } = value, fit: Fit = one ? fitOf(value, one) : commonOf(value)
+export function ChapelsPanel({ value, design: church, onChange, onSaints, onCrypt }: { value: ChapelsDesign; design: BayDesign; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void; onCrypt?: () => void }) {
+  // The church comes without its chapels, whose choices are kept apart from it.
+  const design = useMemo(() => ({ ...church, chapels: value }), [church, value]), l = useMemo(() => lay(design), [design]), [picked, setPicked] = useState(''), rooms = useMemo(() => besides(l), [l]), apse = l.chapels ? Array.from({ length: l.sides }, (_, i) => ({ key: `${i + 1}`, name: i ? `Chapel ${i + 1}` : 'The Lady chapel' })) : [], one = [...apse, ...rooms].some(x => x.key === picked) ? picked : '', beside = rooms.some(x => x.key === one), { alone } = value, fit: Fit = one ? fitOf(value, one) : commonOf(value)
   // What a chapel shares with the others is not written down for it, so that it still follows them.
   const set = (p: Partial<Fit>) => onChange(v => {
     if (!one) return { ...v, ...p }
@@ -66,7 +67,7 @@ export function ChapelsPanel({ value, design, onChange, onSaints, onCrypt }: { v
       <SegmentedControl value={value.side} onValueChange={v => v && onChange(c => ({ ...c, side: v as Side }))} aria-label="Chapels between the buttresses"><SegmentedControlIndicator />{WHERE.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
       <p className="fact">{l.beside ? `${rooms.length} chapels, each ${(l.beside.half * 2).toFixed(1)} m by ${(l.beside.x1 - l.beside.x0).toFixed(1)} m. ` : ''}The outer wall of the aisle opens, and a new one stands at the face of the buttresses. Notre-Dame in Paris gained its nave chapels this way in the 13th century.</p></div>
     {l.chapels && <div className="turn"><span>The Lady chapel</span>
-      <SegmentedControl value={`${value.lady}`} onValueChange={v => v && onChange(c => ({ ...c, lady: Number(v) }))} aria-label="Length of the Lady chapel"><SegmentedControlIndicator />{['Like the others', '1 bay longer', '2 bays', '3 bays'].map((name, i) => <SegmentedControlItem key={i} value={`${i}`}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
+      <SegmentedControl value={`${value.lady}`} onValueChange={v => v && onChange(c => ({ ...c, lady: Number(v) }))} aria-label="Length of the Lady chapel"><SegmentedControlIndicator />{['As the rest', '+1 bay', '+2 bays', '+3 bays'].map((name, i) => <SegmentedControlItem key={i} value={`${i}`}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
     <div className="turn"><span>Crypt</span>
       <SegmentedControl value={value.crypt} onValueChange={v => v && onChange(c => ({ ...c, crypt: v as CryptKind }))} aria-label="Crypt"><SegmentedControlIndicator />{CRYPT.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
       <p className="fact">{ABOUT[value.crypt]}</p>{l.crypt && <Below c={l.crypt} design={design} />}</div>
