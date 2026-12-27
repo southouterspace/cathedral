@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { solver, type Frame, type V3 } from './frame'
 import { box, margin, props, round } from './section'
-import { MODERN } from './hidden.materials'
+import { INNER } from './hidden.materials'
 
 const E = 210e9, cut = round(0.4, { wall: 0.012 }), { A, I } = props(cut)
 /** A straight mast of n pieces, held at its foot. */
@@ -29,16 +29,16 @@ describe('the frame against textbook answers', () => {
 
 describe('sections', () => {
   it('follows the EN 1993-1-1 curve b for steel struts', () => {
-    const s = round(0.4, { wall: 0.012 }), p = props(s), f = MODERN.steelS355.comp * 1e6
+    const s = round(0.4, { wall: 0.012 }), p = props(s), f = INNER.steelS355.comp * 1e6
     for (const slender of [0.5, 1, 1.5, 2]) {
       const phi = 0.5 * (1 + 0.34 * (slender - 0.2) + slender ** 2), chi = 1 / (phi + Math.sqrt(phi ** 2 - slender ** 2))
       const L = slender * Math.PI * Math.sqrt((E * p.I) / (p.A * f)), N = p.A * f
-      expect(margin(s, MODERN.steelS355, N, 0, 1 / slender ** 2, L) / chi, `slenderness ${slender}`).toBeGreaterThan(0.85) // stocky struts are judged a little harshly, never kindly
-      expect(margin(s, MODERN.steelS355, N, 0, 1 / slender ** 2, L) / chi, `slenderness ${slender}`).toBeLessThan(1.1)
+      expect(margin(s, INNER.steelS355, N, 0, 1 / slender ** 2, L) / chi, `slenderness ${slender}`).toBeGreaterThan(0.85) // stocky struts are judged a little harshly, never kindly
+      expect(margin(s, INNER.steelS355, N, 0, 1 / slender ** 2, L) / chi, `slenderness ${slender}`).toBeLessThan(1.1)
     }
   })
   it('lets stone carry thrust until it reaches the edge, and never a pull', () => {
-    const s = box(1, 1), m = MODERN.limestone
+    const s = box(1, 1), m = INNER.limestone
     expect(margin(s, m, -1e4, 0)).toBe(0)
     expect(margin(s, m, 1e5, 1e5 * 0.51)).toBe(0)
     expect(margin(s, m, 1e5, 1e5 * 0.45)).toBeGreaterThan(1)
@@ -46,13 +46,13 @@ describe('sections', () => {
     expect(margin(s, m, 1e6, 1e6 * 0.25)).toBeCloseTo((m.comp * 0.5), 0)
   })
   it('lets tendons carry bending that bare stone cannot', () => {
-    expect(margin(box(1, 1), MODERN.granite, 0, 5e5)).toBe(0)
-    expect(margin(box(1, 1, { squeeze: 3 }), MODERN.granite, 0, 5e5)).toBeGreaterThan(1.5)
+    expect(margin(box(1, 1), INNER.granite, 0, 5e5)).toBe(0)
+    expect(margin(box(1, 1, { squeeze: 3 }), INNER.granite, 0, 5e5)).toBeGreaterThan(1.5)
   })
   it('gives concrete bending strength only through its bars', () => {
-    expect(margin(box(1, 0.5), MODERN.concreteC50, 0, 1e5)).toBe(0)
+    expect(margin(box(1, 0.5), INNER.concreteC50, 0, 1e5)).toBe(0)
     // Hand check: As fy z with half the bars pulling, z near 0.8 of the depth.
-    const k = margin(box(1, 0.5, { bar: 0.02 }), MODERN.concreteC50, 0, 1e6)
+    const k = margin(box(1, 0.5, { bar: 0.02 }), INNER.concreteC50, 0, 1e6)
     expect(k).toBeGreaterThan(1); expect(k).toBeLessThan(3.5)
   })
 })

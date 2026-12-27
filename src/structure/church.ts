@@ -5,7 +5,10 @@ import { belfryTowers } from '../build/front'
 import { m, type BayDesign } from '../model/params'
 import { lay } from '../model/plan'
 import { AIR, analyse, LEAD_ROOF, statusOf, used, type Analysis, type Check, type PartId } from './analyse'
+import { caseWeight, fill, type Core, holds, pierCore, pileLimit, PILE, quick } from './core'
 import { MATERIALS, SOILS } from './materials'
+import { INNER } from './hidden.materials'
+import { box, cage, heft, lattice, props, round, strut } from './section'
 
 const G = 9.81
 /** Gust squared, about 2.2, times the push and pull on a square tower (1.6) and on an eight-sided spire (1.4). */
@@ -29,42 +32,68 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d))
   const bayWall = (Math.max(0.15, g.A * (g.wallTop - g.triTop) - glass) + g.A * (g.triTop - g.arcadeTop) * 0.62 + Math.max(1, g.A * (g.arcadeTop - g.capital) - l.cornerBay.arcHalf * 2 * l.cornerBay.arcadeRise * 0.72)) * g.tw * wallMat.density * G
   const R = (g.D / 2) * d.crossingPier * 1.12, area = Math.PI * R * R, f = m(d.flecheHeight), fleche = f > 2 ? f * f * 550 : 0
   const vault = ((g.a * g.a) * 1.5 * g.web + 5 * g.a * g.rib * g.rib) * vaultMat.density * G, roof = LEAD_ROOF * g.a * g.a * 2
-  const top = bayWall + vault + roof + fleche / 4, N = top + area * g.spring * pierMat.density * G
+  const inCross = pierCore(d, 2 * R), top = bayWall + vault + roof + fleche / 4, N = top + (inCross ? caseWeight(area, inCross, pierMat.density) : area * pierMat.density * G) * g.spring
   // The arcades of both arms lean on the pier where nothing leans back. It bends between the floor and the great arches.
   const span = l.cornerBay.arcHalf * 2, push = (bayWall * span) / (8 * Math.max(0.5, l.cornerBay.arcadeRise)), at = g.capital, bend = (push * at * Math.max(0, g.spring - at)) / Math.max(1, g.spring)
-  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = pierMat.strength * 1e6 / (N / grip), cross = Math.min(stable, crush)
-  add('crossing', 'Crossing piers', cross,
+  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = pierMat.strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
+  if (inCross) add('crossing', 'Crossing piers', cross, cross < 1 ? 'Two arms and the vault come down on each great pier, and its core gives way.' : 'A core in each great pier holds the walls of two arms and the push of their arcades.', `Their cores are worked to ${used(cross)} of what they can bear.`, 'Make the crossing piers thicker.')
+  else add('crossing', 'Crossing piers', cross,
     cross < 1 ? (crush < stable ? 'Two arms and the vault come down on each great pier, and the stone crushes.' : 'The arcades of two arms push on each great pier from below, and nothing pushes back. It bows into the crossing until it opens.') : 'The great piers hold the walls of two arms and the push of their arcades.',
     crush < stable ? `Their stone is loaded to ${used(cross)} of what it can bear.` : `The push of the arcades bends them ${used(cross)} of the way to opening. The piers of Salisbury bowed so under their tower.`, 'Make the crossing piers thicker.')
 
   // ---- West towers. Hollow and square, held by the church as far as the head of its walls and free above.
   const tower = belfryTowers(d, l)[0], b = tower.inside + 2 * tower.wall, ring = b * b - tower.inside ** 2, o = tower.opening, pierced = Math.min(0.8, (o.at.length * o.width) / b)
-  const free = tower.top - tower.base, open = Math.max(0, Math.min(tower.top, o.spring + o.rise * 0.6) - o.sill), shaft = ring * (free - open * pierced) * tower.density * G
+  const free = tower.top - tower.base, open = Math.max(0, Math.min(tower.top, o.spring + o.rise * 0.6) - o.sill), cored = d.towerCore !== 'solid', shaft = cored ? skinned(d, b, tower.wall, tower.density) * (free - open * pierced) : ring * (free - open * pierced) * tower.density * G
   // The shell of a spire thins as it climbs: at Salisbury from two feet to nine inches.
-  const spire = tower.spire > 2 ? tower.spire : 0, wide = b * 0.86, shell = 0.46, cone = 0.83 * 4 * (wide / 2) * shell * spire * tower.density * G
+  const spire = tower.spire > 2 ? tower.spire : 0, wide = b * 0.86, shell = cored ? SHELL + m(d.facing) : 0.46, cone = 0.83 * 4 * (wide / 2) * shell * spire * (cored ? 2450 : tower.density) * G
   const blow = q * EIGHT * aloft(tower.top + spire * 0.4) * (wide / 2) * spire, face = q * SQUARE * aloft(tower.base + free * 0.6) * b * free
   const bell = bells.reduce((s, k) => Math.max(s, WEAR * Math.hypot(k.pull.x, k.pull.z) * Math.max(0, k.y - tower.base)), 0), hung = bells.reduce((s, k) => Math.max(s, k.dead), 0)
   const M = (face * free) / 2 + blow * (free + spire * 0.36) + bell, W = shaft + cone + hung, off = M / W, tip = b / 2 / Math.max(off, b * 0.025)
   // Lower down each corner stands on a leg, and the two inner legs are piers of the nave.
-  const below = ring * (tower.base - g.triTop) * tower.density * G, legs = W + below, legArea = (Math.PI / 4) * (half * 2) ** 2 * 1.15, leg = legs / 4 + M / (2 * b) + bayWall * 0.75 + (LEAD_ROOF * g.L * g.a) / 2
+  const below = cored ? skinned(d, b, tower.wall, tower.density) * (tower.base - g.triTop) : ring * (tower.base - g.triTop) * tower.density * G, legs = W + below, legArea = (Math.PI / 4) * (half * 2) ** 2 * 1.15, leg = legs / 4 + M / (2 * b) + bayWall * 0.75 + (LEAD_ROOF * g.L * g.a) / 2
   const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (MATERIALS.limestone.strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
+  if (cored) {
+    // The core is a square tube, or four steel corners, tied down into the legs; and the legs run on to the ground with cores of their own.
+    // The church holds the legs on every side, so they are given only a small share of the bending.
+    const c = shaftCore(d, b, tower.wall), lean = euler(c, 2 * (free + spire / 3)) / W, tube = holds(quick(c), W * 0.9, M, lean)
+    const l = fill(d.towerCore as 'steel', d, half * 2, half * 2, true), over = quick(l), pull = legs / 4 - M / (2 * b), foot = Math.min(holds(over, leg, M * 0.04, euler(l, g.spring) / leg), holds(over, pull, M * 0.04)), s = Math.min(tube, foot)
+    add('tower', 'West towers', s, s < 1 ? (tube < foot ? 'The storm bends the towers until the bars in their walls give way.' : 'The cores of the legs under the towers give way.') : `A frame inside the walls holds them down in a wind of ${Math.round(d.wind)} km an hour${bell ? ', with the bells ringing' : ''}.`, `The storm works the ${tube < foot ? 'cores of their walls' : 'cores of their legs'} to ${used(s)} of what they can bear.`, tube < foot ? 'Thicken the tower walls, or build them lower.' : 'Make the nave piers thicker, or the towers lower.')
+  }
   const names: [number, string, string, string][] = [
     [tip, 'The storm bends the towers until their weight falls outside their walls.', `The storm${bell > M * 0.15 ? ' and the bells together bring' : ' brings'} their weight ${used(tip)} of the way out to the edge. At the edge they tip.`, 'Thicken the tower walls, or build them lower.'],
     [squash, 'Each tower stands on four legs, and the piers of the nave under its inner corners are crushed.', `The piers under their inner corners are loaded to ${used(squash)} of what the stone can bear.`, 'Make the nave piers thicker, or the towers lower.'],
     [wallCrush, 'The walls of the towers crush under their own height.', `Their walls are loaded to ${used(wallCrush)} of what the stone can bear.`, 'Thicken the tower walls.']]
   const worst = names.sort((x, y) => x[0] - y[0])[0]
-  add('tower', 'West towers', stands, stands < 1 ? worst[1] : `They keep their weight within their walls in a wind of ${Math.round(d.wind)} km an hour${bell ? ', with the bells ringing' : ''}.`, worst[2], worst[3])
-  if (spire) {
+  if (!cored) add('tower', 'West towers', stands, stands < 1 ? worst[1] : `They keep their weight within their walls in a wind of ${Math.round(d.wind)} km an hour${bell ? ', with the bells ringing' : ''}.`, worst[2], worst[3])
+  if (spire && cored) {
+    const c = spireCore(d, wide), s = holds(quick(c), cone * 0.9, blow * spire * 0.36, euler(c, 2 * spire) / (cone / 3))
+    add('spire', 'Stone spires', s, s < 1 ? 'The storm lays the spire over, and the bars in its shell give way.' : 'A thin shell with bars in it stands behind the stone and is tied down to the tower.', `The storm works the shell inside to ${used(s)} of what it can bear.`, 'Lower the spires, or widen the towers beneath them.')
+  } else if (spire) {
     const lean = (blow * spire * 0.36) / cone, s = wide / 2 / Math.max(lean, wide * 0.025)
     add('spire', 'Stone spires', s, s < 1 ? 'A spire is a thin shell, and this one is too light for its height. The storm lifts its windward side and lays it over.' : 'Their own weight holds the spires down in the storm.', `The storm brings their weight ${used(s)} of the way to the lee edge. At the edge they go over.`, 'Lower the spires, or widen the towers beneath them.')
   }
   if (f > 2) {
-    const r = Math.min(2.1, g.a * 0.26), wind = q * EIGHT * aloft(g.wallTop + g.roofRise + f * 0.4) * f * r * 0.95, post = 0.35 ** 2, load = fleche / 8 + (wind * f * 0.36) / (4 * r), s = (MATERIALS.oak.strength * 1e6 * post) / load
-    add('fleche', 'Flèche', s, s < 1 ? 'The storm bends the flèche until its oak posts splinter at the roof.' : 'Eight oak posts carry it down through the roof to the crossing.', `In the storm its oak posts are loaded to ${used(s)} of what they can bear.`, 'Lower the flèche.')
+    const r = Math.min(2.1, g.a * 0.26), wind = q * EIGHT * aloft(g.wallTop + g.roofRise + f * 0.4) * f * r * 0.95, post = 0.35 ** 2, frame = d.roofFrame, holdsUp = frame === 'steel' ? strut(0.3, 2.5, INNER.steelS355) : (frame === 'glulam' ? INNER.glulam.comp : MATERIALS.oak.strength) * 1e6 * post, load = fleche / 8 + (wind * f * 0.36) / (4 * r), s = holdsUp / load, posts = frame === 'steel' ? 'steel' : frame === 'glulam' ? 'laminated' : 'oak'
+    add('fleche', 'Flèche', s, s < 1 ? `The storm bends the flèche until its ${posts} posts ${frame === 'steel' ? 'buckle' : 'splinter'} at the roof.` : `Eight ${posts} posts carry it down through the roof to the crossing.`, `In the storm its ${posts} posts are loaded to ${used(s)} of what they can bear.`, 'Lower the flèche.')
   }
+  // Under a great load the piles stand in a square about it, three widths apart, as far as the slab beneath can spread.
+  const deep = d.foundation === 'piles', under = (n: number, across: number) => (pileLimit(d) * Math.max(1, Math.floor((across * 1.6 * d.footingSpread + PILE.apart) / PILE.apart)) ** 2) / n
   const foot = (n: number, across: number) => n / (across * 1.6 * d.footingSpread) ** 2 / 1000
-  return { checks, ground: SOILS[d.soil].bearing / Math.max(foot(N, Math.sqrt(area)), foot(leg, Math.sqrt(legArea))) }
+  return { checks, ground: deep ? Math.min(under(N, Math.sqrt(area) * 1.6), under(leg, Math.sqrt(legArea) * 1.6)) : SOILS[d.soil].bearing / Math.max(foot(N, Math.sqrt(area)), foot(leg, Math.sqrt(legArea))) }
 }
+
+/** Load at which a post held at both ends bows, N. A post free at its head counts as twice as long. */
+const euler = (c: Core, long: number) => (Math.PI ** 2 * c.mat.E * 1e9 * c.mat.lasting * props(c.cut).I) / long ** 2
+/** Concrete behind the stone of a spire, m. */
+const SHELL = 0.18
+/** What stands in the walls of a tower: a square tube of concrete, or steel posts at the corners laced on every face. */
+function shaftCore(d: BayDesign, b: number, wall: number): Core {
+  const f = 2 * m(d.facing), t = Math.max(0.15, Math.min(wall - f, 0.25 + b / 60))
+  return d.towerCore === 'steel' ? { cut: lattice(b - f - 0.1, b - f - 0.1, Math.min(1.1, Math.max(0.2, b / 9))), mat: INNER.steelS355 } : { cut: box(b - f, b - f, { wall: t, bar: d.rebar / 100 }), mat: INNER.concreteC50 }
+}
+const spireCore = (d: BayDesign, wide: number): Core => (d.towerCore === 'steel' ? { cut: cage(wide * 0.92, 8, Math.max(0.15, wide / 20)), mat: INNER.steelS355 } : { cut: round(wide - 2 * m(d.facing), { wall: SHELL, bar: d.rebar / 100 }), mat: INNER.concreteC50 })
+/** Weight of a metre of cored tower, N: stone on both faces, and the core between them. */
+const skinned = (d: BayDesign, b: number, wall: number, density: number) => { const c = shaftCore(d, b, wall); return (4 * b * 2 * m(d.facing) * density + heft(c.cut) * c.mat.density) * G }
 
 /** What the bells of these towers weigh, and how hard they pull. */
 export const bellsIn = (d: BayDesign, b: BelfryDesign | null | undefined): BelfryLoad[] => (b ? analyseBelfry(b, belfryTowers(d)).loads : [])

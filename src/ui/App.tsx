@@ -23,15 +23,17 @@ import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Extras, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
 import { analyseChurch, bellsIn } from '../structure/church'
+import { isHidden } from '../structure/core'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
 import type { Repair } from '../structure/repair'
 import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
-import { partOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
+import { partOf, periodOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Alone, aloneDef, concerns, Standing } from './Alone'
 import { Dials, metres, SunDials } from './Dials'
 import { Models } from './Models'
+import { Within } from './Within'
 import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
 import { Meanings } from './Meanings'
@@ -67,7 +69,7 @@ export default function App() {
   const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean } | null>(null)
   const [mending, setMending] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis>(() => (flag('church') ? analyseChurch : analyse)(saved.design))
-  const [shown, setShown] = useState({ drawn: { forces: true, geometry: true }, solid: { forces: !flag('church'), geometry: !flag('church') } })
+  const [shown, setShown] = useState({ drawn: { forces: true, geometry: true, within: true }, solid: { forces: !flag('church'), geometry: !flag('church'), within: true } })
   const sort = view === 'model' ? 'solid' : 'drawn', overlays = shown[sort], setOverlays = (f: (o: typeof overlays) => typeof overlays) => setShown(s => ({ ...s, [sort]: f(s[sort]) }))
   const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: flag('church') ? 17.5 : 15 })
   const [bays, setBays] = useState(5)
@@ -170,7 +172,7 @@ export default function App() {
     try {
       const r: Repair = await mason.current.run('repair', before, scope, flag('belfry') ? belfry : null)
       if (latestDesign.current !== before) return
-      const text = r.changed.map(k => { if (k === 'own') return 'A part that was weaker than its neighbours is like them again'; const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; return `${c.part}: ${c.label.toLowerCase()} ${before[k]} to ${r.design[k]}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
+      const text = r.changed.map(k => { if (k === 'own') return 'A part that was weaker than its neighbours is like them again'; const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; const say = (v: unknown) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label.toLowerCase() : v); return `${c.part}: ${c.label.toLowerCase()} ${say(before[k])} to ${say(r.design[k])}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
       viewer.current?.reset(); replace(r.design); setMended({ before, after: r.design, text, sound: r.sound })
     } catch (e) { console.error(e); setNotice('The fix could not be worked out.') } finally { setMending(false) }
   }
@@ -220,7 +222,7 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -231,6 +233,7 @@ export default function App() {
             {drawn.length > 0 && <><button onClick={() => redraw(drawn.slice(0, -1))}>Undo</button><button onClick={() => redraw([])}>Clear</button></>}
             {tool ? <p className="fact">Press for the middle and draw outwards. It settles on the lines of the church.</p> : drawn.length > 0 && <p className="fact">Drag any gold line onto your figure and it will hold there.</p>}</div>}
           <label><Switch checked={overlays.forces} onCheckedChange={forces => setOverlays(o => ({ ...o, forces }))} />Lines of thrust</label>
+          {isHidden(design) && (view === 'section' || view === 'wire') && <label><Switch checked={overlays.within} onCheckedChange={within => setOverlays(o => ({ ...o, within }))} />What stands inside the stone</label>}
         </div>
         <div className="files">
           <button onClick={keep}>Save version</button>
@@ -252,6 +255,7 @@ export default function App() {
         <DialRoot mode="inline" theme="dark" productionEnabled />
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
+        {section === 'within' && <Within design={design} scope={scope} belfry={flag('belfry') ? belfry : null} onChange={replace} onShow={() => setView('section')} />}
         {section === 'saints' && viewer.current && <SaintsPanel viewer={viewer.current} chosen={saint} onChoose={setSaint} design={design} onChange={change} />}
         <Exact def={def} design={shaped} onChange={one ? p => { shapeOne(p); setRevision(r => r + 1) } : type} />
         {scope === 'church' && !one && <Standing design={design} onOwn={own => replace({ own })} />}
@@ -301,13 +305,13 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
     <details className="exact">
       <summary>Exact values, past the period’s range if you like</summary>
       {rows.map(c => {
-        const v = design[c.key] as number, beyond = v < c.range[0] || v > c.range[1]
+        const v = design[c.key] as number, [least, most] = periodOf(c.key) ?? c.range, beyond = v < least || v > most
         return (
           <Field key={c.key}>
             <NumberInput value={v} step={c.kind === 'count' ? 1 : 0.01} onValueCommit={n => { if (n !== null && n !== v) onChange({ [c.key]: clamp(c.key, n) }) }}>
               <FieldLabel>{c.label}</FieldLabel>
               <NumberInputGroup><NumberInputControl /></NumberInputGroup>
-              <span className="unit">{c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit ?? '' : ''}{beyond && <em title={`High Gothic work runs from ${c.range[0]} to ${c.range[1]}`}>beyond period</em>}</span>
+              <span className="unit">{c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit ?? '' : ''}{beyond && <em title={`High Gothic work runs from ${least} to ${most}`}>beyond period</em>}</span>
             </NumberInput>
           </Field>
         )

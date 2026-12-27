@@ -14,7 +14,7 @@ import { baseOf, PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type 
 import type { Part, Piece } from '../build/pieces'
 import { REACH, type Rubble, type Wreck } from '../build/shatter'
 import { PARTS } from '../build/stone'
-import type { BayDesign } from '../model/params'
+import { SOLID, type BayDesign } from '../model/params'
 import { readDrawn, settle, type Drawn, type Kind, type Paper } from '../model/compass'
 import type { Own } from '../model/own'
 import type { TraceryPlan } from '../build/shapes'
@@ -24,7 +24,7 @@ import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { EYE, floorAt, indoors, step } from './ground'
-import { drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines } from './overlay'
+import { drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
 import { standing } from '../model/saints'
 import { Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
@@ -41,7 +41,7 @@ type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
 /** Choices that change who stands in the niches and nothing else. */
-const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge', 'drawn'])
+const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge', 'drawn', ...Object.keys(SOLID) as (keyof BayDesign)[], 'facing', 'rebar'])
 const FAINT = 0.26
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
@@ -117,7 +117,7 @@ export class Viewer {
   private exposure = uniform(1) as N
   private bloomed = uniform(0.3) as N; private contrast = uniform(1.12) as N
   private haze = uniform(0.012) as N
-  private showForces = true; private showGeometry = true
+  private showForces = true; private showGeometry = true; private showWithin = true
   private framed = new Set<string>()
   private framedH = 1
   private wiresStale = true
@@ -368,7 +368,7 @@ export class Viewer {
     }
   }
   select(p: Part | null) { this.selected = p; this.paint(); this.invalidate() }
-  setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
+  setOverlays(o: { forces: boolean; geometry: boolean; within: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.showWithin = o.within; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
     const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire' }
@@ -390,6 +390,7 @@ export class Viewer {
     if (this.showGeometry) this.overlay.add(geometryLines(this.design, g, this.sheet, z, this.reach, this.held?.guide.id ?? this.under ?? this.hint?.keys.find(k => k.startsWith('figure'))))
     if (isDrawing(this.view)) this.overlay.add(drawnLines(readDrawn(this.design.drawn), g, this.sheet as Paper, z, this.draft))
     if (plan) this.overlay.add(ribLines(this.bay))
+    if (this.showWithin && this.analysis?.within.length && (this.view === 'section' || this.view === 'wire') && this.sheet === 'section') this.overlay.add(withinShapes(this.analysis, z))
     if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
 

@@ -1,4 +1,5 @@
 import { archY, derive, m, vaultY, type BayDesign } from '../model/params'
+import { barred, caseWeight, flyerCore, holds, massCore, onPiles, pierCore, PILE, quick, ribCore, steadiness, TIE, wallCore, type Core, type Limit } from './core'
 import { MATERIALS, SOILS } from './materials'
 import { crownFit, geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
 
@@ -8,6 +9,8 @@ export const AIR = 1.25
 /** Gust squared times the pressure and suction coefficients; gives about Mark's 100 t per bay at Chartres. */
 const GUST_SHAPE = 2.9
 const LEE_SHARE = 0.45
+/** The most that the beam hidden above each aisle vault may push or pull, N. */
+const LINK = 2e6
 
 export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche'
 export type Status = 'stands' | 'risk' | 'fails'
@@ -16,16 +19,18 @@ export interface Line { part: PartId; points: [number, number][]; status: Status
 export interface Analysis {
   checks: Check[]
   lines: Line[]
+  /** Outlines of what stands unseen inside, in the plane of the section. */
+  within: { kind: 'concrete' | 'steel' | 'timber' | 'pile'; points: [number, number][] }[]
   safety: number
   status: Status
   worst: Check
-  figures: { vaultThrust: number; pierStress: number; pierLoad: number; buttressMass: number; bayMass: number; windPerBay: number }
+  figures: { vaultThrust: number; pierStress: number; pierLoad: number; buttressMass: number; bayMass: number; windPerBay: number; lean: number }
 }
 
 export const statusOf = (s: number): Status => (s < 1 ? 'fails' : s < 1.5 ? 'risk' : 'stands')
 
 interface Load { x: number; y: number; fx: number; fy: number } // fy downward positive
-interface Joint { y: number; x0: number; x1: number; width: number }
+interface Joint { y: number; x0: number; x1: number; width: number; /** What its core can bend, where it has one. */ limit?: Limit }
 
 interface Sum { n: number; h: number; mom: number }
 const gather = (j: Joint, loads: Load[], from: Sum): Sum => {
@@ -39,12 +44,13 @@ const NONE: Sum = { n: 0, h: 0, mom: 0 }
  * Where the resultant of everything above a joint crosses it, for each joint from the top down. The dead weight never
  * changes while the thrusts are being sought, so it is summed once.
  */
-function resultants(joints: Joint[], fixed: Load[]) {
+function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
   const dead = joints.map(j => gather(j, fixed, NONE))
   return (live: Load[]) => joints.map((j, i) => {
     const { n, h, mom } = gather(j, live, dead[i])
     const x = n > 0 ? mom / n : Infinity
     const c = (j.x0 + j.x1) / 2, half = (j.x1 - j.x0) / 2
+    if (j.limit) return { j, n, h, x: n > 0 ? x : c, geometric: holds(j.limit, n, Math.abs(mom - n * c), critical), stress: 0 }
     const e = Math.abs(x - c)
     const geometric = half / Math.max(e, half * 0.05)
     const grip = 2 * Math.max(0, half - e)
@@ -56,13 +62,15 @@ export function analyse(d: BayDesign): Analysis {
   const g = derive(d)
   const vaultMat = MATERIALS[d.vaultStone], pierMat = MATERIALS[d.pierStone], butMat = MATERIALS[d.buttressStone]
   const wallMat = d.pierStone === 'oak' ? MATERIALS.limestone : pierMat
-  const checks: Check[] = [], lines: Line[] = []
+  const inPier = pierCore(d, g.D), carries = d.flyerCore !== 'ornament', tie = TIE[d.roofFrame]
+  const checks: Check[] = [], lines: Line[] = [], within: Analysis['within'] = []
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => {
     const s = Number.isFinite(safety) ? Math.max(0, safety) : 0, status = statusOf(s)
     checks.push({ part, label, safety: s, status, why: status === 'risk' ? close : why, fix })
   }
 
   // 1. High vault. Severy loads gather on the diagonal ribs, whose profile carries the thrust.
+  const barredVault = d.vaultCore === 'concrete', vaultDensity = barredVault ? 2500 : vaultMat.density
   const n = 40, x: number[] = [], w: number[] = []
   const dx = g.va / n, nz = 12, dz = g.vb / nz
   const y = (px: number, pz: number) => vaultY(g.va, g.vb, g.vaultRise, px, pz)
@@ -75,7 +83,7 @@ export function analyse(d: BayDesign): Analysis {
       area += 2 * dx * dz * Math.sqrt(1 + sx * sx + sz * sz)
     }
     const ribLength = dx * (2 * Math.hypot(1, g.vb / g.va) + 1) * 1.25
-    x.push(px); w.push((area * g.web + ribLength * g.rib * g.rib * 0.75) * vaultMat.density * G)
+    x.push(px); w.push((area * g.web + ribLength * g.rib * g.rib * 0.75) * vaultDensity * G)
   }
   const { M, V } = loadMoments(x, w)
   const diag = Math.hypot(g.va, g.vb), k = diag / g.va
@@ -90,17 +98,19 @@ export function analyse(d: BayDesign): Analysis {
     strip.lo.push(base); strip.hi.push(base + depth * Math.sqrt(1 + s * s))
   }
   const halfWeight = V[n - 1]
-  const vaultSafety = geometricSafety(strip, crownFit, halfWeight)
-  const range = thrustRange(strip, crownFit, halfWeight)
-  const thrust = range ? range[0] * 1.02 : (halfWeight * g.va) / (2.2 * g.vaultRise)
+  const ribs = barredVault ? barred(strip, V, quick(ribCore(d, g)), crownFit, halfWeight) : null
+  const vaultSafety = ribs?.safety ?? geometricSafety(strip, crownFit, halfWeight)
+  const range = ribs?.range ?? thrustRange(strip, crownFit, halfWeight)
+  const thrust = range ? range[0] * (ribs ? 1 : 1.02) : (halfWeight * g.va) / (2.2 * g.vaultRise)
   add('vault', 'High vault', vaultSafety,
-    vaultSafety < 1 ? 'No path of force fits inside the ribs and webs, so hinges open and the vault folds.' : 'The path of force stays inside the ribs and webs.',
-    `The path of force only just fits. It needs ${used(vaultSafety)} of the depth of the ribs and webs, so a small shift of the walls could open hinges.`,
-    'Give the vault more rise, or deeper ribs.')
+    ribs ? (vaultSafety < 1 ? 'The bars in the ribs give way, and the vault folds.' : 'Bars inside the ribs hold the vault wherever the path of force strays from the stone.') : vaultSafety < 1 ? 'No path of force fits inside the ribs and webs, so hinges open and the vault folds.' : 'The path of force stays inside the ribs and webs.',
+    ribs ? `The ribs and the bars in them are worked to ${used(vaultSafety)} of what they can bear.` : `The path of force only just fits. It needs ${used(vaultSafety)} of the depth of the ribs and webs, so a small shift of the walls could open hinges.`,
+    ribs ? 'Give the vault more rise, deeper ribs, or more steel.' : 'Give the vault more rise, or deeper ribs.')
   const vaultStress = thrust / (depth * g.L * 0.35) / 1e6
 
   // 2. Flyers. Each can push back with anything between its idle thrust and its crushing limit.
   const span = g.flyX1 - g.flyX0
+  const flyerDensity = d.flyerCore === 'solid' ? butMat.density : 2450
   const flyers = g.tiers.map(t => {
     const fx: number[] = [], lo: number[] = [], hi: number[] = [], load: number[] = [], nf = 24
     const top = (px: number) => t.y + t.depth - g.slope * px
@@ -108,19 +118,28 @@ export function analyse(d: BayDesign): Analysis {
     for (let i = 0; i <= nf; i++) {
       const px = (span * i) / nf
       fx.push(px); lo.push(soffit(px)); hi.push(top(px))
-      load.push(Math.max(0.05, top(px) - soffit(px)) * g.fw * (span / nf) * (i === 0 || i === nf ? 0.5 : 1) * butMat.density * G)
+      load.push(Math.max(0.05, top(px) - soffit(px)) * g.fw * (span / nf) * (i === 0 || i === nf ? 0.5 : 1) * flyerDensity * G)
     }
     const lm = loadMoments(fx, load), s: ArchStrip = { x: fx, lo, hi, M: lm.M }
     const weight = lm.V[nf]
-    const r = thrustRange(s, strutFit, weight)
     const minDepth = Math.min(...hi.map((h, i) => h - lo[i])) * Math.cos(Math.atan(g.slope))
+    if (d.flyerCore !== 'solid') {
+      const limit = quick(flyerCore(d, minDepth, g.fw))
+      // Ornament is hollow, about a third of the weight, and is built in at both ends like a beam.
+      if (!carries) return { s, weight: weight * 0.35, range: null, safety: holds(limit, 0, (weight * 0.35 * span) / 12), crush: 0, at: null }
+      const b = barred(s, lm.V.map(v => Math.abs(v - weight / 2)), limit, strutFit, weight)
+      return { s, weight, range: b.range, safety: b.safety, crush: Infinity, at: b.at }
+    }
+    const r = thrustRange(s, strutFit, weight)
     const crush = (minDepth * g.fw * butMat.strength * 1e6) / 2
-    return { s, weight, range: r ? ([r[0], Math.max(r[0], Math.min(r[1], crush))] as [number, number]) : null, safety: geometricSafety(s, strutFit, weight), crush }
-  })
+    return { s, weight, range: r ? ([r[0], Math.max(r[0], Math.min(r[1], crush))] as [number, number]) : null, safety: geometricSafety(s, strutFit, weight), crush, at: null }
+  }), acting = carries ? flyers : []
 
   // 3. Wind on the lee side, where suction adds to the vault's push.
   const q = 0.5 * AIR * (d.wind / 3.6) ** 2 * GUST_SHAPE
   const windTotal = q * g.L * (g.wallTop + g.roofRise)
+  // Where a frame or a tie joins the two sides, the side that faces the wind is judged as well.
+  const both = !!inPier || tie > 0, facing = -(1 - LEE_SHARE) / LEE_SHARE
   const windRoof = q * LEE_SHARE * g.L * g.roofRise
   const windWall = q * LEE_SHARE * g.L * (g.wallTop - g.triTop)
 
@@ -132,16 +151,17 @@ export function analyse(d: BayDesign): Analysis {
   const tri = g.L * (g.triTop - g.arcadeTop) * g.tw * 0.62 * den
   const spandrel = Math.max(1, g.L * (g.arcadeTop - g.capital) - g.arcHalf * 2 * g.arcadeRise * 0.72) * g.tw * den
   const area = (Math.PI / 4) * g.D * g.D + d.pierShafts * (Math.PI / 8) * m(d.shaftDiameter) ** 2
-  const pierWeight = area * g.capital * pierMat.density * G
+  const pierWeight = caseWeight(area, inPier, pierMat.density) * g.capital
 
   // Aisle vault: small, pushes the buttress out and the pier in.
-  const aisleW = g.A * g.L * 1.35 * (g.web * 0.8) * vaultMat.density * G * 1.25
+  const aisleW = g.A * g.L * 1.35 * (g.web * 0.8) * vaultDensity * G * 1.25
   const aisleThrust = (aisleW / 2) * (g.aisleHalf / 2) / (g.aisleRise * 0.75)
   const aisleY = g.arcadeTop - g.aisleRise * 0.6
   const aisleRoof = LEAD_ROOF * g.A * g.L * 1.15
 
   const inner = g.a - g.tw / 2
-  // X[0] is the push of the vault, X[1..] the push of each flyer, and the last the strut of the roof's tie beams.
+  // H is the push of the vault, F the push of each flyer, T the strut of the roof's tie beams, or their pull if negative,
+  // and S what a beam above the aisle vault passes from the pier to the buttress. Only a church with a core has that beam.
   const naveDead = (wind: number): Load[] => [
     { x: g.a, y: g.wallTop, fx: (wind * windRoof) / 2, fy: roof },
     { x: g.a, y: (g.wallTop + g.triTop) / 2, fx: (wind * windWall) / 2, fy: 0 },
@@ -150,107 +170,126 @@ export function analyse(d: BayDesign): Analysis {
     ...slices(g.capital, g.arcadeTop, spandrel, g.a),
     { x: g.a, y: g.capital * 0.5, fx: 0, fy: pierWeight },
     { x: g.a, y: aisleY, fx: -aisleThrust, fy: (aisleW + aisleRoof) / 2 },
+    ...(carries ? [] : flyers.map((f, i) => ({ x: g.flyX0, y: g.tiers[i].y, fx: 0, fy: f.weight / 2 }))),
   ]
-  const naveLoads = (X: number[]): Load[] => {
-    const c = crownFit(strip, X[0])
+  const linkY = g.arcadeTop + 0.3
+  const naveLoads = (H: number, F: number[], T: number, S: number): Load[] => {
+    const c = crownFit(strip, H)
     return [
-      { x: g.a, y: g.wallTop, fx: X[X.length - 1], fy: 0 },
-      { x: inner + 0.35, y: Math.min(c.y0 - strip.M[last] / X[0], g.wallTop - 0.5), fx: X[0], fy: halfWeight },
-      ...flyers.map((f, i) => {
-        const push = X[i + 1], fit = strutFit(f.s, push)
+      { x: g.a, y: g.wallTop, fx: T, fy: 0 },
+      ...(S ? [{ x: g.a, y: linkY, fx: -S, fy: 0 }] : []),
+      { x: inner + 0.35, y: Math.min(c.y0 - strip.M[last] / H, g.wallTop - 0.5), fx: H, fy: halfWeight },
+      ...acting.map((f, i) => {
+        const push = F[i], fit = strutFit(f.s, push)
         return { x: g.flyX0, y: Math.min(g.wallTop, fit.y0), fx: -push, fy: fit.q * push }
       }),
     ]
   }
   const resp = 0.45 // wall shafts add depth to the upper pier
-  const wallJoints: Joint[] = []
+  const wallJoints: Joint[] = [], wide = Math.max(1.4, g.L * (1 - d.windowWidth) * 0.8), inWall = wallCore(d, g, wide), wallLimit = inWall && quick(inWall)
   for (let i = 0; i < 14; i++) {
     const yy = g.wallTop - 0.8 - ((g.wallTop - 0.8 - g.arcadeTop) * i) / 13
-    wallJoints.push({ y: yy, x0: inner - resp, x1: g.a + g.tw / 2 + 0.5, width: Math.max(1.4, g.L * (1 - d.windowWidth) * 0.8) })
+    wallJoints.push({ y: yy, x0: wallLimit ? inner : inner - resp, x1: g.a + g.tw / 2 + 0.5, width: wide, ...(wallLimit && { limit: wallLimit }) })
   }
-  const side = Math.sqrt(area)
-  const pierJoints: Joint[] = [g.capital - 0.01, g.capital * 0.5, 0].map(yy => ({ y: yy, x0: g.a - side / 2, x1: g.a + side / 2, width: side }))
+  const side = Math.sqrt(area), pierLimit = inPier && quick(inPier)
+  const pierJoints: Joint[] = [g.capital - 0.01, g.capital * 0.5, 0].map(yy => ({ y: yy, x0: g.a - side / 2, x1: g.a + side / 2, width: side, ...(pierLimit && { limit: pierLimit }) }))
 
   // Buttress: stepped, heavier towards the ground.
-  const stages = buttressStages(g)
+  const stages = buttressStages(g), inMass = stages.map(s => massCore(d, s.x1 - s.x0, g.bw)), massLimits = inMass.map(c => c && quick(c)), massWeight = stages.map((s, i) => caseWeight((s.x1 - s.x0) * g.bw, inMass[i], butMat.density) * (s.y1 - s.y0))
   const butDead: Load[] = [
-    ...stages.flatMap(s => slices(s.y0, s.y1, (s.x1 - s.x0) * g.bw * (s.y1 - s.y0) * butMat.density * G, (s.x0 + s.x1) / 2)),
+    ...stages.flatMap((s, i) => slices(s.y0, s.y1, inMass[i] ? massWeight[i] : (s.x1 - s.x0) * g.bw * (s.y1 - s.y0) * butMat.density * G, (s.x0 + s.x1) / 2)),
     { x: stages[stages.length - 1].x1 - 0.9, y: g.buttressTop, fx: 0, fy: ((g.pinnacle * Math.min(g.bw, 1.8) ** 2) / 2.2) * butMat.density * G },
     { x: g.outer + 0.4, y: aisleY, fx: aisleThrust, fy: (aisleW + aisleRoof) / 2 },
+    ...(carries ? [] : flyers.map((f, i) => ({ x: g.outer + 0.5, y: g.tiers[i].y - g.slope * span, fx: 0, fy: f.weight / 2 }))),
   ]
-  const butLoads = (X: number[]): Load[] => [
-    ...flyers.map(({ s, weight }, i) => {
-      const f = X[i + 1], fit = strutFit(s, f), e = s.x.length - 1
+  const butLoads = (F: number[], S: number): Load[] => [
+    ...(S ? [{ x: g.outer, y: linkY, fx: S, fy: 0 }] : []),
+    ...acting.map(({ s, weight }, i) => {
+      const f = F[i], fit = strutFit(s, f), e = s.x.length - 1
       return { x: g.outer + 0.5, y: fit.y0 + fit.q * s.x[e] - s.M[e] / f, fx: f, fy: weight - fit.q * f }
     }),
   ]
   const butJoints: Joint[] = []
   for (let i = 0; i < 18; i++) {
     const yy = g.buttressTop - 1 - ((g.buttressTop - 1) * i) / 17
-    const s = stages.find(t => yy >= t.y0 && yy <= t.y1) ?? stages[0]
-    butJoints.push({ y: yy, x0: s.x0, x1: s.x1, width: g.bw })
+    const s = stages.find(t => yy >= t.y0 && yy <= t.y1) ?? stages[0], limit = massLimits[stages.indexOf(s)]
+    butJoints.push({ y: yy, x0: s.x0, x1: s.x1, width: g.bw, ...(limit && { limit }) })
   }
+  // A core may be slender, so what it bends is reckoned with the lean it already has.
+  const nave0 = naveDead(0), but0 = butDead, above = (list: Load[], y: number) => list.reduce((s, l) => s + (l.y >= y ? l.fy : 0), 0)
+  const lean = steadiness(d, g, { pier: y => above(nave0, y) + (y < g.spring ? halfWeight : 0), mass: y => above(but0, y) }, carries, stages, area), critical = inPier || inMass[0] ? lean : Infinity
 
   // 5. Safe theorem again: vault and flyers may settle on any admissible push, so look for the kindest set,
   // once in still air and once in the storm, and keep the worse of the two.
+  const pushes = acting.map(f => f.range ?? ([f.weight, f.weight] as [number, number]))
   const ranges: [number, number][] = [
     range ? [thrust, Math.max(thrust, Math.min(range[1], thrust * 6))] : [thrust, thrust],
-    ...flyers.map(f => f.range ?? ([f.weight, f.weight] as [number, number])),
+    ...pushes,
     [1e3, 3e5],
+    ...(both ? pushes : []),
+    ...(inPier ? [[-LINK, LINK], [-LINK, LINK]] as [number, number][] : []),
   ]
-  const butAt = resultants(butJoints, butDead)
+  const butAt = resultants(butJoints, butDead, critical), k0 = acting.length, kS = 2 + 2 * k0
   const settle = (wind: number) => {
-    const dead = naveDead(wind), naveAt = resultants(wallJoints, dead), pierAt = resultants(pierJoints, dead)
+    const half = (w: number) => { const dead = naveDead(w); return { wall: resultants(wallJoints, dead, critical), pier: resultants(pierJoints, dead, critical) } }
+    const lee = half(wind), windward = both ? half(wind * facing) : null
+    const stand = (to: typeof lee, H: number, F: number[], T: number, S: number) => { const nl = naveLoads(H, F, T, S), nave = to.wall(nl), pier = to.pier(nl), but = butAt(butLoads(F, S)); return { F, S, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) } }
     const run = (X: number[]) => {
-      const nl = naveLoads(X)
-      const nave = naveAt(nl), pier = pierAt(nl), but = butAt(butLoads(X))
-      return { X, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) }
+      const a = stand(lee, X[0], X.slice(1, 1 + k0), X[1 + k0], inPier ? X[kS] : 0)
+      if (!windward) return { X, ...a }
+      // The vault and the tie pull and push alike on both sides; the flyers of each side answer for themselves.
+      const b = stand(windward, X[0], X.slice(2 + k0, 2 + 2 * k0), X[1 + k0], inPier ? X[kS + 1] : 0), worse = b.score < a.score ? b : a
+      return { X, ...worse }
     }
-    const at = (u: number[]) => run(u.map((t, i) => ranges[i][0] * (ranges[i][1] / ranges[i][0]) ** Math.min(1, Math.max(0, t))))
+    const at = (u: number[]) => run(u.map((v, i) => { const t = Math.min(1, Math.max(0, v)); return tie && i === 1 + k0 ? tie * (2 * t - 1) : inPier && i >= kS ? LINK * (2 * t - 1) : ranges[i][0] * (ranges[i][1] / ranges[i][0]) ** t }))
     let u = ranges.map(() => 0.02), best = at(u)
     const starts = [0.02, 0.3, 0.6]
-    for (const s of ranges.reduce<number[][]>((acc, _, i) => acc.flatMap(a => (i > 2 ? starts.slice(0, 2) : starts).map(t => [...a, t])), [[]])) {
+    if (both) for (const h of starts) for (const f of starts) for (const t of tie ? [0, 0.25, 0.5, 0.75, 1] : starts) for (const l of inPier ? [-0.2, -0.05, 0, 0.05, 0.2] : [0]) { const s = ranges.map((_, i) => (i >= kS ? 0.5 + (i > kS ? -l : l) : i ? (i === 1 + k0 ? t : f) : h)), r = at(s); if (r.score > best.score) { best = r; u = s } }
+    else for (const s of ranges.reduce<number[][]>((acc, _, i) => acc.flatMap(a => (i > 2 ? starts.slice(0, 2) : starts).map(t => [...a, t])), [[]])) {
       const r = at(s); if (r.score > best.score) { best = r; u = s }
     }
     // Seeded random descent: the score has creases that trap a coordinate search.
     let seed = 7, step = 0.2
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1 }
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < (both ? 280 : 420); i++) {
       const t = u.map(v => Math.min(1, Math.max(0, v + rnd() * step))), r = at(t)
       if (r.score > best.score) { best = r; u = t; step = Math.min(0.4, step * 1.5) } else step = Math.max(0.004, step * 0.965)
     }
     return best
   }
   const calm = settle(0), storm = settle(1)
-  const { X, nave, pier, but } = calm.score < storm.score ? calm : storm
-  const F = X.slice(1, -1)
+  const { X, F, nave, pier, but } = calm.score < storm.score ? calm : storm
   const crushOf = (r: { stress: number }[], strength: number) => strength / (Math.max(...r.map(v => v.stress)) / 1e6)
 
+  const bones = d.pierCore === 'steel' ? 'steel' : 'bars', bend = d.pierCore === 'steel' ? 'bends' : 'give way'
   const wallCrush = crushOf(nave, wallMat.strength), wallSafety = Math.min(low(nave), wallCrush), when = storm.score <= calm.score ? 'In the storm' : 'Even in still air'
   add('wall', 'Upper wall', wallSafety,
-    wallSafety < 1 ? (flyers.length ? 'The vault and the wind push the upper wall over before the flyers can hold it.' : 'Nothing props the wall against the push of the vault.') : 'The flyers hold the wall upright against the vault and the wind.',
-    wallCrush < low(nave) ? `The stone of the wall is loaded to ${used(wallSafety)} of what it can bear.` : `${when} the push of the vault bends the load ${used(wallSafety)} of the way to the edge of the wall. At the edge it goes over.`,
-    flyers.length ? 'Raise the top flyer, add a tier, or thicken the wall.' : 'Add flying buttresses.')
+    inWall ? (wallSafety < 1 ? `The ${bones} in the wall ${bend}, and the vault and the wind push it over.` : tie ? 'The column inside the wall and the tie in the roof hold it upright against the vault and the wind.' : 'The column inside the wall holds it upright against the vault and the wind.') : wallSafety < 1 ? (flyers.length && !carries ? 'The flyers are only ornament, and nothing else props the wall against the push of the vault.' : flyers.length ? 'The vault and the wind push the upper wall over before the flyers can hold it.' : 'Nothing props the wall against the push of the vault.') : carries ? 'The flyers hold the wall upright against the vault and the wind.' : 'The wall is thick enough to stand against the vault and the wind by itself.',
+    inWall ? `${when} the column inside the wall is worked to ${used(wallSafety)} of what it can bear.` : wallCrush < low(nave) ? `The stone of the wall is loaded to ${used(wallSafety)} of what it can bear.` : `${when} the push of the vault bends the load ${used(wallSafety)} of the way to the edge of the wall. At the edge it goes over.`,
+    inWall ? 'Thicken the wall or the pier, put more steel in the core, or tie the roof.' : flyers.length && !carries ? 'Let the flyers carry, or put a core in the piers and the wall.' : flyers.length ? 'Raise the top flyer, add a tier, or thicken the wall.' : 'Add flying buttresses.')
 
-  if (flyers.length) {
-    const worstFlyer = Math.min(...flyers.map((f, i) => Math.min(f.safety, f.range ? (2 * f.crush) / F[i] : 0)))
+  if (flyers.length && !carries) {
+    const idle = Math.min(...flyers.map(f => f.safety))
+    add('flyer', 'Flying buttresses', idle, idle < 1 ? 'Even as ornament the flyer is too thin to carry itself across its span.' : 'They are ornament and carry only themselves. The frame inside does their work.', `Carrying itself takes ${used(idle)} of what it can bear.`, 'Deepen the flyers.')
+  } else if (flyers.length) {
+    const worstFlyer = Math.min(...flyers.map((f, i) => (f.at ? f.at(F[i]) : Math.min(f.safety, f.range ? (2 * f.crush) / F[i] : 0))))
     add('flyer', 'Flying buttresses', worstFlyer,
-      worstFlyer < 1 ? 'The flyer is too thin to hold a line of force across its span, even under its own weight.' : 'Each flyer carries its push from wall to buttress inside its depth.',
+      worstFlyer < 1 && d.flyerCore !== 'solid' ? 'The bars in the flyer give way under its push.' : worstFlyer < 1 ? 'The flyer is too thin to hold a line of force across its span, even under its own weight.' : 'Each flyer carries its push from wall to buttress inside its depth.',
       `The line of force only just fits, using ${used(worstFlyer)} of what the flyer can give.`,
       'Deepen the flyers.')
   }
 
   const butStable = low(but), butCrush = crushOf(but, butMat.strength), butSafety = Math.min(butStable, butCrush)
   add('buttress', 'Buttress', butSafety,
-    butSafety < 1 ? (d.buttressStone === 'oak' ? 'Oak weighs a third of stone. It has too little weight to turn the push down into the ground.' : 'The push leaves the outer face, so the buttress tips outward.') : 'Its weight turns the push of the flyers down into the ground.',
-    butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
-    d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
+    inMass[0] ? (butSafety < 1 ? 'The bars in its core give way, and it bends outward.' : carries ? 'The core inside carries the push of the flyers down into the ground.' : 'The core inside has only the aisle to hold.') : butSafety < 1 ? (d.buttressStone === 'oak' ? 'Oak weighs a third of stone. It has too little weight to turn the push down into the ground.' : 'The push leaves the outer face, so the buttress tips outward.') : carries ? 'Its weight turns the push of the flyers down into the ground.' : 'It has only the aisle to hold.',
+    inMass[0] ? `${when} its core is worked to ${used(butSafety)} of what it can bear.` : butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
+    inMass[0] ? 'Make it deeper, or put more steel in its core.' : d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
 
-  const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), pierSafety = Math.min(pierCrush, pierStable)
+  const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), bows = inPier ? Infinity : lean / 2, pierSafety = Math.min(pierCrush, pierStable, bows)
   add('pier', 'Nave pier', pierSafety,
-    pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
-    pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
-    !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
+    inPier ? (pierSafety < 1 ? `The ${bones} in its core ${bend} under the load and the bending together.` : `The core carries the church. The ${d.pierStone === 'oak' ? 'oak' : 'stone'} round it carries nothing but its own weight.`) : bows <= pierSafety && pierSafety < 1 ? 'It is so tall for its thickness that it bows under the load and folds.' : pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
+    inPier ? `${when} its core is worked to ${used(pierSafety)} of what it can bear.` : bows <= pierSafety ? `It is so slender that it is ${used(pierSafety)} of the way to bowing out of line.` : pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
+    inPier ? 'Make the pier thicker, or put more steel in its core.' : !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
 
   const soil = SOILS[d.soil], pierLoad = pier[2].n
   const footing = (load: number, across: number, along: number, off: number) => load / (Math.max(0.2, across * d.footingSpread - 2 * off) * Math.min(g.L, along * d.footingSpread)) / 1000
@@ -258,7 +297,11 @@ export function analyse(d: BayDesign): Analysis {
   const press = Math.max(
     footing(pierLoad, side * 1.6, side * 1.6, Math.abs(pier[2].x - g.a)),
     footing(butBase.n, bs.x1 - bs.x0, g.bw, Math.abs(butBase.x - (bs.x0 + bs.x1) / 2)))
-  add('ground', 'Ground', soil.bearing / press,
+  const piles = d.foundation === 'piles' ? onPiles(d, g, [[pierLoad, pier[2].x], [butBase.n, butBase.x]]) : null
+  if (piles) add('ground', 'Ground', piles.safety,
+    piles.safety < 1 ? `The piles press harder than ${soil.name.toLowerCase()} can grip them, and they sink.` : `${piles.count} piles under each side of a bay carry it down into the ${soil.name.toLowerCase()}.`,
+    `The piles are loaded to ${used(piles.safety)} of what they can bear in ${soil.name.toLowerCase()}, so some sinking is likely.`, 'Make the church lighter, or build on firmer ground.')
+  else add('ground', 'Ground', soil.bearing / press,
     soil.bearing < press ? `${soil.name} cannot carry this. The foundations sink unevenly and the building tears.` : `${soil.name} carries the foundations.`,
     `The foundations press on it with ${used(soil.bearing / press)} of what ${soil.name.toLowerCase()} can carry, so some sinking is likely.`,
     'Spread the footings wider, or build on firmer ground.')
@@ -266,7 +309,7 @@ export function analyse(d: BayDesign): Analysis {
   // Lines for the drawing.
   const find = (p: PartId) => checks.find(c => c.part === p)?.status ?? 'fails'
   lines.push({ part: 'vault', status: find('vault'), points: strip.x.map((px, i) => [px, crownFit(strip, X[0]).y0 - strip.M[i] / X[0]] as [number, number]) })
-  flyers.forEach((f, i) => {
+  acting.forEach((f, i) => {
     const push = F[i] ?? f.weight, fit = strutFit(f.s, push)
     lines.push({ part: 'flyer', status: find('flyer'), points: f.s.x.map((px, j) => [g.flyX0 + px, fit.y0 + fit.q * px - f.s.M[j] / push]) })
   })
@@ -274,16 +317,28 @@ export function analyse(d: BayDesign): Analysis {
   lines.push({ part: 'buttress', status: find('buttress'), points: but.map(r => [clamp(r.x, g.a, g.outer + g.bd * 1.6), r.j.y]) })
   lines.push({ part: 'pier', status: statusOf(Math.min(wallSafety, pierSafety)), points: [...nave, ...pier].map(r => [clamp(r.x, g.a - 4, g.a + 5), r.j.y]) })
 
-  const vaultCrush = vaultMat.strength / vaultStress
+  // Outlines of what stands inside, for the section.
+  const slab = (kind: Analysis['within'][number]['kind'], x0: number, x1: number, y0: number, y1: number) => within.push({ kind, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] })
+  const heart = (c: Core, x: number, y0: number, y1: number) => { const steel = c.mat.kind === 'steel', w = c.cut.d / 2, t = c.cut.wall; if (steel) { slab('steel', x - w, x - w + t, y0, y1); slab('steel', x + w - t, x + w, y0, y1) } else slab('concrete', x - w, x + w, y0, y1) }
+  if (inPier) heart(inPier, g.a, 0, g.capital)
+  if (inWall) heart(inWall, g.a + 0.25, g.capital, g.wallTop)
+  stages.forEach((s, i) => { const c = inMass[i]; if (c) heart(c, (s.x0 + s.x1) / 2, s.y0, s.y1) })
+  const band = (xs: number[], lo: (i: number) => number, hi: (i: number) => number) => within.push({ kind: 'concrete', points: [...xs.map((v, i) => [v, lo(i)] as [number, number]), ...xs.map((v, i) => [v, hi(i)] as [number, number]).reverse()] })
+  if (barredVault) band(strip.x, i => strip.lo[i] + m(d.facing), i => strip.hi[i])
+  if (d.flyerCore !== 'solid') for (const f of flyers) band(f.s.x.map(v => g.flyX0 + v), i => f.s.lo[i] + m(d.facing), i => f.s.hi[i] - m(d.facing))
+  if (tie) slab(d.roofFrame === 'steel' ? 'steel' : 'timber', 0, g.a + g.tw / 2, g.wallTop + 0.05, g.wallTop + (d.roofFrame === 'steel' ? 0.2 : 0.6))
+  if (piles) { slab('concrete', g.a - g.D, g.outer + g.bd, -1.7, -0.2); for (const v of piles.xs) slab('pile', v - PILE.d / 2, v + PILE.d / 2, -PILE.long, -1.7) }
+
+  const vaultCrush = barredVault ? Infinity : vaultMat.strength / vaultStress
   if (vaultCrush < vaultSafety) { const c = checks[0]; c.safety = vaultCrush; c.status = statusOf(vaultCrush); if (vaultCrush < 1) c.why = 'The thrust crushes the ribs.'; else if (vaultCrush < 1.5) c.why = `The ribs are loaded to ${used(vaultCrush)} of what they can bear.` }
   const worst = checks.reduce((p, c) => (c.safety < p.safety ? c : p))
-  const butMass = stages.reduce((s, t) => s + (t.x1 - t.x0) * g.bw * (t.y1 - t.y0) * butMat.density, 0) / 1000
+  const butMass = stages.reduce((s, t, i) => s + (inMass[i] ? massWeight[i] / G : (t.x1 - t.x0) * g.bw * (t.y1 - t.y0) * butMat.density), 0) / 1000
   const flyMass = flyers.reduce((s, f) => s + f.weight, 0) / G / 1000
   return {
-    checks, lines, worst, safety: worst.safety, status: worst.status,
+    checks, lines, within, worst, safety: worst.safety, status: worst.status,
     figures: {
       vaultThrust: thrust / 1000, pierStress: Math.max(...pier.map(r => r.n / area)) / 1e6, pierLoad: pierLoad / 1000, buttressMass: butMass,
-      bayMass: 2 * (pierLoad / G / 1000 + butMass + flyMass + (aisleW + aisleRoof) / 2 / G / 1000), windPerBay: windTotal / G / 1000,
+      lean, bayMass: 2 * (pierLoad / G / 1000 + butMass + flyMass + (aisleW + aisleRoof) / 2 / G / 1000), windPerBay: windTotal / G / 1000,
     },
   }
 }

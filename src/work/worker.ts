@@ -5,11 +5,12 @@ import type { Scope } from '../build/church'
 import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
 import { analyse, type PartId } from '../structure/analyse'
 import { analyseChurch, bellsIn } from '../structure/church'
+import { reach } from '../structure/reach'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
 import { paintSurface } from '../view/surfaces'
 import { paintWindow } from '../view/glass'
-import type { BayDesign } from '../model/params'
+import { SOLID, type BayDesign } from '../model/params'
 import type { TraceryPlan } from '../build/shapes'
 import type { SurfaceId } from '../build/stone'
 
@@ -23,6 +24,7 @@ export const jobs = {
   double: (d: BayDesign, scope: Scope, bays: number) => { const s = packDouble(d, scope, bays); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
   forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? analyseChurch(d, bellsIn(d, belfry)) : analyse(d), []] as const,
   repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => analyseChurch(x, bellsIn(x, belfry)) : analyse), []] as const,
+  reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const bells = scope === 'church' ? bellsIn(d, belfry) : [], judge = scope === 'church' ? (x: BayDesign) => analyseChurch(x, bells) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   surface: (id: SurfaceId) => { const s = paintSurface(id); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },

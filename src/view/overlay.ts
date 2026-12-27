@@ -87,6 +87,20 @@ export function thrustLines(a: Analysis, z = 0, width = 3) {
   return group
 }
 
+const INSIDE = { concrete: '#5f9bd0', steel: '#ff8a4c', timber: '#c98f4e', pile: '#5f9bd0' } as const, paints = new Map<string, THREE.MeshBasicNodeMaterial>()
+/** What stands inside the stone, laid over the section on both sides of the church. */
+export function withinShapes(a: Analysis, z = 0) {
+  const group = new THREE.Group()
+  for (const kind of ['concrete', 'steel', 'timber', 'pile'] as const) {
+    const edge: number[] = [], shapes: THREE.Shape[] = []
+    for (const w of a.within) if (w.kind === kind) for (const k of [1, -1]) { const p = w.points.map(([x, y]) => new THREE.Vector2(x * k, y)); shapes.push(new THREE.Shape(p)); edge.push(...run([...p, p[0]].map(v => [v.x, v.y, z] as V))) }
+    if (!shapes.length) continue
+    const paint = paints.get(kind) ?? new THREE.MeshBasicNodeMaterial({ color: INSIDE[kind], transparent: true, opacity: kind === 'steel' ? 0.9 : kind === 'pile' ? 0.35 : 0.5, depthTest: false, side: THREE.DoubleSide }); paints.set(kind, paint)
+    const fill = new THREE.Mesh(new THREE.ShapeGeometry(shapes).translate(0, 0, z), paint); fill.frustumCulled = false; group.add(fill, lines(edge, INSIDE[kind], 1.4, 0.95))
+  }
+  return group
+}
+
 /** Vault ribs seen from below, dashed on the plan as a mason would draw them. */
 export function ribLines(shape: Shape) {
   const g = shape.dims, l = shape.plan, y = g.H + 59, h = g.L / 2, xo = g.a + g.tw / 2, x1 = xo + 2 * g.aisleHalf, pos: number[] = []
