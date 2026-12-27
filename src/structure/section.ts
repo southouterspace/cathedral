@@ -1,4 +1,4 @@
-import { REBAR, type Material } from './materials'
+import { REBAR, type Material } from './hidden.materials'
 
 /** What a cut through a member shows. Round ones are solid when `wall` is 0. Metres. */
 export interface Cut {

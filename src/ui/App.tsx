@@ -16,7 +16,6 @@ import { BelfryPanel } from '../belfry/BelfryPanel'
 import { flag } from '../flags'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
-import type { Built } from '../build/modern'
 import { moveKnot, type Knot } from '../model/figure'
 import { KINDS, readDrawn, writeDrawn, type Drawn, type Kind } from '../model/compass'
 import { ownOf, patchOf, withPatch, type Own } from '../model/own'
@@ -36,7 +35,6 @@ import { Models } from './Models'
 import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
 import { Meanings } from './Meanings'
-import { ModernFoot, ModernParts, ModernSide, useModern } from './Modern'
 
 const MosaicSide = lazy(() => import('./MosaicSide'))
 const VIEWS: { id: View; name: string }[] = [
@@ -73,7 +71,7 @@ export default function App() {
   const sort = view === 'model' ? 'solid' : 'drawn', overlays = shown[sort], setOverlays = (f: (o: typeof overlays) => typeof overlays) => setShown(s => ({ ...s, [sort]: f(s[sort]) }))
   const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: flag('church') ? 17.5 : 15 })
   const [bays, setBays] = useState(5)
-  const [scope, setScope] = useState<Scope>(() => (flag('modern') && saved.modern ? 'modern' : flag('church') ? 'church' : 'bay'))
+  const [scope, setScope] = useState<Scope>(() => (flag('church') ? 'church' : 'bay'))
   const [light, setLight] = useState(1)
   const [locked, setLocked] = useState(false)
   const [ready, setReady] = useState<'wait' | 'yes' | 'nogpu'>('wait')
@@ -87,14 +85,12 @@ export default function App() {
   const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
-  const isModern = scope === 'modern', modern = useModern(isModern, saved.modern, viewer, ready === 'yes', setNotice, toModel)
-  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, modern: modern.saved }), [chosen, mosaic, modern.saved])
+  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined }), [chosen, mosaic])
 
-  const pickModern = useRef(modern.pick); useEffect(() => { pickModern.current = modern.pick })
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : sectionOf[p])); pickModern.current(p) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : sectionOf[p])) } }
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
@@ -103,36 +99,35 @@ export default function App() {
     return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
   }, [change])
 
-  const built = useMemo<Built>(() => (isModern ? { ...design, modern: modern.design } : design), [design, isModern, modern.design])
   // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
     if (ready !== 'yes') return
-    const a = requestAnimationFrame(() => { viewer.current?.setScope(scope, built); viewer.current?.setDesign(built) })
+    const a = requestAnimationFrame(() => { viewer.current?.setScope(scope, design); viewer.current?.setDesign(design) })
     return () => cancelAnimationFrame(a)
-  }, [built, scope, ready])
+  }, [design, scope, ready])
   const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
-  const laying = section === 'mosaic' && !isModern
-  useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(isModern ? [] : mosaic, !isModern && (laying || mosaic.length > 0)) } }, [mosaic, laying, ready, isModern])
+  const laying = section === 'mosaic'
+  useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(mosaic, laying || mosaic.length > 0) } }, [mosaic, laying, ready])
   const bellsound = useBells(section === 'belfry')
   const statics = useRef<((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => void) | null>(null), mason = useRef<Hand | null>(null)
   useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => h.run('forces', a.d, a.scope, a.belfry), setAnalysis); return () => h.end() }, [])
-  useEffect(() => { if (scope !== 'modern') statics.current?.({ d: design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging])
+  useEffect(() => { statics.current?.({ d: design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging])
   useEffect(() => { const t = setTimeout(() => save({ design, versions, ...extras }), 300); return () => clearTimeout(t) }, [design, versions, extras])
-  useEffect(() => { if (ready === 'yes' && !isModern) viewer.current?.setAnalysis(analysis) }, [analysis, ready, isModern])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setTime(time) }, [time, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setBays(bays) }, [bays, ready])
-  useEffect(() => { if (ready === 'yes') !isModern && viewer.current?.select(partOf[section] ?? null) }, [section, ready, isModern])
+  useEffect(() => { if (ready === 'yes') viewer.current?.select(partOf[section] ?? null) }, [section, ready])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
 
   /** For changes that do not come from the dials, which must then be redrawn. */
   const replace = useCallback((p: Partial<BayDesign>) => { change(p); setRevision(r => r + 1) }, [change])
 
   /** Choices for the one part that was singled out. */
-  const drawn = useMemo(() => readDrawn(design.drawn), [design.drawn]), draws = isDrawing(view) && !isModern
+  const drawn = useMemo(() => readDrawn(design.drawn), [design.drawn]), draws = isDrawing(view)
   const redraw = (list: Drawn[]) => change({ drawn: writeDrawn(list) })
   useEffect(() => { if (ready === 'yes') { viewer.current!.setTool(draws ? tool : null); viewer.current!.onDrawn = d => change({ drawn: writeDrawn([...readDrawn(latestDesign.current.drawn), d]) }) } }, [tool, draws, ready, change])
   const shapeOne = (p: Partial<BayDesign>) => { if (part) change({ own: withPatch(latestDesign.current, part, p) }) }
@@ -180,10 +175,10 @@ export default function App() {
     } catch (e) { console.error(e); setNotice('The fix could not be worked out.') } finally { setMending(false) }
   }
   const mendedNow = mended && JSON.stringify(mended.after) === JSON.stringify(design) ? mended : null
-  const fallen = isModern ? !!modern.tested?.fell : !!verdict?.fell
+  const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
-  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); if (x.modern) modern.replace(x.modern) }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []) }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
@@ -203,7 +198,7 @@ export default function App() {
         </SegmentedControl>
         <div className="row">
           <button onClick={() => setRendering(true)} disabled={ready !== 'yes' || isDrawing(view) || view === 'wire' || fallen} title={isDrawing(view) || view === 'wire' ? 'Switch to Model or Walk to render' : undefined}>Render</button>
-          <button className="primary" onClick={isModern ? modern.test : test} disabled={ready !== 'yes' || fallen}>Test</button>
+          <button className="primary" onClick={test} disabled={ready !== 'yes' || fallen}>Test</button>
         </div>
       </header>
 
@@ -213,11 +208,10 @@ export default function App() {
       </SegmentedControl></div>}
 
       <aside className="panel left">
-        {flag('church') && <SegmentedControl value={scope} onValueChange={v => { if (!v) return; if (fallen) { rebuild(); modern.rebuild() } setScope(v as Scope); if (v === 'bay' && SECTIONS.find(s => s.id === section)?.church) setSection('bay') }} aria-label="How much to build">
+        {flag('church') && <SegmentedControl value={scope} onValueChange={v => { if (!v) return; if (fallen) rebuild(); setScope(v as Scope); if (v === 'bay' && SECTIONS.find(s => s.id === section)?.church) setSection('bay') }} aria-label="How much to build">
           <SegmentedControlIndicator />
-          {flag('modern') ? <><SegmentedControlItem value="church">Gothic</SegmentedControlItem><SegmentedControlItem value="modern">Modern</SegmentedControlItem><SegmentedControlItem value="bay">Bays</SegmentedControlItem></> : <><SegmentedControlItem value="church">Whole church</SegmentedControlItem><SegmentedControlItem value="bay">Bays alone</SegmentedControlItem></>}
+          <SegmentedControlItem value="church">Whole church</SegmentedControlItem><SegmentedControlItem value="bay">Bays alone</SegmentedControlItem>
         </SegmentedControl>}
-        {isModern ? <ModernParts m={modern} onHome={() => viewer.current?.anew()} /> : <>
         <Field>
           <FieldLabel>Start from</FieldLabel>
           <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.anew() } }}>
@@ -238,7 +232,6 @@ export default function App() {
             {tool ? <p className="fact">Press for the middle and draw outwards. It settles on the lines of the church.</p> : drawn.length > 0 && <p className="fact">Drag any gold line onto your figure and it will hold there.</p>}</div>}
           <label><Switch checked={overlays.forces} onCheckedChange={forces => setOverlays(o => ({ ...o, forces }))} />Lines of thrust</label>
         </div>
-        </>}
         <div className="files">
           <button onClick={keep}>Save version</button>
           <button onClick={() => setComparing(true)} disabled={!versions.length}>Compare{versions.length ? ` (${versions.length})` : ''}</button>
@@ -249,7 +242,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {isModern ? <ModernSide m={modern} time={time} onTime={setTime} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />
@@ -266,7 +259,7 @@ export default function App() {
         </>}
       </aside>
 
-      {isModern ? <ModernFoot m={modern} /> : <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
+      <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
         {verdict ? <>
           <div><b>{verdict.fell ? `It fell. ${verdict.analysis.worst.label} gave way first.` : verdict.analysis.status === 'risk' ? 'It stands, but only just.' : 'It stands.'}</b><p>{verdict.fell || verdict.analysis.status === 'risk' ? `${verdict.analysis.worst.why} ${verdict.analysis.worst.fix}` : `Its own weight and a storm of ${design.wind} km/h pass safely to the ground. The least margin is ${margin(verdict.analysis.safety)}, in: ${verdict.analysis.worst.label.toLowerCase()}.`}</p></div>
           <div className="row">{verdict.analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button></div>
@@ -277,7 +270,7 @@ export default function App() {
           <div><b><i data-status={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}</b><p>{analysis.status === 'stands' ? 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.' : `${analysis.worst.why} ${analysis.worst.fix}`}</p></div>
           <div className="row">{analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button></div>
         </>}
-      </footer>}
+      </footer>
 
       {view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} ring={ring} />}
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}

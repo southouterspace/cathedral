@@ -7,8 +7,8 @@ import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from './church'
 import { belfryTowers } from './front'
 import type { Part } from './pieces'
-import { baseOf, toGeometry, type Shape } from './pack'
-import { kindOf, partOfKind } from './stone'
+import { baseOf } from './pack'
+import { kindOf } from './stone'
 
 /** What loses its support when a part gives way, and how long after the first crack it goes. */
 const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
@@ -92,24 +92,6 @@ interface Broken { pos: Float32Array; nor: Float32Array; uv: Float32Array; chunk
 export type Rubble = Broken & { kind: Float32Array }
 export interface Wreck { stone: Record<string, Rubble | undefined>; glass: Record<string, Rubble | undefined>; transfer: ArrayBuffer[] }
 
-/** A church of modern make, broken. It all hangs together, so it all comes down, and what carried it goes first. */
-export function shatterShape(s: Shape): Wreck {
-  const out: Wreck = { stone: {}, glass: {}, transfer: [] }
-  for (const name of Object.keys(s.places)) {
-    if (name === 'fittings' || name === 'benches') continue
-    for (const k of ['stone', 'glass'] as const) {
-      const p = s[k][name]; if (!p) continue
-      // Every corner keeps the kind of the stone it came from: pieces are parted by kind before they are broken.
-      const kinds = new Map<number, number[]>(); for (let t = 0; t < p.idx.length; t += 3) { const c = p.kind[p.idx[t]]; (kinds.get(c) ?? kinds.set(c, []).get(c)!).push(p.idx[t], p.idx[t + 1], p.idx[t + 2]) }
-      const list = [...kinds].map(([kind, idx]) => {
-        const g = toGeometry({ ...p, idx: new Uint32Array(idx) }), part = k === 'glass' ? 'window' : partOfKind(kind)
-        return { kind, b: part === 'floor' ? stand(g) : shatter(g, k === 'glass' ? 0.5 : part === 'pier' || part === 'crossing' ? 0 : part === 'tower' || part === 'spire' ? 0.4 : 0.6, k === 'stone', name === 'tower' ? 3 : 1.6) }
-      })
-      out[k][name] = join(list, out)
-    }
-  }
-  return out
-}
 const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
     const total = list.reduce((s, x) => s + x.b.tag.length, 0)
     const r: Rubble = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), uv: new Float32Array(total * 2), chunk: new Float32Array(total * 4), seed: new Float32Array(total * 4), tag: new Float32Array(total), kind: new Float32Array(total) }

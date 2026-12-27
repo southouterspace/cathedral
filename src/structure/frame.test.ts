@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { solver, type Frame, type V3 } from './frame'
 import { box, margin, props, round } from './section'
-import { MODERN } from './materials'
+import { MODERN } from './hidden.materials'
 
 const E = 210e9, cut = round(0.4, { wall: 0.012 }), { A, I } = props(cut)
 /** A straight mast of n pieces, held at its foot. */

@@ -10,3 +10,7 @@ test('bad files are refused, and bad values are repaired', () => {
   const d = readDesign({ ...DEFAULT, soil: 'custard', naveSpan: Infinity, lights: 1e9 })!
   expect(d.soil).toBe('gravel'); expect(d.naveSpan).toBe(DEFAULT.naveSpan); expect(d.lights).toBe(12)
 })
+test('a file saved with one of the old modern churches opens as its traditional design', () => {
+  const back = fromFile(JSON.stringify({ name: 'Old', design: DEFAULT, modern: { structure: 'hall' } }))
+  expect(back).toEqual({ name: 'Old', design: DEFAULT })
+})

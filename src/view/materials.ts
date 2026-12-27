@@ -24,19 +24,10 @@ export class GlassLight {
   gathering: N = uniform(0)
   /** Every picture in every window, one layer each. */
   stack = (() => { const t = new THREE.DataArrayTexture(new Uint8Array([70, 80, 120, 255]), 1, 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t })()
-  /** For modern glass: half the width and the height over which its colour runs, and 1 to turn it on. */
-  field: N = uniform(new THREE.Vector3(10, 30, 0))
   /** The colour of the pane being drawn. Its layer is written in the glass itself, and turned by the place it stands in. */
   pane: N = (() => {
     const code = round(varying(attribute('kind', 'float'))).toInt(), base = code.shiftRight(14), rest = code.bitAnd(16383), count = max(rest.shiftRight(7), 1), pick = round(varying(attribute('pick', 'float'))).toInt()
-    const sheet = texture(this.stack, uv()).depth(base.add(rest.bitAnd(127).add(pick).mod(count)))
-    // A modern window has no picture. Cool glass stands to the north and warm to the south, and all of it pales as it rises.
-    const p = positionWorld, wave = sin(p.z.mul(0.11).add(sin(p.y.mul(0.17)).mul(1.3))).mul(0.5).add(0.5), warm = smoothstep(-0.22, 0.22, p.x.div(this.field.x).add(wave.sub(0.5).mul(0.16)))
-    const cool = mix(vec3(0.02, 0.1, 0.72), vec3(0.03, 0.5, 0.42), wave), hot = mix(vec3(0.85, 0.05, 0.03), vec3(1, 0.42, 0.04), wave), high = smoothstep(0.35, 1.05, p.y.div(this.field.y))
-    // Over the crossing, higher than the nave, it turns to gold.
-    const crown = smoothstep(0.98, 1.03, p.y.div(this.field.y)).mul(smoothstep(0.62, 0.55, max(p.x.abs(), p.z.abs()).div(this.field.x)))
-    const hue = mix(mix(mix(cool, hot, warm), mix(vec3(0.5, 0.72, 0.86), vec3(1, 0.86, 0.52), warm), high.mul(0.85)), vec3(1, 0.6, 0.16), crown)
-    return vec4(sheet.rgb.mul(mix(vec3(1), hue, this.field.z)), 1)
+    return texture(this.stack, uv()).depth(base.add(rest.bitAnd(127).add(pick).mod(count)))
   })()
   stain = new Stain(4096, this.pane.rgb)
   tint = this.stain.tint
@@ -64,31 +55,21 @@ export class Indoors {
   private reach: N = uniform(new THREE.Vector4(20, 20, 0, 0))
   /** Middle of the apse, and the outer edge of the walk round it. z: radius to the chapels' far wall. */
   private apse: N = uniform(new THREE.Vector4(0, 0, 0, 0))
-  /** How a hall draws in as it rises. x is 0 where the walls stand straight. */
-  private bow: N = uniform(new THREE.Vector2(0, 1))
-  /** Half the width and the height of a crossing that outgrows its arms. */
-  private cross: N = uniform(new THREE.Vector2(0, 0))
-  /** Half width of the arms with their aisles, 0 where they have none. */
-  private arm: N = uniform(0)
   set(s: Shape) {
-    const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35 + (s.wall ?? 0) * 0.8
+    const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
-    this.arm.value = s.bare ? 0 : g.outer + 0.2
-    this.bow.value.set(...(s.bow ?? [0, 1])); this.cross.value.set(s.cross ? s.cross[0] + 0.1 : 0, s.cross ? s.cross[1] + 0.2 : 0)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.far - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
   }
   at = (p: N): N => Fn(() => {
     const s = this.size, r = this.reach, x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
-    const lid = this.bow.x.greaterThan(0).select(s.z.mul(x.div(s.x).min(1).pow(this.bow.x.max(0.1)).oneMinus().pow(this.bow.y)), s.z)
-    const high = p.y.lessThan(lid).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(this.arm).and(across)))
+    const high = p.y.lessThan(s.z).and(x.lessThan(s.x).and(along).or(z.lessThan(s.x).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
     const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
     const round = behind.and(d.lessThan(s.x).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
     // Chapels open one to each side of the apse.
     const a = q.y.negate().atan(q.x), step = this.apse.w.mul(2), off = a.div(step).fract().sub(0.5).mul(step), mid = this.apse.y.add(this.apse.z).mul(0.5), wide = d.mul(sin(off)), deep = d.mul(cos(off))
     const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
-    const middle = x.max(z).lessThan(this.cross.x).and(p.y.lessThan(this.cross.y))
-    return high.or(low).or(round).or(chapel).or(middle).select(float(1), float(0))
+    return high.or(low).or(round).or(chapel).select(float(1), float(0))
   })()
 }
 
@@ -112,7 +93,7 @@ const falling = Fn(() => {
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
-const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', porphyry: '#cda79b' }
+const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236' }
 const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[t as keyof typeof MATERIALS].tone)
 /** Average squared albedo of each surface, for light that has already lost its detail. */
 const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }

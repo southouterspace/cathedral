@@ -17,9 +17,7 @@ import { PARTS } from '../build/stone'
 import type { BayDesign } from '../model/params'
 import { readDrawn, settle, type Drawn, type Kind, type Paper } from '../model/compass'
 import type { Own } from '../model/own'
-import type { Built } from '../build/modern'
 import type { TraceryPlan } from '../build/shapes'
-import type { ModernAnalysis, ModernPart } from '../modern/analyse'
 import type { Placement } from '../mosaic/library'
 import type { Tiles } from './tiles'
 import type { Analysis, PartId } from '../structure/analyse'
@@ -103,7 +101,7 @@ export class Viewer {
   private orbit!: OrbitControls
   private drawOrbit!: OrbitControls
   private design!: BayDesign
-  private analysis?: Analysis | ModernAnalysis
+  private analysis?: Analysis
   private bays = 5
   private selected: Part | null = null
   private pipes = new Map<string, THREE.RenderPipeline>()
@@ -188,9 +186,9 @@ export class Viewer {
   /** True once the stone has its texture. */
   ready = false
   /** The bay is carved on another thread; the newest design always wins. */
-  private shape = latest((a: { d: Built; scope: Scope; bays: number; belfry: BelfryDesign | null }) => this.smith.run('shape', a.d, a.scope, a.bays, a.belfry), (s, a) => this.show(s, a.d))
+  private shape = latest((a: { d: BayDesign; scope: Scope; bays: number; belfry: BelfryDesign | null }) => this.smith.run('shape', a.d, a.scope, a.bays, a.belfry), (s, a) => this.show(s, a.d))
   private asked?: BayDesign
-  setDesign(d: Built, whole = false) {
+  setDesign(d: BayDesign, whole = false) {
     this.asked = d
     // A change of saints needs no new stone.
     if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); this.lines(); this.invalidate(); return }
@@ -234,7 +232,7 @@ export class Viewer {
     this.reset()
     this.design = d; this.bay = shape; this.wreck = null
     this.muster(shape)
-    this.materials.glass.field.value.set(shape.dims.outer, shape.dims.H, shape.scope === 'modern' ? 1 : 0); this.materials.indoors.set(shape); const room = this.space(); if (room) this.onSpace?.(room)
+    this.materials.indoors.set(shape); const room = this.space(); if (room) this.onSpace?.(room)
     if (this.led) this.led.list = (this.led.kind === 'way' ? way : tale)(shape)
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
@@ -301,11 +299,11 @@ export class Viewer {
     G.room(total)
     const jobs = Object.entries(s.windows).flatMap(([pane, plan]) => Array.from({ length: s.sheets[pane].count }, (_, i) => {
       const pictures = picturesFor(s, pane, i), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
-      return { layer: s.sheets[pane].base + i, plan: plan as TraceryPlan | null, seed: s.sheets[pane].base + i * 3 + 3, pictures, key }
-    })).concat(Array.from({ length: s.sheets.hue?.count ?? 0 }, (_, i) => ({ layer: i, plan: null, seed: i + 1, pictures: [], key: `hue ${i}` }))).filter(j => this.painted[j.layer] !== j.key)
+      return { layer: s.sheets[pane].base + i, plan: plan as TraceryPlan, seed: s.sheets[pane].base + i * 3 + 3, pictures, key }
+    })).filter(j => this.painted[j.layer] !== j.key)
     if (!jobs.length) return
     // Two pairs of hands: the light has first call on neither.
-    const work = async (h: Hand) => { for (let j = jobs.shift(); j; j = jobs.shift()) { const data = await (j.plan ? h.run('window', j.plan, kind, j.seed, j.pictures) : h.run('hue', j.seed)); if (this.bay !== s) return; G.paint(j.layer, data); this.painted[j.layer] = j.key; this.stained = false; this.invalidate(3) } }
+    const work = async (h: Hand) => { for (let j = jobs.shift(); j; j = jobs.shift()) { const data = await h.run('window', j.plan, kind, j.seed, j.pictures); if (this.bay !== s) return; G.paint(j.layer, data); this.painted[j.layer] = j.key; this.stained = false; this.invalidate(3) } }
     this.painting = true
     try { await Promise.all([this.painter, this.glazier].map(work)) } finally { this.painting = false }
     this.relight(300)
@@ -317,7 +315,7 @@ export class Viewer {
   private windows() { this.paintGlass(this.bay!) }
 
   /** What is shown, and the design to show it with. */
-  setScope(s: Scope, d: Built) { if (s === this.scope) return; this.scope = s; this.framed.clear(); this.settled = false; this.reset(); this.setDesign(d, true) }
+  setScope(s: Scope, d: BayDesign) { if (s === this.scope) return; this.scope = s; this.framed.clear(); this.settled = false; this.reset(); this.setDesign(d, true) }
   /** Whether the walker has been put at the door. */
   private settled = false
   setBays(n: number) { if (n === this.bays) return; this.bays = n; if (this.scope === 'bay' && this.asked) { this.framed.clear(); this.setDesign(this.asked, true) } }
@@ -348,9 +346,9 @@ export class Viewer {
     ;(this.scene as N).backgroundNode = drawing || wire ? null : this.heaven?.node ?? null
   }
 
-  setAnalysis(a: Analysis | ModernAnalysis) {
+  setAnalysis(a: Analysis) {
     this.analysis = a; this.lines(); this.paint(); this.invalidate()
-    clearTimeout(this.omen); if (a.status === 'fails' && this.scope !== 'modern') this.omen = setTimeout(() => this.foresee(a.worst.part as PartId), 400)
+    clearTimeout(this.omen); if (a.status === 'fails') this.omen = setTimeout(() => this.foresee(a.worst.part), 400)
   }
   private omen?: ReturnType<typeof setTimeout>
   /** Points out some parts, and the outlines that the given choices shape. */
@@ -373,7 +371,7 @@ export class Viewer {
   setOverlays(o: { forces: boolean; geometry: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
-    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId | ModernPart, Part> = { column: 'pier', branch: 'pier', arch: 'vault', glass: 'window', sway: 'wall', motion: 'tower', ornament: 'flyer', vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire' }
+    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
       const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)
@@ -384,16 +382,15 @@ export class Viewer {
   private lines() {
     for (const c of [...this.overlay.children]) disposeGroup(c)
     if (!this.bay || this.crash) return
-    if (this.hint?.keys.length && this.bay.scope !== 'modern') { const t = traceLines(this.bay, this.hint.keys, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
+    if (this.hint?.keys.length) { const t = traceLines(this.bay, this.hint.keys, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
     if (this.view === 'walk') return
     this.frameSole()
     const g = this.bay.dims, plan = this.view === 'plan', z = this.front, church = this.bay.scope !== 'bay'
-    if (this.scope === 'modern' || this.bay.scope === 'modern') return
     if (this.showGeometry && church && plan) this.overlay.add(planLines(this.bay.plan))
     if (this.showGeometry) this.overlay.add(geometryLines(this.design, g, this.sheet, z, this.reach, this.held?.guide.id ?? this.under ?? this.hint?.keys.find(k => k.startsWith('figure'))))
     if (isDrawing(this.view)) this.overlay.add(drawnLines(readDrawn(this.design.drawn), g, this.sheet as Paper, z, this.draft))
     if (plan) this.overlay.add(ribLines(this.bay))
-    if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis as Analysis, z, this.view === 'section' ? 3.2 : 2.6))
+    if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
 
   /** The sheet that the figure is drawn on, and how far forward it stands. */
@@ -469,8 +466,8 @@ export class Viewer {
     if (this.view !== 'walk' || !this.bay || this.crash || this.lit || this.painting || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
-      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', tall = this.bay.cross?.[1] ?? 0, h = Math.max(g.H, tall), w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
-      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church && !tall ? 8 : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
+      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', h = g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
+      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church ? Math.max(8, Math.min(12, Math.round(h / 6))) : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
       const k = `${w.toFixed(2)}|${h.toFixed(2)}|${l.toFixed(2)}`
       if (!this.grid || this.grid.userData.k !== k) {
         this.grid?.removeFromParent(); this.grid?.dispose()
@@ -846,9 +843,8 @@ export class Viewer {
       const n = r.tag.length, mix = new Float32Array(n * 9); for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) { mix[i * 9 + j] = r.chunk[i * 4 + j]; mix[i * 9 + 4 + j] = r.seed[i * 4 + j] } mix[i * 9 + 8] = r.tag[i] }
       const piece = new THREE.InterleavedBuffer(mix, 9); g.setAttribute('chunk', new THREE.InterleavedBufferAttribute(piece, 4, 0)); g.setAttribute('chunkSeed', new THREE.InterleavedBufferAttribute(piece, 4, 4)); g.setAttribute('chunkKind', new THREE.InterleavedBufferAttribute(piece, 1, 8))
       // One bay goes first and pulls its neighbours after it.
-      // A modern church hangs together. It goes at the crossing or in the nave, and the rest follows quickly.
-      const modern = this.scope === 'modern', church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church || modern ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : rows > 6 ? this.slice : 0, reach = (church && !modern && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
-      const wait = (far: number) => (!church || own ? 0 : far > reach ? 1e6 : far * (modern ? 0.02 : 0.055))
+      const church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
+      const wait = (far: number) => (!church || own ? 0 : far > reach ? 1e6 : far * 0.055)
       const spot = new THREE.InstancedInterleavedBuffer(new Float32Array(at.flatMap((p, i) => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn), wait(Math.hypot(p.x, p.z - from)), p.pane ?? i])), 6, 1), of = (name: string, size: number, off: number) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(spot, size, off))
       of('place', 4, 0); of('wait', 1, 4); of('pick', 1, 5)
       return g
