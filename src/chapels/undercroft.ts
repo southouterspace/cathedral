@@ -5,7 +5,7 @@ import { shaft } from '../build/pieces'
 import { archPoints, foil, opening, ribProfile } from '../build/shapes'
 import { face } from '../heights/cut'
 import { buildFlight } from '../heights/vice'
-import type { Crypt } from './crypt'
+import { THROAT, type Crypt, type Ring } from './crypt'
 
 const spin = (a: number, x = 0, z = 0) => new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, z)
 /** The vault of two crossing barrels: over any spot the higher of the two. */
@@ -59,7 +59,7 @@ function flight(y: Yard, c: Crypt, w: { x0: number; x1: number; z0: number; z1: 
 /** The room under the choir, with the stairs down to it, and for a hall the raised choir over it. */
 export function undercroft(y: Yard) {
   const c = y.l.crypt; if (!c) return
-  if (c.kind === 'hall') hall(y, c); else shrine(y, c)
+  if (c.kind === 'hall') hall(y, c); else if (c.ring) galleries(y, c, c.ring); else shrine(y, c)
 }
 
 function hall(y: Yard, c: Crypt) {
@@ -117,7 +117,7 @@ function hall(y: Yard, c: Crypt) {
   }
   if (!coarse) {
     const round = (h: number, t: number) => spring - 0.02 + (rise - 0.06) * Math.sqrt(Math.max(0, 1 - (t / h) ** 2)), arch = (at: (t: number) => P2, h: number, out: Vec3) => { const path = Array.from({ length: 13 }, (_, i): Vec3 => { const t = -Math.cos((i / 12) * Math.PI) * h, [x, z] = at(t); return [x, round(h, t), z] }); if (path.every(q => q[2] > E || Math.hypot(q[0], E - q[2]) < H + 0.05)) p.get('chapel', 'dressed').sweep(path, out, ribProfile(0.13, 0.1, 'chamfer')) }
-    for (let j = 0; ; j++) { const z = c.west - j * c.long; if (z < E - H) break; for (let i = 0; i < c.aisles; i++) if (j) arch(t => [-H + (i + 0.5) * c.wide + t, z], c.wide / 2, [0, 0, -1]); for (let i = 1; i < c.aisles; i++) arch(t => [-H + i * c.wide, z - c.long / 2 + t], c.long / 2, [1, 0, 0]) }
+    for (let j = 0; ; j++) { const z = c.west - j * c.long; if (z < E - H) break; for (let i = 0; i < c.aisles; i++) if (j) arch(t => [-H + (i + 0.5) * c.wide + t, z], c.wide / 2, [0, 0, 1]); for (let i = 1; i < c.aisles; i++) arch(t => [-H + i * c.wide, z - c.long / 2 + t], c.long / 2, [-1, 0, 0]) }
   }
   const post = (x: number, z: number) => {
     if (coarse) { cut.box([x - c.r, c.floor, z - c.r], [x + c.r, spring, z + c.r]); return }
@@ -170,4 +170,61 @@ function shrine(y: Yard, c: Crypt) {
   // ---- The shrine
   cut.box([-1, f, c.east], [1, f + 0.12, c.altar + 0.6]); table(y, 0, f + 0.12, c.altar, 0.75); casket(y, 0, f + 1.18, c.altar - 0.12, 0.95)
   if (!coarse) for (const k of [1, -1]) { const x = k * 1.25, z = c.altar + 0.1; p.get('fitting', 'gold').lathe([[0.16, f], [0.14, f + 0.05], [0.04, f + 0.12], [0.03, f + 0.9], [0.09, f + 0.96], [0.02, f + 0.98]], x, z, 12); candle(y, x, f + 0.97, z) }
+}
+
+/** Two vaulted galleries under the aisles, a bend that joins them, and deep chapels off the bend. */
+function galleries(y: Yard, c: Crypt, r: Ring) {
+  const { p, l, coarse } = y, wall = p.get('chapel', 'wall'), web = p.get('chapel', 'web'), pave = p.get('floor', 'paving'), E = -l.east, f = c.floor, h = c.half, mid = (r.ri + r.ro) / 2, rise = c.crown - r.spring, top = c.crown + 0.05
+  /** Works facing out from the middle of the bend at the angle `a`: outwards is -z, and x runs back along it. */
+  const facing = (a: number, work: () => void) => p.from(spin(a - Math.PI / 2, 0, E), work)
+  const round = (t: number) => r.spring - 0.02 + (rise - 0.08) * Math.sqrt(Math.max(0, 1 - (t / h) ** 2)), n = coarse ? 3 : 9
+  /** A flat pilaster against each wall, with a band of stone from one to the other. The gallery runs along x here, and `m` is its middle. */
+  const bay = (m: number, lit: boolean) => {
+    const b = p.get('chapel', 'dressed'); if (coarse) return
+    for (const k of [1, -1]) { const a = m + k * h, e = m + k * (h - 0.13); b.box([-0.28, f, Math.min(a, e)], [0.28, r.spring - 0.1, Math.max(a, e)]); b.box([-0.33, f, Math.min(a, m + k * (h - 0.18))], [0.33, f + 0.22, Math.max(a, m + k * (h - 0.18))]); b.box([-0.34, r.spring - 0.12, Math.min(a, m + k * (h - 0.2))], [0.34, r.spring + 0.02, Math.max(a, m + k * (h - 0.2))]) }
+    b.sweep(Array.from({ length: 17 }, (_, i): Vec3 => { const t = -Math.cos((i / 16) * Math.PI) * h; return [0, round(t), m + t] }), [-1, 0, 0], ribProfile(0.27, 0.1, 'chamfer'))
+    if (lit) { const z = m + h - 0.32, iron = p.get('fitting', 'iron'); iron.box([-0.012, f + 1.62, z], [0.012, f + 1.644, m + h - 0.12]); iron.lathe([[0.01, f + 1.63], [0.06, f + 1.66], [0.06, f + 1.67], [0.01, f + 1.665]], 0, z, 10); candle(y, 0, f + 1.665, z) }
+  }
+
+  // ---- The galleries, with a stair down into the west end of each
+  const step = (c.west - E) / r.straight, Y = groin(h, step / 2, rise)
+  for (const [i, q] of c.wells.entries()) {
+    const k = i ? -1 : 1, a = k * r.ri, b = k * r.ro, x0 = Math.min(a, b), x1 = Math.max(a, b), xw = (q.x0 + q.x1) / 2, door = 0.6
+    face(pave, [[x0, f, c.front], [x1, f, c.front], [x1, f, E], [x0, f, E]], [0, 1, 0])
+    for (const [x, s] of [[a, k], [b, -k]]) face(wall, [[x, f, c.west], [x, f, E], [x, top, E], [x, top, c.west]], [s, 0, 0])
+    wall.slabZ(walled([[x0 - 0.1, f], [xw - door, f], ...archPoints(door, door, f + 1.65, coarse ? 3 : 8, xw), [xw + door, f], [x1 + 0.1, f], [x1 + 0.1, 0], [x0 - 0.1, 0]], []), c.west, c.front, 1)
+    for (let j = 0; j < r.straight; j++) cell(web, h, step / 2, n, (x, z) => [k * mid + x, r.spring + Y(x, z), c.west - (j + 0.5) * step + z])
+    for (let j = 1; j <= r.straight; j++) p.from(spin(k * Math.PI / 2, 0, c.west - j * step), () => bay(mid, j % 2 === 1))
+    flight(y, c, q)
+    for (const [x, s] of [[q.x0, 1], [q.x1, -1]]) face(wall, [[x, f, q.z0], [x, f, q.z1], [x, 0, q.z1], [x, 0, q.z0]], [s, 0, 0])
+    parapet(y, q.x0 - 0.2, q.x0, q.z0 - 0.2, q.z1, 0); parapet(y, q.x1, q.x1 + 0.2, q.z0 - 0.2, q.z1, 0); parapet(y, q.z0 - 0.2, q.z0, q.x0, q.x1, 0, true)
+  }
+
+  // ---- The bend
+  const turn = Math.PI / r.bend, along = (turn * mid) / 2, B = groin(along, h, rise), arc = (R: number, a0: number, a1: number, inwards: boolean) => { const m = Math.max(1, Math.ceil((a1 - a0) / (coarse ? 0.3 : 0.06))); wall.surface(m, 1, (u, v) => { const a = a0 + (a1 - a0) * u; return [Math.cos(a) * R, f + (top - f) * v, E - Math.sin(a) * R] }, (u, v) => [(a0 + (a1 - a0) * u) * R, v * (top - f)], inwards) }
+  for (let i = 0, m = coarse ? 12 : 48; i < m; i++) { const q = (a: number, R: number): Vec3 => [Math.cos(a) * R, f, E - Math.sin(a) * R], a = (i / m) * Math.PI, b = ((i + 1) / m) * Math.PI; face(pave, [q(a, r.ri), q(a, r.ro), q(b, r.ro), q(b, r.ri)], [0, 1, 0]) }
+  arc(r.ri, 0, Math.PI, false)
+  let from = 0
+  for (const q of [...r.chapels].sort((a, b) => a.a - b.a)) { const w = Math.asin((q.half + 0.35) / r.ro); arc(r.ro, from, q.a - w, true); from = q.a + w }
+  arc(r.ro, from, Math.PI, true)
+  for (let i = 0; i < r.bend; i++) cell(web, along, h, n, (x, z) => { const R = mid - z, a = (i + 0.5) * turn - x / mid; return [Math.cos(a) * R, r.spring + B(x, z), E - Math.sin(a) * R] })
+  for (let i = 1; i < r.bend; i++) { const a = i * turn; if (r.chapels.every(q => Math.abs(q.a - a) * r.ro > q.half + 0.4)) facing(a, () => bay(-mid, i % 2 === 0)) }
+
+  // ---- The chapels: a barrel vault, a round end under half a dome, and an altar
+  for (const q of r.chapels) facing(q.a, () => {
+    const s = p.get('chapel', 'wall'), v = p.get('chapel', 'web'), t = p.get('floor', 'paving'), g = q.floor, H = q.half, sp = g + 1.35, z0 = -q.mouth, zi = z0 - THROAT, z1 = zi - q.long, m = coarse ? 4 : 16, axis = Math.abs(q.a - Math.PI / 2) < 0.01
+    s.slabZ(walled([[-H - 0.35, f], [-H, f], [-H, sp], ...archPoints(H, H, sp, m / 2).slice(1, -1), [H, sp], [H, f], [H + 0.35, f], [H + 0.35, top], [-H - 0.35, top]], []), zi, z0, 1)
+    p.get('chapel', 'dressed').box([-H, f, zi], [H, g, z0]); face(t, [[-H, g, zi], [H, g, zi], [H, g, z1], [-H, g, z1]], [0, 1, 0])
+    for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI, b = ((i + 1) / m) * Math.PI; face(t, [[0, g, z1], [Math.cos(a) * H, g, z1 - Math.sin(a) * H], [Math.cos(b) * H, g, z1 - Math.sin(b) * H], [0, g, z1]], [0, 1, 0]) }
+    for (const k of [1, -1]) face(s, [[k * H, g, zi], [k * H, g, z1], [k * H, sp, z1], [k * H, sp, zi]], [-k, 0, 0])
+    v.surface(m, 1, (u, w) => [Math.cos(u * Math.PI) * H, sp + Math.sin(u * Math.PI) * H, zi + (z1 - zi) * w], (u, w) => [u * Math.PI * H, w * q.long], false)
+    s.surface(m, 1, (u, w) => [Math.cos(u * Math.PI) * H, g + (sp - g) * w, z1 - Math.sin(u * Math.PI) * H], (u, w) => [u * Math.PI * H, w * (sp - g)], true)
+    v.surface(m, coarse ? 3 : 8, (u, w) => { const a = u * Math.PI, e = w * Math.PI * 0.4995; return [Math.cos(a) * Math.cos(e) * H, sp + Math.sin(e) * H, z1 - Math.sin(a) * Math.cos(e) * H] }, (u, w) => [u * Math.PI * H, w * H * 1.57], true)
+    const zA = z1 - H * 0.3; p.get('chapel', 'dressed').box([-0.95, g, zA - 0.5], [0.95, g + 0.13, zA + 0.62]); table(y, 0, g + 0.13, zA, 0.7)
+    if (axis) casket(y, 0, g + 1.19, zA - 0.12, 0.9)
+    if (coarse) return
+    // A string of stone where the vault begins, carried round the end.
+    const line = p.get('chapel', 'dressed'); for (const k of [1, -1]) line.box([Math.min(k * H, k * (H - 0.07)), sp - 0.09, z1], [Math.max(k * H, k * (H - 0.07)), sp, zi])
+    line.sweep(Array.from({ length: 25 }, (_, i): Vec3 => { const a = (i / 24) * Math.PI; return [Math.cos(a) * (H - 0.03), sp - 0.045, z1 - Math.sin(a) * (H - 0.03)] }), [0, -1, 0], ribProfile(0.09, 0.07, 'chamfer'))
+  })
 }

@@ -27,7 +27,7 @@ import type { Tiles } from './tiles'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
-import { pit } from '../chapels/crypt'
+import { pits } from '../chapels/crypt'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
 import { tread } from '../heights/tread'
@@ -251,9 +251,9 @@ export class Viewer {
   private dug = ''
   /** Opens the ground over a crypt. */
   private dig(s: Shape) {
-    const c = s.scope === 'church' ? s.plan.crypt : null, hole = c ? pit(c, s.plan) : [], key = hole.map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
+    const c = s.scope === 'church' ? s.plan.crypt : null, holes = c ? pits(c, s.plan) : [], key = holes.flat().map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
     this.dug = key; this.ground.geometry.dispose()
-    const disc = new THREE.Shape(Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * 400, Math.sin(a) * 400) })); if (hole.length) disc.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))))
+    const disc = new THREE.Shape(Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * 400, Math.sin(a) * 400) })); for (const h of holes) disc.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
     this.ground.geometry = new THREE.ShapeGeometry(disc).rotateX(-Math.PI / 2)
   }
   private show(shape: Shape, d: BayDesign) {
@@ -691,7 +691,7 @@ export class Viewer {
   /** Puts the walker down in the crypt, free to walk on. */
   descend() {
     const c = this.bay?.plan.crypt; if (!c || this.bay!.scope !== 'church') return; this.lead(null)
-    this.settled = true; this.foot = c.floor; this.dark = true; this.pos.set(0, c.floor + EYE, c.west - 0.6); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = 0; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
+    this.settled = true; this.foot = c.floor; this.dark = true; this.pos.set(c.enter[0], c.floor + EYE, c.enter[1]); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = 0; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
   }
   private deep = false
   /** A crypt answers with an echo of its own. */
@@ -718,7 +718,7 @@ export class Viewer {
     const room = { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
     const c = church ? l.crypt : null; if (!c || this.foot > -1) return room
     // Below ground: a low, long room, broken up by its columns.
-    const tall = c.crown - c.floor - 0.4, deep = c.west - c.east, floor = deep * c.half * 2 * 0.92
+    const tall = c.crown - c.floor - 0.4, deep = c.ring ? 2 * (c.west + l.east) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2 : c.west - c.east, floor = deep * c.half * 2 * 0.92
     return { ...room, volume: floor * tall, surface: floor * 2.4 + 2 * (deep + 2 * c.half) * tall + c.columns.length * 4, length: deep, height: tall }
   }
   private zoom(fov: number) { if (Math.abs(this.persp.fov - fov) > 0.01) { this.persp.fov = fov; this.persp.updateProjectionMatrix() } }

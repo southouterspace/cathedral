@@ -123,7 +123,9 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   const under = l.crypt?.raise ? l.crypt : null
   floor('floor choir', 'Choir floor', -w, w, -l.east, under ? under.front : -c, {}, under?.raise)
   for (const s of [1, -1]) floor(`floor arm ${s}`, `${s > 0 ? 'South' : 'North'} transept floor`, s > 0 ? c : 0.3 - l.south, s > 0 ? l.south - 0.3 : -c, -w, w, { group: 'floor transepts', groupName: 'Both transept floors' })
-  for (const s of [1, -1]) floor(`floor aisle ${s}`, `${s > 0 ? 'South' : 'North'} aisle floor`, s > 0 ? xo + 0.4 : -wide, s > 0 ? wide : -xo - 0.4, l.corner, l.west - 0.3, { group: 'floor aisles', groupName: 'All aisle floors' })
+  // Nothing is laid over a stair down to the crypt.
+  const over = (x0: number, x1: number, z0: number, z1: number) => { const cut = (l.crypt?.wells ?? []).filter(h => h.x0 > x0 && h.x1 < x1 && h.z0 > z0 && h.z1 < z1).map(h => [[h.x0 - 0.2, h.z1], [h.x1 + 0.2, h.z1], [h.x1 + 0.2, h.z0 - 0.2], [h.x0 - 0.2, h.z0 - 0.2]].map(([x, z]): [number, number] => [(x - x0) / (x1 - x0), (z1 - z) / (z1 - z0)])); return cut.length ? { holes: cut } : {} }
+  for (const s of [1, -1]) { const x0 = s > 0 ? xo + 0.4 : -wide, x1 = s > 0 ? wide : -xo - 0.4; floor(`floor aisle ${s}`, `${s > 0 ? 'South' : 'North'} aisle floor`, x0, x1, l.corner, l.west - 0.3, { group: 'floor aisles', groupName: 'All aisle floors', ...over(x0, x1, l.corner, l.west - 0.3) }) }
   return out
 }
 

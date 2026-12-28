@@ -26,15 +26,17 @@ const PICK: { key: Key; name: string; options: [string, string][]; about: string
   { key: 'back', name: 'Behind the saint', options: [['stone', 'Stone'], ['blue', 'Blue and stars'], ['gold', 'Gold']], about: '' },
 ]
 
-const CRYPT: [CryptKind, string][] = [['none', 'None'], ['shrine', 'Shrine'], ['hall', 'Columned hall']]
+const CRYPT: [CryptKind, string][] = [['none', 'None'], ['shrine', 'Shrine'], ['hall', 'Hall'], ['ring', 'Galleries']]
 const ABOUT: Record<CryptKind, string> = {
   none: 'A room under the choir, for relics and quiet prayer.',
   shrine: 'A small vaulted chamber under the high altar, with a stair down on either side of the altar steps. The floor of the church stays as it is.',
   hall: 'Vaults on rows of short columns under the whole choir, which is raised to give them height. Stairs go down on either side of the steps up.',
+  ring: 'Two long vaulted galleries under the aisles, joined by a bend under the walk round the altar, with three deep chapels at the east. Bishop Fulbert built one like it at Chartres from 1020 to 1024, and the present cathedral stands on it. The floor of the church stays as it is.',
 }
 /** What stands below, in figures. */
 function Below({ c, design }: { c: Crypt; design: BayDesign }) {
   const stone = MATERIALS[design.pierStone === 'oak' ? 'limestone' : design.pierStone], b = burden(c, stone.strength), high = (c.crown - c.floor).toFixed(1), deep = (-c.floor).toFixed(1)
+  if (c.ring) return <p className="fact">{(2 * (c.west - c.east - c.ring.ro) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2).toFixed(0)} m from end to end, {(c.half * 2).toFixed(1)} m wide and {high} m high. The floor is {deep} m down, by {c.down} steps, so the footings of the piers beside it must go as deep. Those at Chartres are about 5 m wide and over 220 m long.</p>
   if (!b) return <p className="fact">{(c.half * 2).toFixed(1)} m square and {high} m high, its floor {deep} m down.</p>
   return <p className="fact">{c.columns.length} columns in {c.aisles} aisles, {high} m from floor to vault. The choir stands {c.raise.toFixed(1)} m above the nave, up {c.count} steps, and the floor below is {deep} m down. By a hand estimate each column carries {(b.load / 9810).toFixed(0)} tonnes, and its {stone.name.toLowerCase()} could bear {b.margin.toFixed(0)} times as much.</p>
 }
@@ -73,6 +75,8 @@ export function ChapelsPanel({ value, design: church, onChange, onSaints, onCryp
       <p className="fact">{ABOUT[value.crypt]}</p>{l.crypt && <Below c={l.crypt} design={design} />}</div>
     {l.crypt?.kind === 'hall' && <div className="turn"><span>Heads of its columns</span>
       <SegmentedControl value={value.heads} onValueChange={v => v && onChange(c => ({ ...c, heads: v as ChapelsDesign['heads'] }))} aria-label="Heads of its columns"><SegmentedControlIndicator />{[['block', 'Rounded blocks'], ['leaves', 'Leaves']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
+    {l.crypt?.kind === 'ring' && <div className="turn"><span>Length of the galleries</span>
+      <SegmentedControl value={value.gallery} onValueChange={v => v && onChange(c => ({ ...c, gallery: v as ChapelsDesign['gallery'] }))} aria-label="Length of the galleries"><SegmentedControlIndicator />{[['choir', 'Under the choir'], ['whole', 'Under the nave too']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
     {l.crypt && onCrypt && <button className="more" onClick={onCrypt}>Go down into it</button>}
     {value.crypt !== 'none' && <p className="fact">Out of period in a wholly new Gothic church, says Viollet-le-Duc: from the late 12th century the saints were moved up beside the altars. Older crypts were kept, as at Chartres. Pilgrims went down by one stair and came up by the other.</p>}
     {!l.chapels && !rooms.length ? <p className="fact">No chapels stand yet. Choose some above, or give those behind the altar some depth under Plan.</p> : <>
