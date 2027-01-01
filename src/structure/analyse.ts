@@ -334,7 +334,7 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     add('aisle', 'Waved walls', s,
       s < 1 ? (by === 'tendons' ? 'The crests lean so far that the tendons in them give way.' : by === 'crush' ? 'The crests lean, and the stone at their foot crushes.' : `The crests lean ${cm} cm, and their weight falls outside their foot.`) : lean < 0.005 ? 'They stand plumb, and the wave stiffens them.' : by === 'tendons' ? 'Tendons run up the straight lines of the wall and hold its crests.' : `The crests lean ${cm} cm, and their weight stays within their foot.`,
       by === 'lean' ? `The crests lean ${cm} cm. Their weight has come ${used(s)} of the way to the edge of their foot, and at the edge they tip.` : `The crests lean ${cm} cm, and ${by === 'tendons' ? 'their pressed stone' : 'the stone at their foot'} is worked to ${used(s)} of what it can bear.`,
-      by === 'tendons' ? 'Bring the two waves nearer in size, or press the stones harder.' : 'Bring the wave at the top nearer in size to the wave at the foot.')
+      by === 'tendons' ? 'Bring the curves of foot and top nearer each other, or press the stones harder.' : 'Bring the curves of foot and top nearer each other, or take away the bow.')
   }
 
   // Lines for the drawing.

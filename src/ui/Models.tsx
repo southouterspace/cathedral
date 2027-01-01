@@ -3,11 +3,12 @@ import { archPoints, foil, planTracery } from '../build/shapes'
 import { flag } from '../flags'
 import type { BayDesign } from '../model/params'
 import { coreIn, cutAt, radiusAt } from '../model/shaft'
-import { PIED } from '../model/params'
+import { derive, PIED } from '../model/params'
 import type { P2 } from '../build/mesh'
 import type { Analysis } from '../structure/analyse'
 import type { Section } from './controls'
 import { chosen, MODELS, type Model } from './begin'
+import { swell, waveOf } from '../wave/wave'
 import { quiet, Status, Tile, Tiles } from './kit'
 
 const n = (v: number) => v.toFixed(2)
@@ -36,7 +37,7 @@ function Picture({ section, d }: { section: Section; d: BayDesign }) {
   }
   if (section === 'waves') {
     // Seen from above and a little in front, with the head of the wall behind its foot.
-    const run = (size: number, y: number) => Array.from({ length: 41 }, (_, i): P2 => [-20 + i, y - size * 2.6 * (1 - Math.cos((i / 40) * 4 * Math.PI * d.waveCount)) / 2]), foot = run(d.waveFoot, -10), top = run(d.waveTop, 14)
+    const w = waveOf({ ...d, waveRest: 0 }, derive(d)), run = (h: number, y: number) => Array.from({ length: 41 }, (_, i): P2 => [-20 + i, y - (w ? swell(w, w.high * h, (((i / 20) % 1) - 0.5) * w.bay) * 8 : 0)]), foot = run(0, -10), top = run(1, 14)
     return <g><path className="stone" d={line([...foot, ...[...top].reverse()])} />{[0, 5, 10, 15, 20, 25, 30, 35, 40].map(i => <path key={i} className="rib" d={line([foot[i], top[i]], false)} />)}</g>
   }
   const ratio = section === 'vault' ? d.vaultRise : d.arcadeRise, half = Math.min(15, 32 / Math.max(1.4, ratio)), foot = -17, spring = 17 - half * ratio

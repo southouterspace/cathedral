@@ -5,7 +5,7 @@ import type { Place, Scope } from './church'
 import { opensAt } from '../chapels/beside'
 import { shapeBeside } from '../chapels/side'
 import { baseOf } from './names'
-import { bentX, keepsStraight, swell, waveOf } from '../wave/wave'
+import { bentX, keepsStraight, mirrored, swell, waveOf } from '../wave/wave'
 import { archPoints } from './shapes'
 
 type P3 = [number, number, number]
@@ -82,7 +82,7 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   // A bay that opens into a chapel has the same vault, and one more beyond it.
   const all = Object.entries(places).filter(([k]) => baseOf(k) === 'aisle').flatMap(([, at]) => at), open = all.filter(p => p.x === 0 && church && opensAt(l, p.z))
   // A waved wall carries the vault and whatever is laid on it out with it.
-  const waves = waveOf(d, g), waveAt = (p: Place) => (waves && !open.includes(p) && !(church && keepsStraight(d, l, p.x, p.z)) ? waves : null)
+  const waves = waveOf(d, g), waveAt = (p: Place) => (waves && !open.includes(p) && !(church && keepsStraight(d, l, p.x, p.z)) ? { ...waves, flip: mirrored(p, church) } : null)
   for (const p of all) { const w = waveAt(p), Y = (x: number, z: number) => spr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z); out.push(...severies(p, g.aisleHalf, g.vb, ax, Y, aisles, `aisle vault, ${p.id}`, w ? (x, z) => [bentX(w, ax + x, Y(x, z), z) - ax, z] : undefined)) }
   if (open.length) {
     const b = l.beside!, s = shapeBeside(d, g, b), dh = (b.x1 - b.x0) / 2
@@ -109,7 +109,7 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   for (const p of all) if (!open.includes(p)) {
     const w = waveAt(p), s = { id: `dado, ${p.id}`, name: `Wall under the window, ${p.id}`, kind: 'wall', group: 'dado', groupName: 'All walls under the aisle windows' } as const, x = g.outer - g.outerWall / 2, hb = g.L / 2 - 0.55
     if (!w) flat(p, s, x, hb, 0.35, sill)
-    else if (sill > 0.65 && hb > 0.2) out.push({ ...s, ...grid(p, 24 * w.count, 4, (u, v) => { const y = 0.35 + (sill - 0.35) * v, z = (u * 2 - 1) * hb; return [x + swell(w, y, z), y, z] }, 0.01) })
+    else if (sill > 0.65 && hb > 0.2) out.push({ ...s, ...grid(p, 24 * Math.max(w.foot.count, w.top.count), 4, (u, v) => { const y = 0.35 + (sill - 0.35) * v, z = (u * 2 - 1) * hb; return [x + swell(w, y, z), y, z] }, 0.01) })
   }
 
   // ---- Floors, seen by someone who comes in at the west door

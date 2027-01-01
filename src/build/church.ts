@@ -17,7 +17,7 @@ import { undercroft } from '../chapels/undercroft'
 import { baseOf } from './names'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
-import { keepsStraight, waveOf, type Wave } from '../wave/wave'
+import { keepsStraight, lopsided, mirrored, waveOf, type Wave } from '../wave/wave'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
 import { clergy, furniture } from '../seating/build'
@@ -52,18 +52,20 @@ export interface Building {
 }
 
 const H = Math.PI / 2
+/** The lines of a lopsided wave are drawn in the bays that are laid out the other way, too. */
+const withTurned = (a: Traces, b: Traces): Traces => Object.fromEntries(Object.entries(a).map(([k, list]) => [k, k.startsWith('wave') ? [...list, ...(b[k as keyof Traces] ?? []).map(t => ({ ...t, set: 'aisle 1' as const }))] : list]))
 /** Three bays or so, side by side and closed at the ends, for studying one bay closely. */
 function study(whole: BayDesign, n: number, coarse: boolean): Building {
   // The ways to the heights need the towers and the arms.
   const d: BayDesign = { ...whole, heights: undefined, chapels: undefined }
-  const b = buildBay(d, coarse), g = b.dims, l = lay(d), both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
+  const b = buildBay(d, coarse), g = b.dims, l = lay(d), wave = waveOf(d, g), turned = lopsided(wave) ? buildBay(d, coarse, { flip: true }) : null, both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
-  const half = (n * g.L) / 2, far = g.outer + g.bd
+  const aisles = sides.map((p, pane) => ({ ...p, pane })), half = (n * g.L) / 2, far = g.outer + g.bd
   return {
-    scope: 'bay', dims: g, plan: l, wave: waveOf(d, g), traces: b.traces, niches: [], story: [], shows: {}, alone: {}, fitted: { steps: [], lamps: [] },
+    scope: 'bay', dims: g, plan: l, wave, traces: b.traces && turned ? withTurned(b.traces, turned.traces) : b.traces, niches: [], story: [], shows: {}, alone: {}, fitted: { steps: [], lamps: [] },
     windows: { window: b.window, aisle: b.aisleWindow, wall: b.endWindow },
     groups: {
-      frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: sides }, floor: { pieces: b.floor, at: sides },
+      frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: turned ? aisles.filter(p => !mirrored(p, false)) : sides }, ...(turned ? { 'aisle 1': { pieces: turned.aisle, at: aisles.filter(p => mirrored(p, false)) } } : {}), floor: { pieces: b.floor, at: sides },
       centre: { pieces: b.centre, at: mids.map((z, i) => ({ x: 0, z, turn: 0, id: `bay ${i + 1}` })) },
       end: { pieces: b.end, at: n > 1 ? [{ x: 0, z: -half, turn: H, id: 'east' }, { x: 0, z: half, turn: -H, id: 'west' }] : [] },
     },
@@ -123,7 +125,9 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     (rooms.get(k) ?? rooms.set(k, { fit, south, at: [] }).get(k)!).at.push({ ...p, pane: i })
   })
   const stiff = (p: Place) => !!waveOf(d, g) && keepsStraight(d, l, p.x, p.z), shut = aisle.filter(p => !open.includes(p))
-  add('aisle', common.aisle, shut.filter(p => !stiff(p))); add('aisle 0', blind.aisle, shut.filter(stiff))
+  // A wave that differs from end to end is laid out away from the crossing, so that the church is alike on both sides.
+  const turned = lopsided(waveOf(d, g)) ? buildBay(d, coarse, { flip: true }) : null, back = (p: Place) => !!turned && mirrored(p, true), bent = shut.filter(p => !stiff(p))
+  add('aisle', common.aisle, bent.filter(p => !back(p))); if (turned) add('aisle 1', turned.aisle, bent.filter(back)); add('aisle 0', blind.aisle, shut.filter(stiff))
   const opened = (from: Bay, south: boolean) => (y: Yard) => { from.cover(y.p); sideChapel(y, south ? -1 : 1) };
   [...rooms.values()].forEach(({ fit, south, at }, i) => make(`aisle ${i + 2}`, at, opened(common, south), false, fit))
   // Chapels fitted out alike are one set; each that differs is a set of its own.
@@ -179,7 +183,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   Object.entries(readOwn(d.own)).forEach(([key, patch], i) => {
     const [set, id] = key.split('|') as [OwnSet, string], home = Object.keys(groups).find(k => baseOf(k) === set && !k.startsWith('own ') && groups[k].at.some(p => p.id === id)); if (!home) return
     const from = groups[home], n = from.at.findIndex(p => p.id === id), chapel = [...rooms.values()].find(r => r.at === from.at)
-    const mine: BayDesign = { ...d, ...patch, ...(patch.pierStone && d.masonry ? { masonry: { ...d.masonry, stonePier: '' } } : {}) }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) }, straight: stiff(from.at[n]) }), [place] = from.at.splice(n, 1), pane = `own ${i}`
+    const mine: BayDesign = { ...d, ...patch, ...(patch.pierStone && d.masonry ? { masonry: { ...d.masonry, stonePier: '' } } : {}) }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) }, straight: stiff(from.at[n]), flip: back(from.at[n]) }), [place] = from.at.splice(n, 1), pane = `own ${i}`
     const y = yard(); if (chapel) opened(bay, chapel.south)({ ...y, d: mine, fit: chapel.fit })
     const pieces = (chapel ? y.p.build() : bay[set]).map(p => (p.finish === 'glass' ? { ...p, pane } : p))
     if (pieces.some(p => p.pane === pane)) { windows[pane] = chapel ? shapeBeside(mine, g, l.beside!).window : set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: chapel ? turns[place.pane!] : place.pane ?? n } }
@@ -187,7 +191,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     if (!from.at.length) delete groups[home]
   })
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, wave: waveOf(d, g), groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, ...(open.length ? { beside: open.length } : {}), apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, wave: waveOf(d, g), groups, windows, traces: { ...(turned ? withTurned(common.traces, turned.traces) : common.traces), ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, ...(open.length ? { beside: open.length } : {}), apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
 }
 
 /** Outlines of the arms, at the foot of the walls and at their head. */

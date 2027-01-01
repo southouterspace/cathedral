@@ -13,6 +13,8 @@ const ARCHES = [
 const arches = (key: 'arcadeRise' | 'triforiumRise' | 'vaultRise', top = 9): Model[] => ARCHES.filter(a => a[2] <= top).map(([name, note, v]) => ({ name, note, patch: { [key]: v } }))
 
 /** Notes name a church only where the shape there was looked up: see begin.sources.md. */
+/** A waved wall with every choice of its curve set, so that nothing is left over from the one before. */
+const wave = (p: Partial<BayDesign>): Partial<BayDesign> => ({ waveFoot: 0, waveTop: 0, waveCount: 1, waveCountTop: 1, waveSlideFoot: 0, waveSlideTop: 0, waveBreadth: 0, waveBoth: 0, waveRest: 1.5, waveBow: 0, ...p })
 export const MODELS: Partial<Record<Section, Model[]>> = {
   pier: [
     { name: 'Single column', note: 'A plain round column, as around the ambulatory of Reims.', patch: { pierShafts: 0, pierTop: 100, flutesFoot: 0, flutesTop: 0 } },
@@ -37,10 +39,14 @@ export const MODELS: Partial<Record<Section, Model[]>> = {
   ],
   vault: arches('vaultRise', 1.8),
   waves: [
-    { name: 'Straight', note: 'A flat wall, as the period built.', patch: { waveFoot: 0, waveTop: 0, waveCount: 1 } },
-    { name: 'Serpentine', note: 'The same wave from foot to top, as in the crinkle-crankle garden walls of Suffolk. Later than High Gothic.', patch: { waveFoot: 2, waveTop: 2, waveCount: 1 } },
-    { name: 'Waved head', note: 'Straight on the ground and waved at the top, as at Atlántida in Uruguay, 1960. Each swell is a conoid.', patch: { waveFoot: 0, waveTop: 2, waveCount: 1 } },
-    { name: 'Waved foot', note: 'Waved on the ground and straight under the eaves.', patch: { waveFoot: 2, waveTop: 0, waveCount: 1 } },
+    { name: 'Straight', note: 'A flat wall, as the period built.', patch: wave({}) },
+    { name: 'Serpentine', note: 'The same wave from foot to top, as in the crinkle-crankle garden walls of Suffolk. Later than High Gothic.', patch: wave({ waveFoot: 2, waveTop: 2 }) },
+    { name: 'Waved head', note: 'Straight on the ground and waved at the top, as at Atlántida in Uruguay, 1960. Each swell is a conoid.', patch: wave({ waveTop: 2 }) },
+    { name: 'Waved foot', note: 'Waved on the ground and straight under the eaves.', patch: wave({ waveFoot: 2 }) },
+    { name: 'Out and in', note: 'The wall swells out, then in, and crosses its own line between.', patch: wave({ waveFoot: 1.5, waveTop: 1.5, waveBoth: 100 }) },
+    { name: 'One into two', note: 'One broad swell on the ground parts into two under the eaves.', patch: wave({ waveFoot: 2, waveTop: 1.5, waveCountTop: 2 }) },
+    { name: 'Swept', note: 'The crest leans along the wall as it rises, towards the crossing on the ground and away from it above.', patch: wave({ waveFoot: 1.5, waveTop: 1.5, waveSlideFoot: -70, waveSlideTop: 70 }) },
+    { name: 'Ribbed', note: 'Three narrow crests with flat wall between them.', patch: wave({ waveFoot: 1, waveTop: 1, waveCount: 3, waveCountTop: 3, waveBreadth: -60 }) },
   ],
   flyer: [
     { name: 'None', note: 'The wall and its buttress must hold the vault by themselves.', patch: { flyerTiers: 0 } },
