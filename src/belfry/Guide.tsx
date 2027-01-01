@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Course, Glossary, Listen, Options, Page, Row, type CoursePage } from '../guide/Course'
+import { Button, Disclosure } from '../ui/kit'
 import './guide.css'
 import { ANSWERS, answer, better, km, LESSONS, QUESTIONS, type Answers, type Know, type Known, type Lesson, type LessonId, type Step } from './lessons'
 import type { How } from './listen'
@@ -36,7 +37,7 @@ export function Guide({ value, know, hear, ringing, halt, onChange, undo, onClos
   return <Course title="Bell guide" groups={[{ name: 'Learn', pages: LESSONS.map(pageOf) }, { name: 'Build', pages: [...QUESTIONS.map(x => ({ id: x.key, name: ASKS[x.key].name })), { id: 'yours', name: 'Your belfry' }] }, { name: 'Look up', pages: [{ id: 'words', name: 'Words' }] }]} page={page} done="yours" onPage={go} onClose={onClose} next={id => (id === 'strength' ? 'Build yours' : undefined)}>
     {l && <Page of={pageOf(l)} picture={<figure className="carry"><Picture of={l.id} whole={shown} known={known} /><div className="far"><Reach carry={now.carry} then={tried ? known.carry : undefined} /><Facts known={known} /></div></figure>}>
       {l.hear && hear && <Row>{l.hear.map(h => ring(h.label, `${l.id} ${h.label}`, { ...value, ...h.change?.(value) }, h.how, h.far))}</Row>}
-      <div className="yours"><p><small>Yours now</small>{l.now(value, now)}</p><Row>{step && <button className="primary" {...trying(step)}>{step.say}</button>}{took && undo && <button onClick={back}>Undo</button>}{!step && l.id !== 'praise' && <span className="good">Nothing better to suggest</span>}</Row></div>
+      <div className="yours"><p><small>Yours now</small>{l.now(value, now)}</p><Row>{step && <Button variant="primary" {...trying(step)}>{step.say}</Button>}{took && undo && <Button icon="undo" onClick={back}>Undo</Button>}{!step && l.id !== 'praise' && <span className="good">Nothing better to suggest</span>}</Row></div>
     </Page>}
     {q && <Page of={{ id: q.key, title: q.ask, ...ASKS[q.key] }} picture={<Map known={known} now={now} other={other} />}>
       <Options label={q.ask} list={q.options.map(o => ({ value: o.value, label: o.name, line: o.line }))} value={said[q.key] as string} first={ANSWERS[q.key]} onPick={v => { halt(); say({ ...said, [q.key]: v }) }} />
@@ -44,8 +45,8 @@ export function Guide({ value, know, hear, ringing, halt, onChange, undo, onClos
     </Page>}
     {page === 'yours' && <div className="two"><section><h2>Your belfry</h2><p className="say">{sum(shown, value)}</p>
       <Row>{ring('In the square', 'made', shown, 'peal', 50)}{ring('In the fields', 'made far', shown, 'peal', 2000)}</Row>
-      <Row>{done ? <span className="good">This is your belfry now</span> : <button className="primary" onClick={() => take(shown)}>Build this belfry</button>}{took && undo && <button onClick={back}>Undo</button>}{done && onSee && <button onClick={onSee}>See it in the church</button>}</Row>
-      <details><summary>Before it is finished</summary><p>Every shape here can still be changed in the Belfry panel. A founder and an engineer must check a real one, and a real bell is blessed before it first rings.</p></details></section>
+      <Row>{done ? <span className="good">This is your belfry now</span> : <Button variant="primary" onClick={() => take(shown)}>Build this belfry</Button>}{took && undo && <Button icon="undo" onClick={back}>Undo</Button>}{done && onSee && <Button icon="eye" onClick={onSee}>See it in the church</Button>}</Row>
+      <Disclosure label="Before it is finished"><p>Every shape here can still be changed in the Belfry panel. A founder and an engineer must check a real one, and a real bell is blessed before it first rings.</p></Disclosure></section>
       <Map known={known} now={now} other={other}><Picture of="strength" whole={shown} known={known} /></Map></div>}
     {page === 'words' && <Glossary words={WORDS} />}
   </Course>

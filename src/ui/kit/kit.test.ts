@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /** Panels still to be moved onto the kit. Take a folder out when its panel has moved; never add one. */
-const WAITING = ['organ', 'belfry', 'guide']
+const WAITING = ['organ', 'guide']
 const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.tsx') && !f.startsWith('ui/kit/') && !WAITING.some(w => f.startsWith(`${w}/`)))
 /** What each shared part replaces. */
 const ONCE: [what: RegExp, use: string][] = [

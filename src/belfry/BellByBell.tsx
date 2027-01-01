@@ -1,11 +1,10 @@
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
 import { useState } from 'react'
 import { clampBelfry, type BellOwn, type Tower } from './design'
 import { BellPortrait, FramePlan } from './Drawing'
 import { layout } from './layout'
 import { castRing } from './ring'
 import type { Whole } from './whole'
+import { Button, Chips, Heading, NumberField, OptionCard, quiet, Row, TextField } from '../ui/kit'
 
 /** Words that old founders cast. */
 const WORDS: { text: string; about: string }[] = [
@@ -27,21 +26,21 @@ export function BellByBell({ value, towers, guided, onChange, onLook }: { value:
   const given = (p: Partial<BellOwn>): Whole => { const b = Array.from({ length: Math.max(value.bells.length, i + 1) }, (_, k) => value.bells[k] ?? {}), q = { ...b[i], ...p } as Record<string, unknown>; for (const k of Object.keys(q)) if (q[k] === undefined || q[k] === '') delete q[k]; b[i] = q as BellOwn; return { ...value, bells: trim(b) } }
   const set = (p: Partial<BellOwn>) => { onLook('', null); onChange(given(p)) }
   const wide = (v: number) => { const w = ring.map(b => Math.round(b.diameter * 100) / 100); w[i] = clampBelfry('largest', v); const next = { ...value, ...resize(value, w) }; pick(next.own.indexOf(w[i])); onChange(next) }
-  /** Called as a function and not mounted, or each render would take the row away from under the pointer.
-   *  A row of choices, the first of which is to follow the rest of the ring. */
-  const row = <K extends 'shape' | 'rib' | 'hanging' | 'way' | 'tower'>({ k, label, follow, options }: { k: K; label: string; follow: string; options: [NonNullable<BellOwn[K]>, string][] }) => <div className="ask" role="group" aria-label={label}><span>{label}</span><div>
-    {([[undefined, follow], ...options] as [BellOwn[K], string][]).map(([v, name]) => { const p = { [k]: v } as Partial<BellOwn>, look = `Bell ${i + 1}: ${name.toLowerCase()}`
-      return <button key={name} aria-pressed={own[k] === v} onPointerEnter={e => { if (e.pointerType !== 'touch') onLook(look, given(p)) }} onPointerLeave={() => onLook('', null)} onFocus={e => { if (e.target.matches(':focus-visible')) onLook(look, given(p)) }} onBlur={() => onLook('', null)} onClick={() => set(p)}>{name}</button> })}
-  </div></div>
-  const num = ({ label, unit, v, step, min, max, put }: { label: string; unit: string; v: number; step: number; min?: number; max?: number; put: (v: number) => void }) => <Field><NumberInput value={v} step={step} min={min} max={max} onValueCommit={x => { if (x !== null && Math.abs(x - v) > 1e-6) put(x) }}><FieldLabel>{label}</FieldLabel><NumberInputGroup><NumberInputControl /></NumberInputGroup><span className="unit">{unit}</span></NumberInput></Field>
+  /** A row of choices, the first of which is to follow the rest of the ring. */
+  const row = <K extends 'shape' | 'rib' | 'hanging' | 'way' | 'tower'>({ k, label, follow, options }: { k: K; label: string; follow: string; options: [NonNullable<BellOwn[K]>, string][] }) => {
+    const list = [{ value: 'follow', label: follow }, ...options.map(([v, name]) => ({ value: v as string, label: name }))], patch = (v: string) => ({ [k]: v === 'follow' ? undefined : v }) as Partial<BellOwn>, look = (v: string) => onLook(`Bell ${i + 1}: ${list.find(o => o.value === v)!.label.toLowerCase()}`, given(patch(v)))
+    return <Row label={label}><Chips label={label} value={(own[k] as string | undefined) ?? 'follow'} options={list} onChange={v => set(patch(v))} act={v => ({ onPointerEnter: e => { if (e.pointerType !== 'touch') look(v) }, onPointerLeave: () => onLook('', null), onFocus: e => { if (e.target.matches(':focus-visible')) look(v) }, onBlur: () => onLook('', null) })} /></Row>
+  }
+  const num = ({ label, unit, v, step, min, max, put }: { label: string; unit: string; v: number; step: number; min?: number; max?: number; put: (v: number) => void }) => <NumberField label={label} unit={unit} value={v} step={step} min={min} max={max} onCommit={put} />
   const swings = seat && seat.how !== 'still' && seat.how !== 'full', r = (v: number, k = 100) => Math.round(v * k) / k
   return <div className="each">
-    <div className="which" role="group" aria-label="Which bell">{ring.map((b, k) => <button key={k} aria-pressed={k === i} onClick={() => pick(k)}>{k + 1}<small>{b.name || b.note}</small></button>)}</div>
+    <Chips label="Which bell" value={String(i)} options={ring.map((b, k) => ({ value: String(k), label: String(k + 1), note: b.name || b.note }))} onChange={k => pick(Number(k))} />
     <div className="two"><BellPortrait bell={bell} text={own.text ?? ''} badge={value.badge} rules={value.rules} /><FramePlan design={value} towers={towers} chosen={i} onPick={pick} onMove={(k, x, z) => { const b = Array.from({ length: Math.max(value.bells.length, k + 1) }, (_, q) => value.bells[q] ?? {}), s = frames.flatMap(f => f.seats).find(s => s.bell.index === k); b[k] = { ...b[k], x, z, tier: s?.tier ?? 0 }; onChange({ ...value, bells: trim(b) }) }} /></div>
-    {guided && <p>On the left the bell, half whole and half cut. On the right the {frame?.tower.name.toLowerCase() ?? 'tower'} from above: drag a bell to hang it elsewhere. The faint square is the room it needs to swing.</p>}
-    <label className="words"><span>Name</span><input key={`n${i}${own.name ?? ''}`} defaultValue={own.name ?? ''} maxLength={40} placeholder="Gabriel" onBlur={e => { if (e.target.value.trim() !== (own.name ?? '')) set({ name: e.target.value.trim() }) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
-    <label className="words"><span>Words round the shoulder</span><input key={`t${i}${own.text ?? ''}`} defaultValue={own.text ?? ''} maxLength={90} placeholder="Raised in the bronze" onBlur={e => { if (e.target.value.trim() !== (own.text ?? '')) set({ text: e.target.value.trim() }) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
-    <div className="old">{WORDS.map(w => <button key={w.text} className="option plain" aria-pressed={own.text === w.text} onClick={() => set({ text: own.text === w.text ? '' : w.text })}><b>{w.text}</b>{guided && <small>{w.about}</small>}</button>)}</div>
+    {!quiet && guided && <p>On the left the bell, half whole and half cut. On the right the {frame?.tower.name.toLowerCase() ?? 'tower'} from above: drag a bell to hang it elsewhere. The faint square is the room it needs to swing.</p>}
+    <TextField key={`n${i}`} label="Name" value={own.name ?? ''} maxLength={40} placeholder="Gabriel" onCommit={name => set({ name })} />
+    <TextField key={`t${i}`} label="Words round the shoulder" value={own.text ?? ''} maxLength={90} placeholder="Raised in the bronze" onCommit={text => set({ text })} />
+    <Heading hint={quiet ? <dl>{WORDS.map(w => <div key={w.text}><dt>{w.text}</dt><dd>{w.about}</dd></div>)}</dl> : undefined}>Words that old founders cast</Heading>
+    {WORDS.map(w => <OptionCard key={w.text} title={w.text} note={!quiet && guided ? w.about : undefined} aria-pressed={own.text === w.text} onClick={() => set({ text: own.text === w.text ? '' : w.text })} />)}
     <div className="exact">
       {num({ label: 'Width', unit: `m, ${bell.note}`, v: r(bell.diameter), step: 0.01, put: wide })}
       {num({ label: 'Height', unit: 'of the usual', v: r(own.tall ?? value.tall), step: 0.01, put: v => set({ tall: clampBelfry('tall', v) }) })}
@@ -55,6 +54,6 @@ export function BellByBell({ value, towers, guided, onChange, onLook }: { value:
     {row({ k: 'hanging', label: 'Hangs', follow: 'As the ring', options: [['swing', 'Free'], ['balanced', 'Balanced'], ['still', 'Still'], ['full', 'Full circle']] })}
     {row({ k: 'way', label: 'Swings', follow: 'As the ring', options: [['z', 'East and west'], ['x', 'North and south']] })}
     {towers.length > 1 && row({ k: 'tower', label: 'Tower', follow: 'As shared', options: [['north', 'North'], ['south', 'South']] })}
-    {Object.keys(own).length > 0 && <div className="acts"><button onClick={() => { onLook('', null); const b = [...value.bells]; b[i] = {}; onChange({ ...value, bells: trim(b) }) }}>Let it follow the ring again</button></div>}
+    {Object.keys(own).length > 0 && <div className="acts"><Button onClick={() => { onLook('', null); const b = [...value.bells]; b[i] = {}; onChange({ ...value, bells: trim(b) }) }}>Let it follow the ring again</Button></div>}
   </div>
 }
