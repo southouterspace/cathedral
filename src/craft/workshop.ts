@@ -10,6 +10,13 @@ export interface Line<D> { id: string; label: string; at: number; unit: string; 
 /** Parts that may be shaped by themselves, and the measures each may have of its own. */
 export interface Apart<D> { groups: Record<string, readonly string[]>; places: (d: D, group: string) => string[]; /** How the places are counted. */ counted?: string; of: (d: D, group: string, place: string) => Record<string, unknown>; put: (d: D, group: string, place: string, own: Record<string, unknown>) => D; all: (d: D) => { group: string; place: string; own: Record<string, unknown> }[] }
 
+/** A place that can hold something from a library: a window, a niche, a wall. */
+export interface Spot { id: string; where: string; /** Places that may be given one thing together. */ group?: string; groupName?: string; kind?: string; holds: string[]; /** How many things it can show. */ room: number; /** True where someone chose it. */ own: boolean; more?: Record<string, unknown>; /** Where to stand to see it. */ view?: () => { from: [number, number, number]; to: [number, number, number]; near?: number; wide?: number; up?: [number, number, number]; inside?: boolean } | undefined; /** What someone who would use it should know first. */ note?: string }
+/** One thing in a library, with what it means and where that was read. */
+export interface Item { id: string; name: string; shelf: string; text: string; source: string; /** The kinds of place it was made for. */ suits?: readonly string[]; [more: string]: unknown }
+/** Places, and the library of what may go in them. */
+export interface Places<W> { how: string; spots: (w: W) => Spot[]; shelf: () => Item[]; /** What may be said of the manner of it. */ with?: Measures<object>; put: (w: W, at: string[], what: string[], more: Record<string, unknown>) => W; clear: (w: W, at: string[]) => W }
+
 export interface Meaning { title: string; text: string; source: string; quote?: string; /** The sources were searched and say nothing. */ silent?: true }
 
 /** One instrument of design. Everything but its measures may be left out. `W` is the whole work, and `D` the part of it that this shapes. */
@@ -21,7 +28,7 @@ export interface Tool<W, D extends object> {
   judge?: (w: W) => Finding[]
   /** What can be read off the design but not set. */
   facts?: (w: W) => Record<string, string | number>
-  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]
+  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]; places?: Places<W>
   /** What it has meant, each with its source. Asked by a part, a number, or words. */
   meanings?: (ask: string) => Meaning[]
 }
@@ -35,8 +42,12 @@ export type Step =
   | { tool: string; action: 'mend'; keep?: string[] }
   /** Changes one measure until a fact is a number, or that many times another fact. */
   | { tool: string; action: 'aim'; measure: string; fact: string; to: number; times?: string }
+  /** Puts something from the library in a place, or several in order. `at` names one place, a group, or a list of them. */
+  | { tool: string; action: 'place'; at: string | string[]; what: string | string[]; with?: Record<string, unknown> }
+  /** Gives a place back what it holds by custom. */
+  | { tool: string; action: 'clear'; at: string | string[] }
   | { action: 'undo' | 'redo' }
-export interface Look { tool?: string; section?: string; find?: string; apart?: boolean }
+export interface Look { tool?: string; section?: string; find?: string; /** Lists every part or place by itself. */ apart?: boolean }
 export interface Done { ok: boolean; /** Why nothing was changed. */ error?: string; kept: boolean; said: string[]; findings: { grade: string; margin?: number; worst?: string; shifted: ReturnType<typeof compare>; trouble: Finding[] } }
 
 // Each tool shapes another part of the work, so the workshop holds them without their own types.
@@ -79,6 +90,21 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
         const rest = typeof s.to === 'string' ? l.rests.find(r => r.label === s.to) : undefined; if (typeof s.to === 'string' && !rest) throw new Refused(`${l.label} rests at ${l.rests.map(r => `"${r.label}"`).join(', ')}. A number in ${l.unit} sets it anywhere.`)
         const r = t.measures.set(d, l.move(rest?.at ?? (s.to as number))), said = tell(r); return { w: t.put(w, r.next), said: said.map(x => `${l.label}. ${x}`) }
       }
+      case 'place': case 'clear': {
+        const P = t.places; if (!P) throw new Refused(`Nothing can be placed with ${t.name}. Tools with places: ${all.filter(t => t.places).map(t => t.name).join(', ')}.`)
+        const spots = P.spots(w), at = [s.at].flat().map(String), here = at.flatMap(id => { const l = spots.filter(x => x.id === id || x.group === id); if (!l.length) throw new Refused(`There is no place called "${id}" in ${t.name}. Nearest: ${nearest(id, [...new Set(spots.flatMap(x => [x.id, x.group ?? x.id]))]).map(x => `"${x}"`).join(', ')}.`); return l })
+        if (!here.length) throw new Refused('Name a place.')
+        if (s.action === 'clear') { const next = P.clear(w, at); return { w: next, said: at.map(id => `${id} is as it is by custom.`) } }
+        const shelf = P.shelf(), what = [s.what].flat().map(String).map(x => { if (x === 'none') return x; const p = x.toLowerCase(), i = shelf.find(i => i.id === x) ?? shelf.find(i => i.name.toLowerCase() === p); if (!i) throw new Refused(`The library of ${t.name} has nothing called "${x}". Nearest: ${nearest(x, shelf.map(i => i.id)).join(', ')}.`); return i.id })
+        if (!what.length || (what.includes('none') && what.length > 1)) throw new Refused('Name what goes there, or "none" by itself.')
+        const small = here.find(x => what.length > x.room); if (small) throw new Refused(`${small.where} (${small.id}) has room for ${small.room}, and ${what.length} were given.${small.note ? ` ${small.note}` : ''}`)
+        let more: Record<string, unknown> = {}; const said: string[] = []
+        if (s.with) { if (!P.with) throw new Refused(`${t.name} takes no "with".`); const r = P.with.set({}, s.with); if (r.refused.length) throw new Refused(r.refused.map(x => x.text).join(' ')); more = r.next as Record<string, unknown>; said.push(...r.notes.map(n => `${n.label}: ${n.text}`)) }
+        const name = (id: string) => shelf.find(i => i.id === id)?.name ?? id, thing = shelf.find(i => i.id === what[0]), odd = thing?.suits && here.find(x => x.kind && !thing.suits!.includes(x.kind))
+        for (const id of at) { const l = spots.filter(x => x.id === id || x.group === id), was = [...new Set(l.flatMap(x => x.holds))]; if (!s.with && was.join() === what.join()) continue; said.push(`${l[0].id === id ? l[0].where : l[0].groupName}: ${was.length ? was.map(name).join(', ') : 'nothing'} gives way to ${what.map(name).join(', ')}.${what[0] !== 'none' && what.length < l[0].room ? ` Room is left for ${l[0].room - what.length} more.` : ''}`) }
+        if (odd) said.push(`${thing!.name} was made for a ${thing!.suits!.join(' or a ')}, and this is a ${odd.kind}.`)
+        return { w: P.put(w, at, what, more), said }
+      }
       case 'mend': {
         if (!t.knobs) throw new Refused(`${t.name} cannot be mended for you. Each finding says what would help.`)
         const keep = (s.keep ?? []).map(k => { const f = t.measures.find(k); if (!f) throw new Refused(`There is no measure called ${k}. Nearest: ${nearest(k, Object.keys(t.measures.fields)).join(', ')}.`); return f })
@@ -103,7 +129,7 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
       for (const [i, s] of steps.entries()) {
         if (!allow(s)) throw new Refused(`Step ${i + 1} needs a person.`)
         if (!('tool' in s)) { if (steps.length > 1 || !keep) throw new Refused(`${s.action} goes by itself.`); if (!past[s.action]()) throw new Refused(`There is nothing to ${s.action}.`); return report(past.now(), [s.action === 'undo' ? 'Taken back.' : 'Done again.'], true) }
-        if (!['set', 'alike', 'begin', 'draw', 'mend', 'aim'].includes(s.action)) throw new Refused(`Step ${i + 1}: the actions are set, alike, begin, draw, mend, aim, undo and redo.`)
+        if (!['set', 'alike', 'begin', 'draw', 'mend', 'aim', 'place', 'clear'].includes(s.action)) throw new Refused(`Step ${i + 1}: the actions are set, alike, begin, draw, mend, aim, place, clear, undo and redo.`)
         try { const r = step(w, s); w = r.w; said.push(...r.said) } catch (e) { if (e instanceof Refused) throw new Refused(`Step ${i + 1}: ${e.message}`); throw e }
       }
     } catch (e) { if (!(e instanceof Refused)) throw e; return report(before, [], false, `${e.message} Nothing was changed.`) }
@@ -112,18 +138,26 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
 
   function look(q: Look = {}): unknown {
     const w = past.now(), found = judge(w), low = worst(found), sum = { grade: gradeOf(found), margin: round(low?.margin), worst: low?.label }
-    if (q.find) { const p = q.find.toLowerCase(); return all.flatMap(t => { const d = t.get(w), keys = Object.entries(t.measures.fields).filter(([k, f]) => `${k} ${f.label} ${f.section ?? ''} ${f.about ?? ''}`.toLowerCase().includes(p)).map(([k]) => k); return keys.length ? [{ tool: t.name, measures: t.measures.describe(d, keys) }] : [] }) }
-    if (!q.tool) return { ...sum, tools: all.map(t => ({ tool: t.name, title: t.title, about: t.about, sections: [...new Set(Object.values(t.measures.fields).flatMap(f => f.section ?? []))], facts: t.facts?.(w), beyondPeriod: t.measures.beyond(t.get(w)) })), findings: found.map(f => ({ id: f.id, margin: round(f.margin), grade: f.grade })) }
+    /** Places as they are, with groups told as one unless each is asked for. */
+    const spotsOf = (t: Any<W>, each = false) => { const seen = new Map<string, { id: string; where: string; places: number; holds: string[] }>(), out: Record<string, unknown>[] = []
+      for (const { view: _, kind, group, groupName, more, ...x } of t.places!.spots(w)) { if (each || !group) { out.push({ ...x, ...more, ...(kind ? { kind } : {}), ...(group ? { group } : {}) }); continue } const g = seen.get(group); if (g) { g.places++; for (const h of x.holds) if (!g.holds.includes(h)) g.holds.push(h) } else { const n = { id: group, where: groupName ?? group, kind, places: 1, holds: [...x.holds] }; seen.set(group, n); out.push(n) } }
+      return out }
+    if (q.find) { const p = q.find.toLowerCase(), has = (x: unknown) => JSON.stringify(x).toLowerCase().includes(p), hits = all.filter(t => !q.tool || t.name === q.tool).flatMap(t => {
+      if (t.places) { const library = t.places.shelf().filter(has).slice(0, 12), places = spotsOf(t, q.apart).filter(has).slice(0, 30); return library.length || places.length ? [{ tool: t.name, ...(library.length ? { library } : {}), ...(places.length ? { places } : {}) }] : [] } const d = t.get(w), keys = Object.entries(t.measures.fields).filter(([k, f]) => `${k} ${f.label} ${f.section ?? ''} ${f.about ?? ''}`.toLowerCase().includes(p)).map(([k]) => k); return keys.length ? [{ tool: t.name, measures: t.measures.describe(d, keys) }] : [] }); return hits.length ? hits : { error: `Nothing here is called "${q.find}", neither a measure nor a thing in a library nor a place.` } }
+    if (!q.tool) return { ...sum, tools: all.map(t => ({ tool: t.name, title: t.title, about: t.about, sections: [...new Set(Object.values(t.measures.fields).flatMap(f => f.section ?? []))], facts: t.facts?.(w), beyondPeriod: t.measures.beyond(t.get(w)), ...(t.places ? { places: t.places.spots(w).length, chosen: t.places.spots(w).filter(x => x.own).length } : {}) })), findings: found.map(f => ({ id: f.id, margin: round(f.margin), grade: f.grade })) }
     let t: Any<W>; try { t = toolOf(q.tool) } catch (e) { return { error: (e as Error).message } }
     const d = t.get(w), keys = Object.keys(t.measures.fields).filter(k => !q.section || t.measures.fields[k].section === q.section)
     return {
       tool: t.name, about: t.about, facts: t.facts?.(w), measures: t.measures.describe(d, keys), findings: found.filter(f => f.id.startsWith(t.name + '.')).map(f => ({ ...f, margin: round(f.margin) })),
+      ...(t.places ? { how: t.places.how, ...(t.places.with ? { with: t.places.with.describe({}) } : {}), places: spotsOf(t, q.apart), library: Object.fromEntries([...new Set(t.places.shelf().map(i => i.shelf))].map(s => [s, t.places!.shelf().filter(i => i.shelf === s).map(i => i.id)])) } : {}),
       ...(t.models ? { models: t.models.map(m => ({ id: m.id, name: m.name, about: m.about })) } : {}),
       ...(t.lines ? { lines: t.lines(w).map(l => ({ id: l.id, label: l.label, at: round(l.at), unit: l.unit, rests: l.rests.map(r => r.label) })) } : {}),
       ...(t.apart ? { ...(t.apart.counted ? { counted: t.apart.counted } : {}), apart: q.apart ? Object.entries(t.apart.groups).map(([group, may]) => ({ group, may, places: t.apart!.places(d, group) })) : { groups: Object.keys(t.apart.groups), now: t.apart.all(d) } } : {}),
     }
   }
   return {
+    /** Where to stand to see a place, by its id. */
+    before: (id: string) => { for (const t of all) { const s = t.places?.spots(past.now()).find(s => s.id === id || s.group === id); if (s) return s.view?.() } return undefined },
     now: past.now, judge: () => judge(past.now()), look,
     act: (steps: Step[]) => run(steps, true),
     /** As `act`, and then everything is as it was. */

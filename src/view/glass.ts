@@ -1,9 +1,10 @@
 import type { BayDesign } from '../model/params'
 import type { TraceryPlan } from '../build/shapes'
+import { climb, hubOf, LEAF, petal, SHEET } from '../model/glazing'
 import { Bench, type Pot } from './iconBench'
 import { iconById } from './icons'
 
-export const GW = 1024, GH = 1024
+export const GW = SHEET, GH = SHEET
 type Kind = BayDesign['glass']
 
 interface Colours { ground: Pot[]; field: Pot[]; leaf: Pot[]; border: [Pot, Pot][] }
@@ -80,6 +81,7 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: s
   let shown = 0
   /** The next picture, in a round panel. */
   const picture = (x: number, y: number, r: number) => {
+    if (pictures[shown] === LEAF && r * Math.min(sx, sy) >= 16) { shown++; return false }
     const id = pictures[shown], icon = iconById(id), size = Math.min(512, 2 * r * Math.max(sx, sy)); if (!icon || r * Math.min(sx, sy) < 16) return false
     const px = size <= 128 ? 128 : size <= 256 ? 256 : 512, key = `${id} ${px}`; shown++
     let c = PAINTED.get(key)
@@ -94,12 +96,12 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: s
   const rosette = (x: number, y: number, r: number, i = 0) => put(S.bosses[i % S.bosses.length], x, y, r)
   mosaic(-plan.half, plan.half, plan.sill, plan.sill + H, Math.max(0.32, plan.half * 0.09))
   for (const l of plan.lancets) {
-    const x0 = l.c - l.half, x1 = l.c + l.half, top = l.spring + l.rise
+    const x0 = l.c - l.half, x1 = l.c + l.half, { top, r, n, gap } = climb(plan, l)
     g.save()
     g.beginPath(); g.rect(X(x0) - 2, 0, X(x1) - X(x0) + 4, GH); g.clip()
     mosaic(x0, x1, plan.sill, top, Math.max(0.16, l.half * 0.28))
     // Pictures climb the lancet, with a boss of leaves between each and the next.
-    const r = l.half * 0.74, b = l.half * 0.17, n = Math.max(1, Math.floor((top - l.half * 0.4 - plan.sill) / (r * 2.6))), gap = (top - l.half * 0.4 - plan.sill) / n
+    const b = l.half * 0.17
     for (let k = 0; k < n; k++) {
       const y = plan.sill + gap * (k + 0.5)
       if (!picture(l.c, y, r)) rosette(l.c, y, r, k)
@@ -112,20 +114,16 @@ export function paintWindow(plan: TraceryPlan, kind: Kind, seed = 1, pictures: s
     for (let y = plan.sill + gap; y < top - 0.1; y += gap) g.fillRect(X(x0), Y(y) - 2.2, X(x1) - X(x0), 4.4)
     g.restore()
   }
-  const hub = plan.petals && plan.roses.find(r => Math.hypot(r.x, r.y - plan.spring) < 0.1)
+  const hub = hubOf(plan)
   // The Lord first, at the hub.
   if (hub && !picture(hub.x, hub.y, hub.r * 1.06)) rosette(hub.x, hub.y, hub.r, 2)
   // The petals of a wheel: a border, medallions growing outwards, and leaves between them.
   for (const [i, p] of (plan.petals ?? []).entries()) {
-    const at = (r: number, t: number): [number, number] => [X(Math.sin(p.a) * r + Math.cos(p.a) * t), Y(plan.spring + Math.cos(p.a) * r - Math.sin(p.a) * t)], wide = (r: number) => p.w0 + ((p.w1 - p.w0) * (r - p.r0)) / (p.r1 - p.r0)
+    const at = (r: number, t: number): [number, number] => [X(Math.sin(p.a) * r + Math.cos(p.a) * t), Y(plan.spring + Math.cos(p.a) * r - Math.sin(p.a) * t)]
     g.save(); g.beginPath(); g.moveTo(...at(p.r0, -p.w0)); g.lineTo(...at(p.r1, -p.w1)); g.lineTo(...at(p.r1, p.w1)); g.lineTo(...at(p.r0, p.w0)); g.closePath(); g.clip()
     mosaic(Math.min(...[p.r0, p.r1].flatMap(r => [-1, 1].map(k => Math.sin(p.a) * r + k * p.w1))), Math.max(...[p.r0, p.r1].flatMap(r => [-1, 1].map(k => Math.sin(p.a) * r + k * p.w1))), plan.spring + Math.min(Math.cos(p.a) * p.r0, Math.cos(p.a) * p.r1) - p.w1, plan.spring + Math.max(Math.cos(p.a) * p.r0, Math.cos(p.a) * p.r1) + p.w1, 0.3)
     g.restore()
-    const discs: [number, number, number][] = []
-    for (let r = p.r0 + wide(p.r0); r < p.r1;) {
-      const q = wide(r) * 0.86; if (r + q > p.r1 + 0.1) break
-      discs.push([Math.sin(p.a) * r, plan.spring + Math.cos(p.a) * r, q]); r += q + wide(r + q) * 0.95
-    }
+    const discs = petal(plan, p)
     discs.forEach(([x, y, q], k) => { if (k < discs.length - 1 || q < 0.34 || !picture(x, y, q)) rosette(x, y, q, (i % 2) + k * 2) })
   }
   for (const r of plan.roses) if (r !== hub && (!plan.petals || r.r < 0.3 || !picture(r.x, r.y, r.r))) rosette(r.x, r.y, r.r, 2 + (Math.round(Math.abs(r.x) * 10) % 2) * 2)

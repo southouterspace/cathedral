@@ -32,6 +32,16 @@ export function readSaints(s: string) {
 }
 export const writeSaints = (m: ReturnType<typeof readSaints>) => [...m].filter(([, c]) => c.who || c.finish).map(([id, c]) => `${id}=${c.who ?? ''}${c.finish ? `.${c.finish}` : ''}`).join(';')
 
+/** A door is known by the figure over it. */
+const across = (n: Niche) => (n.at === 'west front' ? n.x : n.z)
+const over = (n: Niche, all: Niche[]) => all.filter(m => m.role === 'majesty' && m.at === n.at).sort((a, b) => Math.abs(across(a) - across(n)) - Math.abs(across(b) - across(n)))[0] ?? n
+const doorOf = (n: Niche, all: Niche[]) => { const x = across(over(n, all)); return n.at !== 'west front' ? 'the door' : Math.abs(x) < 0.5 ? 'the great door' : x < 0 ? 'the north door' : 'the south door' }
+/** Which side of its door, and how far out. */
+function sideOf(n: Niche, all: Niche[]) {
+  const door = over(n, all), by = (m: Niche) => across(m) - across(door), row = all.filter(m => m.role === 'jamb' && m.at === n.at && over(m, all) === door && by(m) * by(n) > 0).sort((a, b) => Math.abs(by(a)) - Math.abs(by(b)))
+  return `${n.at === 'west front' ? (by(n) < 0 ? 'north' : 'south') : by(n) < 0 ? 'east' : 'west'} side, ${row.indexOf(n) + 1} of ${row.length} from the door`
+}
+
 /** Who stands where. */
 export function standing(niches: Niche[], d: Pick<BayDesign, 'saints' | 'statueStone' | 'statueInside'>): Standing[] {
   const own = readSaints(d.saints), seen = new Map<string, number>(), out: Standing[] = []
@@ -44,7 +54,8 @@ export function standing(niches: Niche[], d: Pick<BayDesign, 'saints' | 'statueS
     // Nobody stands on the wall of the chapel whose altar is already his.
     const patron = CHAPELS[Math.max(0, chapel) % CHAPELS.length], pairs = PAIRS.filter(p => !p.includes(patron)), pair = beside ? pairs[chapel % pairs.length] : PAIRS[Math.max(0, chapel) % PAIRS.length]
     const usual = niche.role === 'saint' ? pair[i % 2] : niche.role === 'jamb' ? list[i % Math.max(1, list.length)] : niche.role === 'trumeau' ? (at === 'north front' ? 'our-lady' : 'christ') : niche.role === 'majesty' ? (at === 'north front' ? 'our-lady' : ['christ', 'our-lady', 'stephen'][i % 3]) : niche.role === 'altar' ? CHAPELS[i % CHAPELS.length] : `${niche.role}-sorrows`
-    const where = niche.role === 'altar' ? (beside ? `${home}, over the altar` : home) : niche.role === 'saint' ? `${home}, ${niche.wall ?? 'side'} wall` : outside ? `${FRONT[at]}, ${niche.role === 'trumeau' ? 'between the doors' : niche.role === 'majesty' ? ['over the great door', 'over a side door', 'over a side door'][i % 3] : `place ${i + 1}`}` : 'Beside the Cross'
+    const door = outside ? doorOf(niche, niches) : ''
+    const where = niche.role === 'altar' ? (beside ? `${home}, over the altar` : home) : niche.role === 'saint' ? `${home}, ${niche.wall ?? 'side'} wall` : outside ? `${FRONT[at]}, ${niche.role === 'trumeau' ? 'between the doors' : niche.role === 'majesty' ? `over ${door}` : `${door}, ${sideOf(niche, niches)}`}` : 'Beside the Cross'
     out.push({ id, where, niche, who: mine?.who ?? usual, finish: mine?.finish ?? ((outside ? d.statueStone : d.statueInside) as StatueFinish), own: !!mine })
   }
   // The west front comes first, then the porches, the Cross and the chapels.

@@ -1,8 +1,7 @@
 import { analyseBelfry } from '../belfry/analyse'
 import { BELFRY_DEFAULT, clampBelfry, RANGE as BELLS, type BelfryDesign, type Measure as BellMeasure } from '../belfry/design'
-import { CHOICES, recommend, STEPS } from '../belfry/guide'
+import { CHOICES, STEPS } from '../belfry/guide'
 import { clampStage, STAGE_CHOICES, STAGE_DEFAULT, STAGE_HARD, STAGE_RANGE, type StageMeasure } from '../belfry/stage'
-import { belfryTowers } from '../build/front'
 import { SPAN as NICHE, CHAPELS_DEFAULT, type ChapelsDesign } from '../chapels/design'
 import { guides } from '../model/figure'
 import { OWNABLE, readOwn, writeOwn, type OwnSet } from '../model/own'
@@ -10,18 +9,16 @@ import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { lay, piers } from '../model/plan'
 import { clamp } from '../model/store'
 import { numberSymbol, PARTS, SYMBOLS, symbolsOf, type SymbolPart } from '../model/symbols'
-import { judgeChurch, withStage } from '../structure/church'
+import { judgeChurch } from '../structure/church'
 import { KNOBS } from '../structure/repair'
 import { SECTIONS } from '../ui/controls'
+import { glass, mosaic, saints } from './furnish'
 import type { Finding } from './judge'
-import { createMeasures, type Measure } from './measures'
+import { createMeasures, speaks, type Measure } from './measures'
+import { teaches } from './teach'
+import { begin, built, towersOf, type Work } from './work'
 import { createWorkshop, defineTool, type Line } from './workshop'
 
-/** What is designed: the same three things that a saved file holds. */
-export interface Work { design: BayDesign; belfry: BelfryDesign; chapels: ChapelsDesign }
-/** The stone as it is built: with its bell stage, and with what stands in and under its chapels. */
-export const built = (w: Work): BayDesign => ({ ...withStage(w.design, w.belfry), chapels: w.chapels })
-export const towersOf = (w: Work) => belfryTowers(withStage(w.design, w.belfry))
 const far = 1e9, told = (c: { part: string; label: string; safety: number; status: Finding['grade']; why: string; fix: string }): Finding => ({ id: c.part, label: c.label, margin: c.safety, grade: c.status, why: c.why, ...(c.status === 'stands' ? {} : { fix: c.fix }) })
 
 const NUMBERS: Record<number, string> = { 1: 'one God|unity', 2: 'two|twofold', 3: 'three|threefold|trinity', 4: 'four', 5: 'five', 6: 'six', 7: 'seven|sevenfold', 8: 'eight|eighth', 9: 'nine', 10: 'ten', 12: 'twelve', 15: 'fifteen', 24: 'twenty-four', 40: 'forty', 50: 'fifty' }
@@ -60,7 +57,7 @@ export const church = defineTool<Work, BayDesign>({
   knobs: KNOBS.map(k => ({ ...k, helps: k.helps.map(h => `church.${h}`) })),
   meanings: ask => {
     const n = Number(ask), word = NUMBERS[n], p = ask.toLowerCase(), part = Object.entries(PARTS).find(([k, v]) => k.toLowerCase() === p || v.toLowerCase() === p)?.[0], one = numberSymbol(n)
-    const hits = ask.trim() && Number.isFinite(n) ? [...(one ? [one] : []), ...(word ? SYMBOLS.filter(s => s !== one && new RegExp(`\\b(${word})\\b`, 'i').test(`${s.title} ${s.text}`)) : [])] : part ? symbolsOf(part as SymbolPart) : SYMBOLS.filter(s => `${s.title} ${s.text}`.toLowerCase().includes(p)).slice(0, 8)
+    const hits = ask.trim() && Number.isFinite(n) ? [...(one ? [one] : []), ...(word ? SYMBOLS.filter(s => s !== one && new RegExp(`\\b(${word})\\b`, 'i').test(`${s.title} ${s.text}`)) : [])] : part ? symbolsOf(part as SymbolPart) : SYMBOLS.filter(s => speaks(ask, `${s.title} ${s.text} ${s.quote ?? ''} ${s.source}`)).slice(0, 8)
     return hits.map(({ title, text, source, quote, silent }) => ({ title, text, source, ...(quote ? { quote } : {}), ...(silent ? { silent } : {}) }))
   },
 })
@@ -94,5 +91,6 @@ export const chapels = defineTool<Work, ChapelsDesign>({
   }, CHAPELS_DEFAULT), get: w => w.chapels, put: (w, chapels) => ({ ...w, chapels }),
 })
 
-export const begin = (design: BayDesign = DEFAULT): Work => ({ design, chapels: CHAPELS_DEFAULT, belfry: recommend(BELFRY_DEFAULT, belfryTowers(design)) })
-export const openChurch = (start: Work = begin()) => createWorkshop<Work>({ tools: [church, belfry, chapels], start })
+export { begin, built, towersOf, type Work }
+/** Every tool on one church, and what the whole already teaches. */
+export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic], start }); return { ...shop, teaches: () => teaches(shop.now()) } }

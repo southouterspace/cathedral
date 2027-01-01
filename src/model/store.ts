@@ -7,6 +7,7 @@ import { readLand, type LandDesign } from '../land/design'
 import type { Placement } from '../mosaic/library'
 import { DEFAULT, type BayDesign } from './params'
 import { readDrawn, writeDrawn } from './compass'
+import { readPictures, writePictures } from './glazing'
 import { readOwn, writeOwn } from './own'
 import { readSaints, writeSaints } from './saints'
 
@@ -49,6 +50,7 @@ export function readDesign(x: unknown): BayDesign | null {
     const v = src[k]
     if (k === 'drawn') { if (typeof v === 'string') out[k] = writeDrawn(readDrawn(v)); continue }
     if (k === 'own') { if (typeof v === 'string') out[k] = writeOwn(readOwn(v)); continue }
+    if (k === 'pictures') { if (typeof v === 'string') out[k] = writePictures(readPictures(v)); continue }
     if (k === 'saints') { if (typeof v === 'string') out[k] = writeSaints(readSaints(v)); continue }
     if (typeof DEFAULT[k] === 'number' ? typeof v === 'number' && Number.isFinite(v) : CHOICES[k]?.includes(v as string)) { out[k] = typeof v === 'number' ? clamp(k, v) : v; found++ }
   }
