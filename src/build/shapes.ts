@@ -48,7 +48,7 @@ export function foil(cx: number, cy: number, r: number, n: number, seg = 7): P2[
   return ccw(out)
 }
 
-export interface TraceryPlan { half: number; sill: number; spring: number; rise: number; holes: P2[][]; rims: { path: P2[]; closed: boolean; /** A thinner bar of the second order. */ light?: boolean }[]; lancets: { c: number; half: number; spring: number; rise: number }[]; roses: { x: number; y: number; r: number }[]; petals?: { a: number; r0: number; r1: number; w0: number; w1: number }[] }
+export interface TraceryPlan { half: number; sill: number; spring: number; rise: number; holes: P2[][]; rims: { path: P2[]; closed: boolean; /** A thinner bar of the second order. */ light?: boolean; /** What is worked on each face: a moulding across the wall and across the bar, in the middle of the stone. */ cut?: P2[][] }[]; /** Half the thickness of the stone behind the bars, where they stand before it. */ core?: number; lancets: { c: number; half: number; spring: number; rise: number }[]; roses: { x: number; y: number; r: number }[]; petals?: { a: number; r0: number; r1: number; w0: number; w1: number }[] }
 
 /** Lays out the stone net of a window by halving, as the masons did: lancets below, foiled circles where they leave room. */
 export function planTracery(half: number, sill: number, spring: number, ratio: number, lights: number, foils: number, bar: number): TraceryPlan {
