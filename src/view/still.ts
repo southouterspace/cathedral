@@ -8,7 +8,7 @@ import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
 import { nearLamps } from './company'
 import type { Viewer } from './viewer'
 import { electric } from '../lighting/light'
-import { isHung } from '../lighting/design'
+import { isHung, isOutside } from '../lighting/design'
 import { intensity, peak, tint } from '../lighting/photometry'
 import type { GlassLight } from './materials'
 
@@ -52,11 +52,11 @@ function stain(tracer: WebGPUPathTracer, g: GlassLight) {
  */
 const BALANCE = new THREE.Color(0.76, 1.2, 0.94)
 
-/** The fittings that do most for this picture. The tracer picks one light at a time, so a few hundred would only bring noise. */
-const MOST_LIGHTS = 72
+/** The fittings that do most for this picture, on the eye's own side of the walls. The tracer picks one light at a time, so each one more brings noise. */
+const MOST_LIGHTS = 200
 function electricLights(v: Viewer): (THREE.SpotLight | THREE.PointLight)[] {
   const eye = v.persp.position, look = v.persp.getWorldDirection(new THREE.Vector3()), at = new THREE.Vector3(), unit = electric?.unit.value ?? 0
-  return v.burning().map(({ l, v: share }) => { at.set(...l.at).addScaledVector(new THREE.Vector3(...l.aim), 6).sub(eye); const far = Math.max(8, at.length()); return { l, share, worth: (l.lumens * share * (at.dot(look) > -6 ? 1 : 0.1)) / (far * far) } }).sort((a, b) => b.worth - a.worth).slice(0, MOST_LIGHTS).map(({ l, share }) => {
+  return v.burning().filter(({ l }) => isOutside(l.station) !== v.inChurch).map(({ l, v: share }) => { at.set(...l.at).addScaledVector(new THREE.Vector3(...l.aim), 6).sub(eye); const far = Math.max(8, at.length()); return { l, share, worth: (l.lumens * share * (at.dot(look) > -6 ? 1 : 0.1)) / far } }).sort((a, b) => b.worth - a.worth).slice(0, MOST_LIGHTS).map(({ l, share }) => {
     const c = new THREE.Color(...tint(l.kelvin)), cd = ((l.lumens * share) / 1000) * unit
     if (isHung(l.fixture) || l.fixture === 'bollard') { const p = new THREE.PointLight(c, (1000 / (4 * Math.PI)) * cd, 0, 2); p.position.set(...l.at); return p }
     // The cone holds the same greatest strength, and fades from half its beam to where the beam has all but ended.
@@ -82,7 +82,7 @@ export class Still {
   }
 
   async start(samples: number, denoise: boolean) {
-    const { v, tracer, scene } = this, inside = v.view === 'walk', G = v.materials.glass, w = electric?.within.value, shining = !inside && !!w && Math.max(w.r, w.g, w.b) > G.sky.value * 0.2
+    const { v, tracer, scene } = this, inside = v.inChurch, G = v.materials.glass, w = electric?.within.value, shining = !inside && !!w && Math.max(w.r, w.g, w.b) > G.sky.value * 0.2
     v.suspended = true
     v.renderer.toneMapping = THREE.AgXToneMapping; v.renderer.toneMappingExposure = v.exposureNow * 1.05
     const panes = new Map<number, THREE.MeshStandardMaterial>()

@@ -26,4 +26,4 @@ Lumens for each watt, colour rendering and bright area of each fitting; the hour
 - The church is simplified for the tracing: piers, walls, vaults, arches and roofs, without mouldings. Organs, belfry frames and people cast no electric shadow.
 - Light from within falls on no ground outside through the windows. They only glow.
 - Glare is the unified glare rating (CIE 117) for a few seats.
-- A still keeps the 72 fittings that matter most to its view.
+- A still keeps at most 200 fittings, and only those on the viewer's side of the walls.

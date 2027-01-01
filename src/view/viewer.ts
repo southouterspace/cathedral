@@ -882,6 +882,8 @@ export class Viewer {
   burning() { const x = this.lighting; return x && this.rig ? this.rig.lamps.map(l => ({ l, v: levelOf(x, l.group) * l.level })).filter(q => q.v > 0) : [] }
   /** The electric fittings themselves, for the still renderer. */
   litFittings() { return this.lighting && this.bodies?.group.visible ? this.bodies.still() : [] }
+  /** Whether the eye is in the church, walking or looking close. */
+  get inChurch() { return this.view === 'walk' || this.closeup }
   get currentDesign() { return this.design }
   /** Every piece on its own, for the still renderer. */
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
