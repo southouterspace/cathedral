@@ -46,7 +46,7 @@ function spots(q: Group, d: BayDesign, s: Church): Spot[] {
   ]
   /** The middle of each bay, its half length, and its number. The first is as long as the aisles are wide. */
   const bays = (a: (typeof arms)[number]) => [{ t: g.a + g.A / 2, b: g.A / 2, i: 0 }, ...Array.from({ length: a.n }, (_, i) => ({ t: l.corner + (i + 0.5) * g.L, b: g.L / 2, i: i + 1 }))]
-  const ledge = g.triTop + 0.45, wall = g.va - 0.18, wave = waveOf(d, g), edge = g.outer + g.outerWall / 2 + Math.max(0, wave?.foot ?? 0, wave?.top ?? 0), west = l.west + l.front
+  const ledge = g.triTop + 0.45, wall = g.va - 0.18, wave = waveOf(d, g), edge = g.outer + g.outerWall / 2 + (wave ? Math.max(0, wave.foot.size, wave.top.size) + Math.max(0, wave.bow) : 0), west = l.west + l.front
   const each = (work: (a: (typeof arms)[number], t: number, b: number, i: number, k: 1 | -1) => void, only?: string[]) => { for (const a of arms) if (!only || only.includes(a.name)) for (const v of bays(a)) for (const k of both) work(a, v.t, v.b, v.i, k) }
 
   switch (q.station) {
