@@ -75,3 +75,5 @@
 .belfry .words { display: grid; gap: 4px; } .belfry .words span { color: var(--soft); } .belfry .words input { width: 100%; box-sizing: border-box; background: rgb(0 0 0 / .28); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font: inherit; }
 .belfry .ask { display: grid; gap: 4px; } .belfry .all { margin: 6px 0 0; font-size: 13px; }
 .belfry .each .exact { display: grid; gap: 6px; }
+
+.belfry .learn { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; text-align: left; border-color: rgb(214 168 76 / .5); } .belfry .learn b, .belfry .learn small { display: block; } .belfry .learn small { color: var(--soft); }

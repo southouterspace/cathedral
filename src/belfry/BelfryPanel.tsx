@@ -3,12 +3,13 @@ import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Switch } from '@ui-sdk/react/switch'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { PIED } from '../model/params'
 import { SYMBOLS } from '../model/symbols'
 import type { Check } from '../structure/analyse'
 import { analyseBelfry, type BelfryAnalysis, type BelfryCheck } from './analyse'
 import './belfry.css'
+import { carry, type Carry } from './carry'
 import { BellByBell, resize } from './BellByBell'
 import { clampBelfry, type BelfryDesign, type Tower } from './design'
 import { Elevation, Glyph, Louvres, Section } from './Drawing'
@@ -16,6 +17,7 @@ import { CHOICES, difference, GROUPS, largestFor, mend, recommend, ROLES, STEPS,
 import { canRing, listen, type BellSound, type How } from './listen'
 import { castOf, castRing, ringOf, TUNINGS } from './ring'
 import type { Stage } from './stage'
+import { km } from './lessons'
 import { USES } from './uses'
 import { alike, clampWhole, held, MODELS, modelPatch, rangeOf, reshape, steady, topPatch, type Hold, type Whole, type WholeMeasure } from './whole'
 
@@ -70,6 +72,7 @@ const DIAL: Record<WholeMeasure, { name: string; label: string; unit: string; ab
 }
 const WORD = { stands: 'Sound', risk: 'At risk', fails: 'Fails' } as const, RANK = { stands: 2, risk: 1, fails: 0 }
 const tonnes = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)} t` : `${Math.round(kg)} kg`)
+const Guide = lazy(() => import('./Guide').then(m => ({ default: m.Guide })))
 const STONE: StepId[] = ['tower', 'openings', 'top']
 const same = (a: Whole, b: Whole) => (Object.keys(a) as (keyof Whole)[]).every(k => (k === 'own' ? a.tuning !== 'own' || String(a.own) === String(b.own) : typeof a[k] === 'object' ? JSON.stringify(a[k]) === JSON.stringify(b[k]) : a[k] === b[k]))
 /** What a choice changes, for the towers in hand. */
@@ -77,7 +80,7 @@ function chosen(w: Whole, on: Hold, key: ChoiceKey, value: string, wide: number)
   if (key === 'top') return reshape(w, on, topPatch(w, on, value as Stage['top'], wide))
   return reshape(w, on, (key === 'tuning' && value === 'own' ? { tuning: 'own', own: castRing(w).map(b => Math.round(b.diameter * 100) / 100) } : { [key]: value }) as Partial<Whole>)
 }
-interface Weighed { towers: Tower[]; a: BelfryAnalysis; checks: Told[]; bronze: number; loads: BelfryAnalysis['loads']; open: number; status: Told['status']; worst: Told }
+interface Weighed { carry: Carry; towers: Tower[]; a: BelfryAnalysis; checks: Told[]; bronze: number; loads: BelfryAnalysis['loads']; open: number; status: Told['status']; worst: Told }
 /** Which measures matter for what is chosen now. */
 const matters = (k: WholeMeasure, v: Whole, on: Hold): boolean => {
   const eight = v.top === 'stone' || v.top === 'openwork' || v.top === 'lead'
@@ -129,7 +132,7 @@ export interface BelfryPanelProps {
 
 /** Everything about the belfry in one place: a drawing that shows a choice before it is made, plain advice, and the sound. */
 export function BelfryPanel({ value, towersFor, judge, onChange, onPreview, onSee, onRing, sound }: BelfryPanelProps) {
-  const [step, setStep] = useState<StepId>('tower'), [on, setOn] = useState<Hold>('both'), [guided, setGuided] = useState(asGiven), [turn, setTurn] = useState(0)
+  const [step, setStep] = useState<StepId>('tower'), [on, setOn] = useState<Hold>('both'), [guided, setGuided] = useState(asGiven), [learning, learn] = useState(false), [turn, setTurn] = useState(0)
   const [tried, setTried] = useState<{ name: string; design: Whole } | null>(null), [past, setPast] = useState<Whole[]>([]), [ringing, setRinging] = useState('')
   const stop = useRef<(() => void) | null>(null), tell = useRef(onPreview), rung = useRef(onRing); useEffect(() => { tell.current = onPreview; rung.current = onRing }, [onPreview, onRing])
   useEffect(() => () => { stop.current?.(); tell.current?.(null) }, [])
@@ -141,10 +144,10 @@ export function BelfryPanel({ value, towersFor, judge, onChange, onPreview, onSe
     return (w: Whole): Weighed => {
       const k = JSON.stringify(w), had = kept.get(k); if (had) return had
       const towers = towersFor(w), a = analyseBelfry(w, towers), checks: Told[] = [...a.checks, ...judge(w).map(c => ({ ...c, part: `church ${c.part}` }))], worst = checks.reduce((p, c) => (RANK[c.status] < RANK[p.status] || (c.status === p.status && c.safety < p.safety) ? c : p), checks[0] ?? a.worst)
-      const out = { towers, a, checks, bronze: a.bronze, loads: a.loads, open: a.open, worst, status: worst?.status ?? 'stands' }; if (kept.size > 120) kept.delete(kept.keys().next().value!); kept.set(k, out); return out
+      const out = { towers, a, checks, carry: carry(w, towers), bronze: a.bronze, loads: a.loads, open: a.open, worst, status: worst?.status ?? 'stands' }; if (kept.size > 120) kept.delete(kept.keys().next().value!); kept.set(k, out); return out
     }
   }, [towersFor, judge])
-  const now = useMemo(() => weigh(value), [value, weigh]), later = useDeferredValue(value), towers = now.towers
+  const know = useCallback((w: Whole) => weigh(w), [weigh]), now = useMemo(() => weigh(value), [value, weigh]), later = useDeferredValue(value), towers = now.towers
   const shown = tried?.design ?? value, then = useMemo(() => (tried ? weigh(tried.design) : now), [tried, weigh, now]), change = useMemo(() => (tried ? difference(now, then) : []), [tried, now, then])
   const { count, tuning, rib, covering } = later, tower = towers.find(t => t.id === (on === 'north' ? 'north' : 'south')) ?? towers[0], wide = tower ? tower.inside + 2 * tower.wall : 8
   const start = useMemo((): Whole => ({ ...later, ...recommend({ ...later, own: [] }, weigh(later).towers) }), [count, tuning, rib, covering, towers]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -162,10 +165,10 @@ export function BelfryPanel({ value, towersFor, judge, onChange, onPreview, onSe
   // A slide of the hand is one step back, however many values it passes through.
   const sliding = useRef(0), slide = (p: Partial<Whole>) => { drop(); const t = performance.now(); if (t - sliding.current > 800) setPast(x => [...x.slice(-29), value]); sliding.current = t; onChange(reshape(value, on, p)) }
   const sounds = canRing(sound)
-  const hear = (id: string, d: Whole, how: How, from = 0) => {
+  const hear = (id: string, d: Whole, how: How, from = 0, far?: number) => {
     if (!canRing(sound)) return
     if (ringing === id) return stop.current?.()
-    const w = weigh(d), bells = ringOf(d, w.towers); setRinging(id); stop.current = listen(sound, how === 'one' ? bells.slice(from, from + 1) : bells, how, w.open, () => setRinging(r => (r === id ? '' : r)))
+    const w = weigh(d), bells = ringOf(d, w.towers); setRinging(id); stop.current = listen(sound, how === 'one' ? bells.slice(from, from + 1) : bells, how, w.open, () => setRinging(r => (r === id ? '' : r)), far)
   }
   useEffect(() => { rung.current?.(!!ringing) }, [ringing])
   const Listen = ({ id, d, how, from, children }: { id: string; d: Whole; how: How; from?: number; children: string }) => <button className="listen" aria-pressed={ringing === id} onClick={() => hear(id, d, how, from)}>{ringing === id ? 'Stop' : children}</button>
@@ -181,6 +184,9 @@ export function BelfryPanel({ value, towersFor, judge, onChange, onPreview, onSe
   return (
     <section className="belfry" data-guided={guided}>
       <div className="lead"><h2>Belfry</h2><label><Switch checked={guided} onCheckedChange={guidance} />Guidance</label></div>
+
+      <button className="learn" onClick={() => { drop(); learn(true) }}><span><b>Make the bells carry</b><small>Heard to {km(now.carry.calls)} by day, {km(now.carry.reaches)} on a still evening</small></span><span aria-hidden>→</span></button>
+      {learning && <Suspense><Guide value={value} know={know} hear={sounds ? (id, w, how, far) => hear(id, w, how, 0, far) : undefined} ringing={ringing} halt={() => stop.current?.()} onChange={choose} undo={past.length ? undo : undefined} onClose={() => { stop.current?.(); learn(false) }} onSee={onSee && (() => { learn(false); onSee('towers') })} /></Suspense>}
 
       <figure className="view" data-trying={!!tried} data-tall={stony}>
         {stony ? <Elevation design={shown} now={tried ? value : undefined} towers={then.towers} were={tried ? towers : undefined} label="Both towers from the west, the north one on the left" />
