@@ -94,7 +94,7 @@ function Vary({ t, onChoose }: { t: Tracery; onChoose: (t: Tracery) => void }) {
     timer = window.setTimeout(go, 0); return () => clearTimeout(timer)
   }, [base, from, seed])
   return <Panel title="Variations" about="“So many varied faces having the same bones.” Each keeps every line of the design it grows from, and adds one to three more with sizes the diagram already holds." tools={<><Segmented label="Grow from" value={from} options={[{ value: 'mine', label: 'My design' }, { value: 'bare', label: 'The bare ring' }]} onChange={v => { setFrom(v); setBase(t) }} /><Button onClick={() => setBase(t)} disabled={from === 'bare' || writeTracery(base) === chosen}>Grow from the chosen one</Button><Button variant="primary" onClick={() => setSeed(seed + 1)}>Draw others</Button></>}>
-    <Tiles label="Variations" columns={4}>{found.map((v, i) => <Tile key={`${seed} ${i}`} picture={<Rose t={v} />} aria-pressed={writeTracery(v) === chosen} aria-label={`Variation ${i + 1}`} onClick={() => onChoose(v)}>{''}</Tile>)}</Tiles>
+    <Tiles label="Variations" columns={4}>{found.map((v, i) => <Tile key={`${seed} ${i}`} picture={<Rose t={v} />} aria-pressed={writeTracery(v) === chosen} aria-label={`Variation ${i + 1}`} onClick={() => onChoose(v)} />)}</Tiles>
     {done && found.length < 12 && <p className="fact">{found.length ? 'These are all that were found this time.' : 'This design is too full to add to. Grow from the bare ring, or remove a line.'}</p>}
   </Panel>
 }

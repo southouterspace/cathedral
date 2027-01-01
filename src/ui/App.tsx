@@ -93,8 +93,7 @@ export default function App() {
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
   // The same holds for the organ: until one is chosen, a Gothic block organ is fitted to the church. Null is a church without one.
   const [ownOrgan, setOrgan] = useState<OrganDesign | null | undefined>(saved.organ), [firstOrgan] = useState(ORGAN_DEFAULT), organ = useMemo(() => (ownOrgan === undefined ? fitOrgan(firstOrgan, design) : ownOrgan), [ownOrgan, firstOrgan, design])
-  const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>(), 
-    toModel = useCallback(() => setView(v => (isDrawing(v) || v === 'wire' ? 'model' : v)), [])
+  const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>()
   const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
   const [view, setView] = useState<View>('model')
   const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })

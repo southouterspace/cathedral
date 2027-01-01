@@ -360,7 +360,9 @@ export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
 
 /** One west tower, from the ground to the cross on its spire. */
 function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null) {
-  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, wall = p.get('tower', 'wall'), cut = p.get('tower', 'dressed'), t = skin(d, l), seg = coarse ? 3 : 12
+  // Asked for first, because the order of the sets is the order of the stones in the mesh.
+  y.p.get('tower', 'wall')
+  const { d, l, p, coarse } = y, g = l.g, h = l.towerHalf, zc = k * l.towerMid, xc = l.front - h, cut = p.get('tower', 'dressed'), t = skin(d, l), seg = coarse ? 3 : 12
   // Beside the aisle its outer wall is a second skin, pierced where the aisle has its window.
   const aw = Math.max(0.4, Math.min(g.L / 2 - 0.75, (g.L / 2) * d.windowWidth * 0.86)) + 0.15, aSill = Math.min(2.6, g.arcadeTop * 0.22) - 0.15, zo = k * l.towerOut, zi = k * (g.outer + 0.5)
   const sideHole = opening(aw, aSill, g.arcadeTop - 2.6 - aw, aw * 1.4, seg, -g.L / 2)

@@ -2,7 +2,7 @@ import type { P2, Vec3 } from '../build/mesh'
 import type { Finish, Part, Pieces } from '../build/pieces'
 import { ribProfile } from '../build/shapes'
 import type { BayDesign } from '../model/params'
-import { mirrored, outline, widthOf, type Profile } from './profile'
+import { mirrored, outline, type Profile } from './profile'
 
 /** The picture of voussoirs has a bed joint at every 0.4 of its length, whatever the size of the stones it is laid on. */
 export const ROW = 0.4

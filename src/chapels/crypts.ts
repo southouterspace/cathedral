@@ -1,4 +1,3 @@
-import { it } from 'vitest'
 import { packDouble, packShape } from '../build/pack'
 import { DEFAULT, PRESETS, type BayDesign } from '../model/params'
 import { lay } from '../model/plan'

@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "bun test --parallel",
-    "check": "bun check -i"
+    "check": "bun check -i",
+    "lint": "bun lint --max-warnings=0"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
