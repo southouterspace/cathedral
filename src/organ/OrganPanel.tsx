@@ -1,9 +1,7 @@
-import { DialRoot, useDialKit, type DialConfig } from 'dialkit'
-import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import { Switch } from '@ui-sdk/react/switch'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BayDesign } from '../model/params'
 import { lay } from '../model/plan'
+import { Button, Chips, Dials, DialSheet, Disclosure, Facts, Heading, Hint, IconButton, Menu, Notice, OptionCard, Panel, Pick, Popover, Row, Segmented, Slider, SwitchRow, TextField } from '../ui/kit'
 import { DEFAULT_SPACE, type Sound, type SpaceAt } from '../sound'
 import { checkOrgan } from './check'
 import { clampOrgan, pipesOf, RANGE, stop as newStop, STYLES, temperOf, windOf, type Division, type DivisionId, type Measure, type OrganDesign, type StyleId } from './design'
@@ -12,7 +10,7 @@ import { settle } from './layout'
 import { placeIn, SEATS, standAt, type Seat } from './listen'
 import { midiActs, plugIn } from './midi'
 import './organ.css'
-import { Keys, NOTES, noteName, Pick, tonnes } from './parts'
+import { Keys, NOTES, noteName, tonnes } from './parts'
 import { rankHz, settings, sheet } from './pipes'
 import { PIECES, type Piece } from './pieces'
 import { OrganPlayer, suits } from './player'
@@ -24,57 +22,47 @@ import type { Tell } from './worklet'
 const Office = lazy(() => import('./office/Office').then(m => ({ default: m.Office })))
 const Guide = lazy(() => import('./guide/Guide').then(m => ({ default: m.Guide })))
 type Tab = 'begin' | 'stops' | 'voice' | 'wind' | 'case'
-const TABS: { id: Tab; name: string }[] = [{ id: 'begin', name: 'Begin' }, { id: 'stops', name: 'Stops' }, { id: 'voice', name: 'Pipes' }, { id: 'wind', name: 'Wind' }, { id: 'case', name: 'Case' }]
-const WORD = { stands: 'Good', risk: 'Take care', fails: 'Will not do' } as const
+const TABS: { value: Tab; label: string }[] = [{ value: 'begin', label: 'Begin' }, { value: 'stops', label: 'Stops' }, { value: 'voice', label: 'Pipes' }, { value: 'wind', label: 'Wind' }, { value: 'case', label: 'Case' }]
 const FAMILIES: Record<Family, string> = { principal: 'Principals', flute: 'Flutes', string: 'Strings', reed: 'Reeds', mixture: 'Several ranks' }
-/** DialKit writes each label from its name. */
-const DIAL: Partial<Record<Measure, { name: string; label: string; unit: string; about: string }>> = {
-  a: { name: 'pitchOfTheNoteA', label: 'Pitch of the note A', unit: 'Hz', about: 'Old organs stood anywhere from a tone below today’s 440 to nearly a third above it. A higher pitch makes shorter pipes.' },
-  wind: { name: 'windPressure', label: 'Wind pressure', unit: 'mm of water', about: 'More is louder and keener. Italians kept near 50, and French reeds want 100 and over.' },
-  bellows: { name: 'numberOfBellows', label: 'Number of bellows', unit: '', about: '' },
-  bellowsArea: { name: 'sizeOfEachBellows', label: 'Size of each bellows', unit: 'm²', about: 'Wedges of oak and leather, trodden by hand.' },
-  give: { name: 'giveOfTheWind', label: 'Give of the wind', unit: '', about: 'At 0 the wind is steady as a wall. Higher, it breathes: great chords sag and come back, and the pitch leans with them.' },
-  front: { name: 'longestFrontPipe', label: 'Longest front pipe', unit: 'feet', about: 'Its speaking length. The case grows round it.' },
-  gilding: { name: 'gilding', label: 'Gilding', unit: '', about: '' }, carving: { name: 'carving', label: 'Carving', unit: '', about: '' },
-  scale: { name: 'widthInHalfTones', label: 'Width, in half tones from the Normalmensur', unit: '', about: 'Wider is rounder and fuller, narrower is keener. Each half tone is about half a decibel.' },
-  voice: { name: 'voicing', label: 'Voicing', unit: '', about: 'Ising’s number. Near 1 the mouth is cut high and the pipe is smooth. At 2 it speaks quickest. Near 3 it is about to jump to its octave.' },
-  loud: { name: 'loudness', label: 'Loudness', unit: 'dB', about: 'How far the voicer opens the toe.' },
-  ranks: { name: 'ranks', label: 'Ranks', unit: '', about: '' }, every: { name: 'keysBetweenBreaks', label: 'Keys between breaks', unit: '', about: 'After so many keys the mixture falls back to longer pipes, because still shorter ones could not be made or heard.' },
+/** What each slider is called, and what it does. */
+const DIAL: Partial<Record<Measure, { label: string; about: string }>> = {
+  a: { label: 'Pitch in hertz', about: 'The note A. Old organs stood anywhere from a tone below today’s 440 to nearly a third above it. A higher pitch makes shorter pipes.' },
+  wind: { label: 'Wind pressure in mm', about: 'More is louder and keener. Italians kept near 50, and French reeds want 100 and over.' },
+  bellows: { label: 'Number of bellows', about: '' },
+  bellowsArea: { label: 'Size of each in m²', about: 'Wedges of oak and leather, trodden by hand.' },
+  give: { label: 'Give of the wind', about: 'At 0 the wind is steady as a wall. Higher, it breathes: great chords sag and come back, and the pitch leans with them.' },
+  front: { label: 'Longest front pipe in feet', about: 'Its speaking length. The case grows round it.' },
+  gilding: { label: 'Gilding', about: '' }, carving: { label: 'Carving', about: '' },
+  scale: { label: 'Width in half tones', about: 'Wider is rounder and fuller, narrower is keener. Each half tone is about half a decibel.' },
+  voice: { label: 'Voicing', about: 'Ising’s number. Near 1 the mouth is cut high and the pipe is smooth. At 2 it speaks quickest. Near 3 it is about to jump to its octave.' },
+  loud: { label: 'Loudness in decibels', about: 'How far the voicer opens the toe.' },
+  ranks: { label: 'Ranks', about: '' }, every: { label: 'Keys between breaks', about: 'After so many keys the mixture falls back to longer pipes, because still shorter ones could not be made or heard.' },
 }
 
-function Sliders({ id, values, onChange }: { id: string; values: Partial<Record<Measure, number>>; onChange: (p: Partial<Record<Measure, number>>) => void }) {
-  const keys = Object.keys(values) as Measure[], config: DialConfig = {}
-  for (const k of keys) { const [a, b, s] = RANGE[k], v = values[k]!; config[DIAL[k]!.name] = k === 'bellows' || k === 'ranks' || k === 'every' ? { type: 'stepper', default: v, min: Math.min(a, v), max: Math.max(b, v) } : [v, Math.min(a, v), Math.max(b, v), s] }
-  const got = useDialKit('Organ', config, { id: `organ-${id}` }) as Record<string, number>, packed = JSON.stringify(got), first = useRef(packed), seen = useRef(values)
-  useEffect(() => { seen.current = values })
-  useEffect(() => {
-    if (packed === first.current) return
-    const p: Partial<Record<Measure, number>> = {}; for (const k of keys) { const v = got[DIAL[k]!.name]; if (typeof v === 'number' && Math.abs(v - seen.current[k]!) > 1e-9) p[k] = clampOrgan(k, v) }
-    if (Object.keys(p).length) onChange(p)
-  }, [packed]) // eslint-disable-line react-hooks/exhaustive-deps
-  return null
+type Values = Partial<Record<Measure, number>>
+function Sliders({ id, name, values, onChange }: { id: string; name: string; values: Values; onChange: (p: Values) => void }) {
+  const keys = Object.keys(values) as Measure[], about = keys.filter(k => DIAL[k]!.about).map(k => `${DIAL[k]!.label}: ${DIAL[k]!.about}`).join(' ')
+  return <><Heading hint={about}>{name}</Heading><Dials section={{ id: `organ-${id}`, name, controls: keys.map(k => ({ key: k, label: DIAL[k]!.label, kind: k === 'bellows' || k === 'ranks' || k === 'every' ? 'count' : 'number', range: RANGE[k] })) }} design={values} onChange={p => onChange(Object.fromEntries((Object.entries(p) as [Measure, number][]).map(([k, v]) => [k, clampOrgan(k, v)])))} /><DialSheet /></>
 }
-const About = ({ of }: { of: Measure[] }) => <dl className="about">{of.filter(k => DIAL[k]?.about).map(k => <div key={k}><dt>{DIAL[k]!.label}{DIAL[k]!.unit && `, in ${DIAL[k]!.unit}`}</dt><dd>{DIAL[k]!.about}</dd></div>)}</dl>
 
 export interface OrganPanelProps { value: OrganDesign | null; church: BayDesign; onChange: (o: OrganDesign | null) => void; sound: Sound | null; space: () => SpaceAt | null; onSee?: () => void }
 
 /** Everything about the organ: stops to draw, pipes to scale and voice, wind, pitch and case, all heard in the church as it stands. */
 export function OrganPanel({ value, church, onChange, sound, space, onSee }: OrganPanelProps) {
   const [guided, setGuided] = useState(false), [draft, setDraft] = useState(false), [round, setRound] = useState(0), [was, setWas] = useState<OrganDesign | null>(null)
-  const open = <button className="draft" onClick={() => setGuided(true)}><b>New to organs?</b><small>Hear how one works, then build yours step by step</small></button>
+  const open = (halt?: () => void) => <Button onClick={() => { halt?.(); setGuided(true) }}>Guide</Button>
   const guide = guided && <Suspense fallback={null}><Guide church={church} sound={sound} space={space} canSee={!!onSee} onClose={() => setGuided(false)} onTake={(o, then) => { setWas(value); onChange(o); setRound(r => r + 1); setGuided(false); setDraft(then === 'office'); if (then === 'see') onSee?.() }} /></Suspense>
-  if (!value) return <section className="organ"><div className="lead"><h2>Organ</h2></div>{open}{guide}<p>Or begin with one on record.</p><Styles church={church} now={null} onPick={onChange} /></section>
+  if (!value) return <>{guide}<Panel name="organ" title="Organ" about="Begin with one that is on record, or let the guide lead you."><div className="acts"><Button variant="primary" onClick={() => setGuided(true)}>New to organs? Begin here</Button></div><Heading>Organs on record</Heading><Styles church={church} now={null} onPick={onChange} /></Panel></>
   return <>{guide}<Workshop key={round} value={value} church={church} onChange={onChange} sound={sound} space={space} onSee={onSee} guide={open} draft={draft} was={was} /></>
 }
 
 function Styles({ church, now, onPick }: { church: BayDesign; now: StyleId | null; onPick: (o: OrganDesign) => void }) {
-  return <div className="choice" role="group" aria-label="Begin from">{(Object.keys(STYLES) as StyleId[]).map(id => { const s = STYLES[id]; return <div className="card" key={id}>
-    <button className="option" aria-pressed={now === id} onClick={() => onPick(settle(s.build(), church))}><b>{s.name}<span>{s.year}</span></b><small>{s.place}</small><small>{s.text}</small></button>
-    <cite>{s.source.text} <a href={s.source.url} target="_blank" rel="noreferrer">Source</a></cite>
-  </div> })}</div>
+  const all = (Object.keys(STYLES) as StyleId[]).map(id => ({ id, ...STYLES[id] }))
+  return <><div className="styles" role="group" aria-label="Begin from">{all.map(s => <OptionCard key={s.id} title={s.name} note={`${s.place}, ${s.year}`} aria-pressed={now === s.id} onClick={() => onPick(settle(s.build(), church))} tool={<Hint about={s.name}>{s.text}</Hint>} />)}</div>
+    <Disclosure label="Sources"><p>Each is fitted to this church. Where the sources are silent, pitch, wind and scales are our choice.</p>{all.map(s => <p key={s.id}><a href={s.source.url} target="_blank" rel="noreferrer">{s.name}</a>. {s.source.text}</p>)}</Disclosure></>
 }
 
-function Workshop({ value: o, church, onChange, sound, space, onSee, guide, draft, was }: OrganPanelProps & { was: OrganDesign | null; value: OrganDesign; guide: ReactNode; draft: boolean }) {
+function Workshop({ value: o, church, onChange, sound, space, onSee, guide, draft, was }: OrganPanelProps & { was: OrganDesign | null; value: OrganDesign; guide: (halt?: () => void) => ReactNode; draft: boolean }) {
   const [tab, setTab] = useState<Tab>('begin'), [turn, setTurn] = useState(0), [past, setPast] = useState<OrganDesign[]>(was ? [was] : []), [hand, setHand] = useState<DivisionId>('great')
   const [picked, setPicked] = useState(''), [note, setNote] = useState(48), [seat, setSeat] = useState<Seat>('nave'), [piece, setPiece] = useState(''), [own, setOwn] = useState(false), [playing, setPlaying] = useState(''), [fetched, setFetched] = useState(1), [trouble, setTrouble] = useState('')
   const [drawn, setDrawn] = useState<Drawn>(() => whole(o, 'plenum')), [box, setBox] = useState(1), [told, setTold] = useState<Tell | null>(null), [plugged, setPlugged] = useState<string[] | null>(null)
@@ -127,50 +115,46 @@ function Workshop({ value: o, church, onChange, sound, space, onSee, guide, draf
   const [drafting, setDrafting] = useState(draft), ear = standAt(seat, l, plan), far = Math.hypot(l.spot.x - ear.x, l.spot.y - 1.65, l.spot.z - ear.z), air = useMemo(() => (drafting ? space() : null) ?? DEFAULT_SPACE, [drafting, church]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setDrawn(d => ({ ...d, stops: d.stops.includes(id) ? d.stops.filter(s => s !== id) : [...d.stops, id] }))
   const bad = look.findings.filter(f => f.status !== 'stands'), fine = look.findings.filter(f => f.status === 'stands')
-  const ready = !!sound
+  const ready = !!sound, pairs = o.divisions.flatMap(a => o.divisions.filter(b => b !== a && b.id !== 'pedal').map(b => [a, b] as const))
 
-  return <section className="organ">
-    <div className="lead"><h2>Organ</h2><button onClick={() => { halt(); choose(o); onChange(null) }}>Take it out</button></div>
-    <figure className="view">
-      <Elevation o={o} l={l} label={`The organ from the nave: ${o.case.towers} towers, the longest pipe ${o.case.front} feet`} />
-      <figcaption><b><i data-status={look.status} />{look.sum.count} {look.sum.count === 1 ? 'stop' : 'stops'}, {look.sum.pipes.toLocaleString('en')} pipes</b><p>{l.main.crowned.toFixed(1)} m high and {l.main.width.toFixed(1)} m wide, about {tonnes(look.weight)}.{told && told.pipes > 0 ? ` ${told.pipes} pipes are sounding${told.wind > 0.03 ? `, and the wind gives ${Math.round(told.wind * 100)}%` : ''}.` : ''}</p></figcaption>
-    </figure>
-
-    <div className="play">
-      <div className="row">{current && <Pick label="Piece" value={current.id} options={good.map(p => ({ value: p.id, label: p.title }))} onPick={v => { halt(); setPiece(v) }} />}
-        <button className="primary" disabled={!ready || !current} aria-pressed={playing === 'piece'} onClick={() => void hear('piece', p => p.play(current!, own))}>{playing === 'piece' ? 'Stop' : 'Play'}</button></div>
-      <div className="row"><Pick label="Where you listen" value={seat} options={(Object.keys(SEATS) as Seat[]).map(v => ({ value: v, label: SEATS[v] }))} onPick={setSeat} />
-        <label><Switch checked={own} onCheckedChange={v => { halt(); setOwn(v) }} />My stops</label></div>
-      {current && <p>{current.by}, {current.year}. {current.text}</p>}
-      {fetched < 1 && <p role="status">Fetching the pipes, {Math.round(fetched * 100)}%</p>}{trouble && <p role="alert">{trouble}</p>}
-    </div>
-    <div style={{ display: 'grid' }} onClickCapture={() => { if (playing) halt() }}>{guide}</div>
-    <button className="draft" onClick={() => { halt(); setDrafting(true) }}><b>Open the drawing office</b><small>Scales, mixtures, tuning, wind, chests, drawings and pipe lists</small></button>
+  return <>
     {drafting && <Suspense fallback={null}><Office o={o} l={l} look={look} picked={chosen ? `${chosen.d.id}/${chosen.s.id}` : ''} note={note} onPick={setPicked} onNote={setNote} edit={n => choose(n, { ...drawn, stops: drawn.stops.filter(id => n.divisions.some(d => d.stops.some(s => s.id === id))), couplers: drawn.couplers.filter(i => i < n.couplers.length) })} put={onChange} mark={() => setPast(p => [...p.slice(-19), o])}
       undo={past.length ? undo : undefined} lit={d => new Set((told?.keys ?? []).filter(k => k.startsWith(`${d}:`)).map(k => Number(k.split(':')[1])))} playing={!!playing} ready={ready && !!current} onPlay={() => (playing ? halt() : void hear('piece', p => p.play(current!, own)))} perform={acts => { void hear('try', p => p.perform(acts)) }} trouble={trouble}
       key_={office} space={air} seat={seat} setSeat={setSeat} far={far} drawn={drawn.stops} onClose={() => { halt(); setDrafting(false) }} /></Suspense>}
-    <div className="acts">{onSee && <button onClick={onSee}>See it in the church</button>}<button onClick={() => file.current?.click()} disabled={!ready} aria-pressed={playing === 'file'}>Play a MIDI file</button><button onClick={() => void plug()} disabled={!ready} aria-pressed={!!plugged}>MIDI keyboard</button><button className="undo" onClick={undo} disabled={!past.length}>Undo</button>
-      <input ref={file} type="file" accept=".mid,.midi,audio/midi" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && f.size < 4e6) void hear('file', async p => { const { acts } = midiActs(await f.arrayBuffer(), o); await p.perform(acts) }) }} /></div>
-    {plugged && <p role="status">{plugged.length ? `Listening to ${plugged.join(', ')}. Channel 1 plays the keyboard chosen under Stops.` : 'No keyboard is plugged in yet.'}</p>}
+  <Panel name="organ" title="Organ" about="Sizes, weights and wind are a guide for design. An organ builder would go on from here."
+    tools={<><IconButton icon="undo" label="Undo" onClick={undo} disabled={!past.length} /><Menu label="More" items={[...(onSee ? [{ id: 'see', label: 'See it in the church', act: onSee }] : []), { id: 'file', label: 'Play a MIDI file', disabled: !ready, act: () => file.current?.click() }, { id: 'midi', label: plugged ? 'Let go of the MIDI keyboard' : 'Use a MIDI keyboard', disabled: !ready, act: () => void plug() }, { id: 'out', label: 'Take the organ out', act: () => { halt(); choose(o); onChange(null) } }]} /></>}>
+    <figure className="view">
+      <Elevation o={o} l={l} label={`The organ from the nave: ${o.case.towers} towers, the longest pipe ${o.case.front} feet`} />
+      <figcaption><b>{look.sum.count} {look.sum.count === 1 ? 'stop' : 'stops'}, {look.sum.pipes.toLocaleString('en')} pipes</b><span>{told && told.pipes > 0 ? `${told.pipes} sounding${told.wind > 0.03 ? `, wind down ${Math.round(told.wind * 100)}%` : ''}` : `${l.main.crowned.toFixed(1)} m high, ${tonnes(look.weight)}`}</span></figcaption>
+    </figure>
+    <div className="acts">{guide(() => { if (playing) halt() })}<Button onClick={() => { halt(); setDrafting(true) }}>Drawing office</Button></div>
 
-    {bad.map(f => <div className="check" key={f.id} data-status={f.status}><b><i data-status={f.status} />{f.label}: {WORD[f.status].toLowerCase()}</b><p>{f.text}</p>{f.fixes.length > 0 && <div>{f.fixes.map(x => <button key={x.say} onClick={() => choose(x.organ)}>{x.say}</button>)}</div>}</div>)}
+    {current && <Row label="Piece" hint={`${current.by}, ${current.year}. ${current.text}`}><div className="play"><Pick label="Piece" value={current.id} options={good.map(p => ({ value: p.id, label: p.title }))} onChange={v => { halt(); setPiece(v) }} /><Button variant="primary" icon={playing ? 'stop' : 'play'} disabled={!ready} onClick={() => (playing ? halt() : void hear('piece', p => p.play(current, own)))}>{playing ? 'Stop' : 'Play'}</Button></div></Row>}
+    <Row label="Listen from"><Pick label="Listen from" value={seat} options={(Object.keys(SEATS) as Seat[]).map(v => ({ value: v, label: SEATS[v] }))} onChange={setSeat} /></Row>
+    <SwitchRow label="Play with my stops" hint="Uses the stops you have drawn, not those written for the piece." checked={own} onChange={v => { halt(); setOwn(v) }} />
+    {fetched < 1 && <p role="status">Fetching the pipes, {Math.round(fetched * 100)}%</p>}{trouble && <Notice>{trouble}</Notice>}{plugged && <p role="status">{plugged.length ? `Listening to ${plugged.join(', ')}. Channel 1 plays the ${division.name}.` : 'No keyboard is plugged in yet.'}</p>}
+    <input ref={file} type="file" accept=".mid,.midi,audio/midi" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && f.size < 4e6) void hear('file', async p => { const { acts } = midiActs(await f.arrayBuffer(), o); await p.perform(acts) }) }} />
 
-    <SegmentedControl value={tab} onValueChange={v => v && setTab(v as Tab)} aria-label="Part of the organ"><SegmentedControlIndicator />{TABS.map(t => <SegmentedControlItem key={t.id} value={t.id}>{t.name}</SegmentedControlItem>)}</SegmentedControl>
+    {bad.map(f => <Notice key={f.id} state={f.status} title={f.label} actions={f.fixes.length > 0 && f.fixes.map(x => <Button key={x.say} onClick={() => choose(x.organ)}>{x.say}</Button>)}>{f.text}</Notice>)}
+    <Segmented label="Part of the organ" value={tab} options={TABS} onChange={setTab} />
 
-    {tab === 'begin' && <><p className="intro">Six organs that are on record. Each is fitted to this church, and every part of it can be changed. Where the sources are silent, pitch, wind and scales are our choice.</p><Styles church={church} now={o.named ? null : o.style} onPick={begin} /></>}
+    {tab === 'begin' && <Styles church={church} now={o.named ? null : o.style} onPick={begin} />}
 
     {tab === 'stops' && <>
-      <p className="intro">Click a stop to draw it, even while a piece is playing with your stops. Its name opens it under Pipes.</p>
-      <div className="blends" role="group" aria-label="Registrations">{(Object.keys(BLENDS) as Exclude<Blend, 'none'>[]).map(b => <button key={b} title={BLENDS[b].about} onClick={() => { if (!own) halt(); setDrawn(whole(o, b)) }}>{BLENDS[b].name}</button>)}<button onClick={() => setDrawn({ stops: [], couplers: [], tremble: [] })}>None</button></div>
+      <Row label="Draw" hint="Ready mixtures of stops. Press a knob to draw or put away one stop, and its name to shape its pipes."><Chips label="Registrations" value={null} options={[...(Object.keys(BLENDS) as Exclude<Blend, 'none'>[]).map(b => ({ value: b as Blend, label: BLENDS[b].name, title: BLENDS[b].about })), { value: 'none', label: 'None' }]} onChange={b => { if (b === 'none') setDrawn({ stops: [], couplers: [], tremble: [] }); else { if (!own) halt(); setDrawn(whole(o, b)) } }} /></Row>
       {o.divisions.map(d => <div className="division" key={d.id} data-hand={d.id === division.id}>
-        <h3><button aria-pressed={d.id === division.id} onClick={() => setHand(d.id)} title="Play this keyboard below">{d.name}</button><small>{noteName(d.from)} to {noteName(d.to)}{d.boxed ? ', in a box with shutters' : ''}</small></h3>
-        <div className="knobs">{d.stops.map(s => <span key={s.id} data-family={KINDS[s.kind].family}><button className="knob" aria-pressed={shown.stops.has(s.id)} onClick={() => toggle(s.id)} aria-label={`Draw ${stopName(s)}`}><em>{COMPOUND.includes(s.kind) ? stopName(s).split(' ').at(-1) : feetName(s.feet)}</em></button><button className="name" onClick={() => { setPicked(`${d.id}/${s.id}`); setNote(n => Math.min(d.to, Math.max(d.from, n))); setTab('voice') }}>{s.name}</button></span>)}
-          <Adder d={d} onAdd={s => { choose(withDivision(d.id, x => ({ ...x, stops: [...x.stops, s] }))); setDrawn(q => ({ ...q, stops: [...q.stops, s.id] })) }} /></div>
-        <div className="row tools">{d.id !== 'pedal' && <label><Switch checked={drawn.tremble.includes(d.id)} onCheckedChange={v => setDrawn(q => ({ ...q, tremble: v ? [...q.tremble, d.id] : q.tremble.filter(x => x !== d.id) }))} />Tremulant</label>}{d.id !== 'pedal' && <label><Switch checked={!!d.boxed} onCheckedChange={v => choose(withDivision(d.id, x => ({ ...x, boxed: v || undefined })))} />Swell box</label>}{d.boxed && <label>Shutters<input type="range" min={0} max={1} step={0.02} value={playing && told ? told.box : box} onChange={e => setBox(Number(e.target.value))} aria-label={`Shutters of the ${d.name}, from shut to open`} /></label>}</div>
+        <div className="head"><Button variant="ghost" aria-pressed={d.id === division.id} onClick={() => setHand(d.id)} title="Play this keyboard below">{d.name}</Button><Popover label="Options">
+          <Facts items={[['Keys', `${noteName(d.from)} to ${noteName(d.to)}`]]} />
+          {d.id !== 'pedal' && <><SwitchRow label="Tremulant" checked={drawn.tremble.includes(d.id)} onChange={v => setDrawn(q => ({ ...q, tremble: v ? [...q.tremble, d.id] : q.tremble.filter(x => x !== d.id) }))} /><SwitchRow label="Swell box" hint="Closes the pipes in behind shutters that open and shut." checked={!!d.boxed} onChange={v => choose(withDivision(d.id, x => ({ ...x, boxed: v || undefined })))} /></>}
+          {o.divisions.length > 1 && <Button onClick={() => choose({ ...o, divisions: o.divisions.filter(x => x !== d), couplers: o.couplers.filter(c => c.on !== d.id && c.adds !== d.id) }, whole({ ...o, divisions: o.divisions.filter(x => x !== d), couplers: o.couplers.filter(c => c.on !== d.id && c.adds !== d.id) }, 'plenum'))}>Take this keyboard away</Button>}
+        </Popover></div>
+        <div className="knobs">{d.stops.map(s => <span key={s.id} data-family={KINDS[s.kind].family}><button className="knob" aria-pressed={shown.stops.has(s.id)} onClick={() => toggle(s.id)} aria-label={`Draw ${stopName(s)}`}><em>{COMPOUND.includes(s.kind) ? stopName(s).split(' ').at(-1) : feetName(s.feet)}</em></button><button className="name" onClick={() => { setPicked(`${d.id}/${s.id}`); setNote(n => Math.min(d.to, Math.max(d.from, n))); setTab('voice') }}>{s.name}</button></span>)}</div>
+        {d.boxed && <Slider label="Shutters" min={0} max={1} step={0.02} value={playing && told ? told.box : box} onChange={setBox} />}
+        <Pick label={`Add a stop to the ${d.name}`} placeholder="Add a stop" value={null} options={ADD} onChange={kind => { const s = fresh(kind); choose(withDivision(d.id, x => ({ ...x, stops: [...x.stops, s] }))); setDrawn(q => ({ ...q, stops: [...q.stops, s.id] })) }} />
       </div>)}
-      <div className="couplers" role="group" aria-label="Couplers"><h3>Couplers</h3>{o.divisions.flatMap(a => o.divisions.filter(b => b !== a && b.id !== 'pedal').map(b => { const i = o.couplers.findIndex(c => c.on === a.id && c.adds === b.id && !c.up), on = i >= 0 && shown.couplers.has(i); return <button key={a.id + b.id} aria-pressed={on} title={`Playing the ${a.name} sounds the ${b.name} too`} onClick={() => { if (i >= 0) setDrawn(q => ({ ...q, couplers: on ? q.couplers.filter(x => x !== i) : [...q.couplers, i] })); else { const n = o.couplers.length; choose({ ...o, couplers: [...o.couplers, { on: a.id, adds: b.id }] }); setDrawn(q => ({ ...q, couplers: [...q.couplers, n] })) } }}>{b.name} to {a.name}</button> }))}</div>
-      <Divisions o={o} onChange={choose} />
-      <div className="desk"><h3>{division.name}</h3><Keys key={division.id} from={division.from} to={division.to} lit={lit} press={k => down(k)} lift={k => up(k)} /></div>
+      <Row label="Couplers" hint="A coupler lets one keyboard sound another as well."><Chips label="Couplers" value={null} options={pairs.map(([a, b]) => ({ value: `${a.id}/${b.id}`, label: `${b.name} to ${a.name}` }))} act={v => { const [a, b] = v.split('/') as [DivisionId, DivisionId], i = o.couplers.findIndex(c => c.on === a && c.adds === b && !c.up), on = i >= 0 && shown.couplers.has(i); return { 'aria-pressed': on, onClick: () => { if (i >= 0) setDrawn(q => ({ ...q, couplers: on ? q.couplers.filter(x => x !== i) : [...q.couplers, i] })); else { const n = o.couplers.length; choose({ ...o, couplers: [...o.couplers, { on: a, adds: b }] }); setDrawn(q => ({ ...q, couplers: [...q.couplers, n] })) } } } }} /></Row>
+      <AddKeyboard o={o} onChange={choose} />
+      <div className="desk"><small>{division.name}</small><Keys key={division.id} from={division.from} to={division.to} lit={lit} press={k => down(k)} lift={k => up(k)} /></div>
     </>}
 
     {tab === 'voice' && chosen && <Voicing key={`${chosen.d.id}/${chosen.s.id}/${turn}`} o={o} d={chosen.d} s={chosen.s} note={Math.min(chosen.d.to, Math.max(chosen.s.from ?? chosen.d.from, note))} onNote={setNote} onPick={setPicked}
@@ -179,75 +163,55 @@ function Workshop({ value: o, church, onChange, sound, space, onSee, guide, draf
       hear={ready ? on => { const k = Math.min(chosen.d.to, Math.max(chosen.s.from ?? chosen.d.from, note)); if (on) { if (playing) halt(); setTrying(true); make()?.draw({ stops: [chosen.s.id], couplers: [], tremble: [] }); down(k, chosen.d.id) } else { up(k, chosen.d.id); setTrying(false); player.current?.draw(drawn) } } : undefined} />}
 
     {tab === 'wind' && <>
-      <Sliders key={`wind-${turn}`} id="wind" values={{ a: o.a, wind: o.wind, bellows: o.bellows, bellowsArea: o.bellowsArea, give: o.give }} onChange={p => onChange({ ...o, ...p })} />
-      <DialRoot mode="inline" theme="dark" productionEnabled />
-      <About of={['a', 'wind', 'bellowsArea', 'give']} />
-      <h3>Tuning</h3><div className="choice" role="group" aria-label="Tuning">{(Object.keys(TEMPERS) as TemperId[]).map(t => <button key={t} className="option" aria-pressed={!o.own && o.temper === t} onClick={() => choose({ ...o, temper: t, own: undefined })}><b>{TEMPERS[t].name}<span>c. {TEMPERS[t].since}</span></b><small>{TEMPERS[t].about}</small></button>)}</div>
-      <table><caption>How far each key is from pure, in cents</caption><thead><tr><th>Key</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => <th key={k}>{NOTES[k]}</th>)}</tr></thead><tbody><tr><th>Third</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = thirdOff(temperOf(o), k); return <td key={k} data-wide={v > 18}>{Math.round(v) || 0}</td> })}</tr><tr><th>Fifth</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = fifthOff(temperOf(o), k); return <td key={k} data-wide={Math.abs(v) > 7}>{Math.round(v) || 0}</td> })}</tr></tbody></table>
+      <Sliders key={`wind-${turn}`} id="wind" name="Wind and pitch" values={{ a: o.a, wind: o.wind, bellows: o.bellows, bellowsArea: o.bellowsArea, give: o.give }} onChange={p => onChange({ ...o, ...p })} />
+      <Row label="Tuning" hint={o.own ? undefined : TEMPERS[o.temper].about}><Pick label="Tuning" value={o.own ? null : o.temper} placeholder={o.own?.name} options={(Object.keys(TEMPERS) as TemperId[]).map(t => ({ value: t, label: TEMPERS[t].name, note: `about ${TEMPERS[t].since}` }))} onChange={t => choose({ ...o, temper: t, own: undefined })} /></Row>
+      <Disclosure label="How pure each key is"><table><caption>Cents from pure</caption><thead><tr><th>Key</th>{NEAR.map(k => <th key={k}>{NOTES[k]}</th>)}</tr></thead><tbody><tr><th>Third</th>{NEAR.map(k => { const v = thirdOff(temperOf(o), k); return <td key={k} data-wide={v > 18}>{Math.round(v) || 0}</td> })}</tr><tr><th>Fifth</th>{NEAR.map(k => { const v = fifthOff(temperOf(o), k); return <td key={k} data-wide={Math.abs(v) > 7}>{Math.round(v) || 0}</td> })}</tr></tbody></table></Disclosure>
     </>}
 
     {tab === 'case' && <>
-      <Choice label="Where it stands" value={o.place} options={[{ value: 'west', label: 'West gallery', about: 'On a stone gallery over the doors, sounding down the whole nave.' }, { value: 'nest', label: 'Swallow’s nest', about: 'Hung on the wall of the nave, near the singers.' }, { value: 'choir', label: 'In the choir', about: 'Under an arch beside the stalls.' }]} onPick={place => choose(settle({ ...o, place, case: { ...o.case, back: place === 'west' && o.case.back } }, church))} />
-      <Choice label="Towers" value={String(o.case.towers)} options={[3, 5, 7].map(v => ({ value: String(v), label: String(v) }))} onPick={v => choose({ ...o, case: { ...o.case, towers: Number(v) as 3 | 5 | 7 } })} />
-      <Choice label="Middle tower" value={o.case.middle} options={[{ value: 'high', label: 'Tallest' }, { value: 'low', label: 'Lowest, to open the rose' }]} onPick={middle => choose({ ...o, case: { ...o.case, middle } })} />
-      <Choice label="Crown" value={o.case.crown} options={[{ value: 'pinnacles', label: 'Pinnacles' }, { value: 'pediment', label: 'Urns and scrolls' }, { value: 'lantern', label: 'Small domes' }]} onPick={crown => choose({ ...o, case: { ...o.case, crown } })} />
-      <Sliders key={`case-${turn}`} id="case" values={{ front: o.case.front, gilding: o.case.gilding, carving: o.case.carving }} onChange={p => onChange({ ...o, case: { ...o.case, ...p } })} />
-      <DialRoot mode="inline" theme="dark" productionEnabled />
-      <About of={['front']} />
-      <div className="row tools"><label><Switch checked={o.case.wings} onCheckedChange={wings => choose({ ...o, case: { ...o.case, wings } })} />Painted shutters</label>{o.place === 'west' && <label><Switch checked={o.case.back} onCheckedChange={back => choose({ ...o, case: { ...o.case, back } })} />Case behind the player</label>}</div>
+      <Row label="Where it stands" hint={PLACES[o.place].about}><Segmented label="Where it stands" value={o.place} options={(Object.keys(PLACES) as OrganDesign['place'][]).map(value => ({ value, label: PLACES[value].label }))} onChange={place => choose(settle({ ...o, place, case: { ...o.case, back: place === 'west' && o.case.back } }, church))} /></Row>
+      <Row label="Towers"><Segmented label="Towers" value={String(o.case.towers)} options={['3', '5', '7'].map(v => ({ value: v, label: v }))} onChange={v => choose({ ...o, case: { ...o.case, towers: Number(v) as 3 | 5 | 7 } })} /></Row>
+      <Row label="Middle tower" hint="A low one opens the rose window behind."><Segmented label="Middle tower" value={o.case.middle} options={[{ value: 'high', label: 'Tallest' }, { value: 'low', label: 'Lowest' }]} onChange={middle => choose({ ...o, case: { ...o.case, middle } })} /></Row>
+      <Row label="Crown"><Segmented label="Crown" value={o.case.crown} options={[{ value: 'pinnacles', label: 'Pinnacles' }, { value: 'pediment', label: 'Urns' }, { value: 'lantern', label: 'Domes' }]} onChange={crown => choose({ ...o, case: { ...o.case, crown } })} /></Row>
+      <Sliders key={`case-${turn}`} id="case" name="Size and ornament" values={{ front: o.case.front, gilding: o.case.gilding, carving: o.case.carving }} onChange={p => onChange({ ...o, case: { ...o.case, ...p } })} />
+      <SwitchRow label="Painted shutters" checked={o.case.wings} onChange={wings => choose({ ...o, case: { ...o.case, wings } })} />{o.place === 'west' && <SwitchRow label="Case behind the player" checked={o.case.back} onChange={back => choose({ ...o, case: { ...o.case, back } })} />}
     </>}
 
-    {fine.length > 0 && <details><summary>{bad.length ? `${fine.length} other checks are good` : `All ${fine.length} checks are good`}</summary>{fine.map(f => <p key={f.id}><b><i data-status="stands" />{f.label}</b> {f.text}</p>)}</details>}
-    <details><summary>Where the sound comes from</summary><p>Every pipe is a recording of a real one, from two Swedish organs recorded by Lars Palo and others: the baroque-style organ of Norrfjärden church, and the Studio Acusticum organ in Piteå. Your scales, voicing, wind and tuning then bend each pipe as the published rules of organ building say they would. It is played through the echo of this church.</p><p>Widths follow the <a href="https://en.wikipedia.org/wiki/Organ_flue_pipe_scaling" target="_blank" rel="noreferrer">Normalmensur</a>. Voicing follows Ising’s number as explained by <a href="https://www.thediapason.com/content/art-voicing-part-1" target="_blank" rel="noreferrer">Michael McNeil</a>.</p>{current && <p>Edition played: {current.edition}. {current.licence}.{current.source && <> <a href={current.source} target="_blank" rel="noreferrer">Source</a></>}</p>}</details>
-    <p className="limits">Sizes, weights and wind are a guide for design. An organ builder would go on from here.</p>
-  </section>
+    {fine.length > 0 && <Disclosure label="Checks" count={fine.length}>{fine.map(f => <p key={f.id}><b>{f.label}</b> {f.text}</p>)}</Disclosure>}
+    <Disclosure label="Where the sound comes from"><p>Every pipe is a recording of a real one, from two Swedish organs recorded by Lars Palo and others: the baroque-style organ of Norrfjärden church, and the Studio Acusticum organ in Piteå. Your scales, voicing, wind and tuning then bend each pipe as the published rules of organ building say they would. It is played through the echo of this church.</p><p>Widths follow the <a href="https://en.wikipedia.org/wiki/Organ_flue_pipe_scaling" target="_blank" rel="noreferrer">Normalmensur</a>. Voicing follows Ising’s number as explained by <a href="https://www.thediapason.com/content/art-voicing-part-1" target="_blank" rel="noreferrer">Michael McNeil</a>.</p>{current && <p>Edition played: {current.edition}. {current.licence}.{current.source && <> <a href={current.source} target="_blank" rel="noreferrer">Source</a></>}</p>}</Disclosure>
+  </Panel></>
 }
 
-function Choice<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string; about?: string }[]; onPick: (v: T) => void }) {
-  return <div className="choice" role="group" aria-label={label}><h3>{label}</h3><div className={options.some(o => o.about) ? 'tall' : 'wide'}>{options.map(o => <button key={o.value} className="option" aria-pressed={o.value === value} onClick={() => onPick(o.value)}><b>{o.label}</b>{o.about && <small>{o.about}</small>}</button>)}</div></div>
-}
-
-const GROUPS = (Object.keys(FAMILIES) as Family[]).map(f => ({ f, kinds: (Object.keys(KINDS) as KindId[]).filter(k => KINDS[k].family === f) }))
-function Adder({ d, onAdd }: { d: Division; onAdd: (s: Stop) => void }) {
-  const [open, setOpen] = useState(false), [kind, setKind] = useState<KindId | null>(null)
-  if (!open) return <button className="add" onClick={() => setOpen(true)} aria-label={`Add a stop to the ${d.name}`}>Add a stop</button>
-  const feet = kind ? KINDS[kind].feet : [], done = () => { setOpen(false); setKind(null) }
-  return <div className="adder">
-    {!kind ? GROUPS.map(g => <div key={g.f}><h4>{FAMILIES[g.f]}</h4>{g.kinds.map(k => <button key={k} title={KINDS[k].about} onClick={() => setKind(k)}>{KINDS[k].name}</button>)}</div>)
-      : <><p><b>{KINDS[kind].name}, from about {KINDS[kind].since}.</b> {KINDS[kind].about}</p><div>{feet.map(f => <button key={f} onClick={() => { onAdd(newStop(kind, f, undefined, { ...(kind === 'cornet' ? { ranks: 5, from: 60 } : COMPOUND.includes(kind) ? { ranks: kind === 'sesquialtera' ? 2 : kind === 'blockwerk' ? 12 : 4 } : {}), id: `${kind}-${crypto.randomUUID().slice(0, 6)}` })); done() }}>{feetName(f)}</button>)}</div></>}
-    <button onClick={() => (kind ? setKind(null) : done())}>{kind ? 'Back' : 'Close'}</button>
-  </div>
-}
+const NEAR = [3, 10, 5, 0, 7, 2, 9, 4]
+const PLACES: Record<OrganDesign['place'], { label: string; about: string }> = { west: { label: 'West gallery', about: 'Over the doors, sounding down the whole nave.' }, nest: { label: 'Nave wall', about: 'A swallow’s nest, hung near the singers.' }, choir: { label: 'Choir', about: 'Under an arch beside the stalls.' } }
+const ADD = (Object.keys(FAMILIES) as Family[]).flatMap(f => (Object.keys(KINDS) as KindId[]).filter(k => KINDS[k].family === f).map(k => ({ value: k, label: KINDS[k].name, group: FAMILIES[f] })))
+/** A new stop at the length most usual for its kind. */
+const fresh = (kind: KindId) => { const feet: readonly number[] = KINDS[kind].feet; return newStop(kind, feet.includes(8) ? 8 : feet[0], undefined, { ...(kind === 'cornet' ? { ranks: 5, from: 60 } : COMPOUND.includes(kind) ? { ranks: kind === 'sesquialtera' ? 2 : kind === 'blockwerk' ? 12 : 4 } : {}), id: `${kind}-${crypto.randomUUID().slice(0, 6)}` }) }
 
 const MORE: { id: DivisionId; name: string; from: number; to: number; about: string }[] = [
   { id: 'great', name: 'Great', from: 36, to: 84, about: 'the chief keyboard' }, { id: 'back', name: 'Positive', from: 36, to: 84, about: 'behind the player' }, { id: 'upper', name: 'Upper work', from: 36, to: 84, about: 'high in the case' }, { id: 'breast', name: 'Breast work', from: 36, to: 84, about: 'just above the desk' },
   { id: 'swell', name: 'Swell', from: 36, to: 91, about: 'behind shutters' }, { id: 'echo', name: 'Echo', from: 55, to: 86, about: 'for solos' }, { id: 'pedal', name: 'Pedal', from: 36, to: 62, about: 'for the feet' },
 ]
-function Divisions({ o, onChange }: { o: OrganDesign; onChange: (o: OrganDesign) => void }) {
-  const free = MORE.filter(m => !o.divisions.some(d => d.id === m.id)), has = o.divisions
-  return <details><summary>Add or take away a keyboard</summary><div className="blends">{free.map(m => <button key={m.id} title={m.about} onClick={() => { const { about: _, ...d } = m, made: Division = { ...d, stops: [m.id === 'pedal' ? newStop('bourdon', 16) : newStop('principal', 8)], ...(m.id === 'swell' ? { boxed: true } : {}) }, at = has.findIndex(x => x.id === 'pedal'); onChange({ ...o, divisions: m.id === 'pedal' || at < 0 ? [...has, made] : [...has.slice(0, at), made, ...has.slice(at)] }) }}>Add a {m.name.toLowerCase()}</button>)}
-    {has.length > 1 && has.map(d => <button key={d.id} onClick={() => { const keep = o.couplers.filter(c => c.on !== d.id && c.adds !== d.id); onChange({ ...o, divisions: has.filter(x => x !== d), couplers: keep }) }}>Take away the {d.name}</button>)}</div></details>
+function AddKeyboard({ o, onChange }: { o: OrganDesign; onChange: (o: OrganDesign) => void }) {
+  const has = o.divisions, free = MORE.filter(m => !has.some(d => d.id === m.id)); if (!free.length) return null
+  return <Pick label="Add a keyboard" placeholder="Add a keyboard" value={null} options={free.map(m => ({ value: m.id, label: m.name, note: m.about }))} onChange={id => { const { about: _, ...d } = MORE.find(m => m.id === id)!, made: Division = { ...d, stops: [id === 'pedal' ? newStop('bourdon', 16) : newStop('principal', 8)], ...(id === 'swell' ? { boxed: true } : {}) }, at = has.findIndex(x => x.id === 'pedal'); onChange({ ...o, divisions: id === 'pedal' || at < 0 ? [...has, made] : [...has.slice(0, at), made, ...has.slice(at)] }) }} />
 }
 
 function Voicing({ o, d, s, note, onNote, onPick, onStop, onSettle, onRemove, canRemove, hear }: { o: OrganDesign; d: Division; s: Stop; note: number; onNote: (n: number) => void; onPick: (id: string) => void; onStop: (p: Partial<Stop>) => void; onSettle: (p: Partial<Stop>) => void; onRemove: () => void; canRemove: boolean; hear?: (on: boolean) => void }) {
   const k = KINDS[s.kind] as Kind, set = settings(s), many = COMPOUND.includes(s.kind), sum = useMemo(() => sheet(o, d, s), [o, d, s]), ranks = pipesOf(d, s, note), feet = ranks[0]?.feet ?? s.feet
-  const values: Partial<Record<Measure, number>> = { scale: set.scale, ...(k.family === 'reed' ? {} : { voice: set.voice }), loud: s.loud ?? 0, ...(many ? { ranks: s.ranks ?? 1 } : {}), ...(s.kind === 'mixture' || s.kind === 'cymbale' ? { every: s.every ?? (s.kind === 'cymbale' ? 6 : 12) } : {}) }
+  const values: Values = { scale: set.scale, ...(k.family === 'reed' ? {} : { voice: set.voice }), loud: s.loud ?? 0, ...(many ? { ranks: s.ranks ?? 1 } : {}), ...(s.kind === 'mixture' || s.kind === 'cymbale' ? { every: s.every ?? (s.kind === 'cymbale' ? 6 : 12) } : {}) }
   const breaks = many && s.kind !== 'cornet' ? Array.from({ length: d.to - d.from + 1 }, (_, i) => d.from + i).filter((q, i, a) => i === 0 || JSON.stringify(pipesOf(d, s, q)) !== JSON.stringify(pipesOf(d, s, a[i - 1]))) : []
   const items = o.divisions.flatMap(q => q.stops.map(x => ({ value: `${q.id}/${x.id}`, label: `${q.name}: ${stopName(x)}` })))
   return <>
-    <Pick label="Stop" value={`${d.id}/${s.id}`} options={items} onPick={onPick} />
-    <p className="intro">{k.about}</p>
+    <Row label="Stop" hint={k.about}><Pick label="Stop" value={`${d.id}/${s.id}`} options={items} onChange={onPick} /></Row>
     <PipeSheet o={o} stop={s} hz={rankHz(o, note, feet)} at={note} wind={windOf(o, d)} />
-    <div className="row tools"><label className="note">Key {noteName(note)}<input type="range" min={Math.max(d.from, s.from ?? 0)} max={d.to} value={note} onChange={e => onNote(Number(e.target.value))} aria-label="Key" /></label>
-      {hear && <button className="primary" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hear(true) }} onPointerUp={() => hear(false)} onPointerCancel={() => hear(false)} onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) hear(true) }} onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') hear(false) }}>Hold to hear</button>}</div>
-    {many && ranks.length > 0 && <p>On this key: {ranks.map(r => `${r.count > 1 ? `${r.count} × ` : ''}${feetName(r.feet)}`).join(', ')}.</p>}
-    <Sliders key={s.id} id={`voice-${d.id}-${s.id}`} values={values} onChange={onStop} />
-    <DialRoot mode="inline" theme="dark" productionEnabled />
-    <About of={Object.keys(values) as Measure[]} />
-    <ScaleChart o={o} stop={s} from={d.from} to={d.to} at={note} />{k.family !== 'reed' && <p className="key"><i className="mine" /> this stop <i className="norm" /> Normalmensur</p>}
-    {breaks.length > 1 && <table><caption>Composition, and where it breaks back</caption><tbody>{breaks.slice(0, 14).map(q => <tr key={q}><th>{noteName(q)}</th><td>{pipesOf(d, s, q).map(r => `${r.count > 1 ? `${r.count}×` : ''}${feetName(r.feet)}`).join('  ')}</td></tr>)}</tbody></table>}
-    <p>{sum.pipes} pipes, {tonnes(sum.mass)} of {k.tin === null ? 'wood' : 'metal'}{sum.longest ? `, the longest ${(sum.longest.length + sum.longest.foot).toFixed(2)} m with its foot` : ''}.</p>
-    <div className="row tools"><label className="note">Name<input type="text" maxLength={40} defaultValue={s.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== s.name) onSettle({ name }) }} /></label>{k.feet.length > 1 && <Pick label="Length" value={String(s.feet)} options={[...new Set([...k.feet, s.feet])].map(f => ({ value: String(f), label: feetName(f) }))} onPick={f => onSettle({ feet: Number(f) })} />}</div>
-    <div className="row tools"><button onClick={() => onSettle({ scale: undefined, voice: undefined, loud: undefined, curve: undefined, mouth: undefined })}>As is usual for its kind</button><button onClick={onRemove} disabled={!canRemove}>Take it out</button></div>
+    <Slider label="Key" show={noteName(note)} min={Math.max(d.from, s.from ?? 0)} max={d.to} step={1} value={note} onChange={onNote} />
+    {hear && <Button icon="play" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hear(true) }} onPointerUp={() => hear(false)} onPointerCancel={() => hear(false)} onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) hear(true) }} onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') hear(false) }}>Hold to hear</Button>}
+    <Sliders key={s.id} id={`voice-${d.id}-${s.id}`} name="Shape and voice" values={values} onChange={onStop} />
+    {k.family !== 'reed' && <><Heading hint="Gold is this stop. The dashed line is the Normalmensur, the usual width.">Width over the keys</Heading><ScaleChart o={o} stop={s} from={d.from} to={d.to} at={note} /></>}
+    {breaks.length > 1 && <Disclosure label="Ranks on each key"><table><tbody>{breaks.slice(0, 14).map(q => <tr key={q}><th>{noteName(q)}</th><td>{pipesOf(d, s, q).map(r => `${r.count > 1 ? `${r.count}×` : ''}${feetName(r.feet)}`).join('  ')}</td></tr>)}</tbody></table></Disclosure>}
+    <Facts items={[['Pipes', sum.pipes], ['Weight', tonnes(sum.mass)], sum.longest && ['Longest pipe', `${(sum.longest.length + sum.longest.foot).toFixed(2)} m`]]} />
+    <TextField label="Name" maxLength={40} value={s.name} onCommit={name => { if (name) onSettle({ name }) }} />{k.feet.length > 1 && <Row label="Length"><Pick label="Length" value={String(s.feet)} options={[...new Set([...k.feet, s.feet])].map(f => ({ value: String(f), label: feetName(f) }))} onChange={f => onSettle({ feet: Number(f) })} /></Row>}
+    <div className="acts"><Button onClick={() => onSettle({ scale: undefined, voice: undefined, loud: undefined, curve: undefined, mouth: undefined })}>Reset its shape</Button><Button onClick={onRemove} disabled={!canRemove}>Take it out</Button></div>
   </>
 }
