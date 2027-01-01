@@ -58,13 +58,13 @@ export const DEEP = 4
 function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9, pit?: (x: number, z: number) => number): Broken {
   // Long faces are broken up first, or they would fall as splinters.
   const g = new TessellateModifier(cell * 1.3, pit ? 14 : 6).modify(src.toNonIndexed()), P = g.attributes.position, n = P.count
-  const ids = new Int32Array(n / 3), sums: number[][] = [], keys = new Map<string, number>()
+  const ids = new Int32Array(n / 3), sums: number[][] = [], keys = new Map<number, Map<number, number>>(), A = P.array, mid = (t: number, k: number) => (A[t * 9 + k] + A[t * 9 + 3 + k] + A[t * 9 + 6 + k]) / 3
   for (let t = 0; t < n / 3; t++) {
-    const c = [0, 1, 2].map(k => (P.getComponent(t * 3, k) + P.getComponent(t * 3 + 1, k) + P.getComponent(t * 3 + 2, k)) / 3)
-    const key = `${Math.floor(c[0] / cell)},${Math.floor(c[1] / (cell * 0.7))},${Math.floor(c[2] / cell)}`
-    let id = keys.get(key)
-    if (id === undefined) { id = sums.length; keys.set(key, id); sums.push([0, 0, 0, 0]) }
-    const s = sums[id]; s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; s[3]++
+    const x = mid(t, 0), y = mid(t, 1), z = mid(t, 2), plan = Math.floor(x / cell) * 1e6 + Math.floor(z / cell), level = Math.floor(y / (cell * 0.7))
+    let column = keys.get(plan); if (!column) keys.set(plan, (column = new Map()))
+    let id = column.get(level)
+    if (id === undefined) { id = sums.length; column.set(level, id); sums.push([0, 0, 0, 0]) }
+    const s = sums[id]; s[0] += x; s[1] += y; s[2] += z; s[3]++
     ids[t] = id
   }
   const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x) }
@@ -74,11 +74,10 @@ function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell 
   const stones = solid ? sums.length : 0, m = n + stones * 36
   const grow = (name: 'position' | 'normal' | 'uv', size: number) => { const a = new Float32Array(m * size); a.set(g.attributes[name].array as Float32Array); return a }
   const pos = grow('position', 3), nor = grow('normal', 3), uv = grow('uv', 2), chunk = new Float32Array(m * 4), seed = new Float32Array(m * 4), kind = new Float32Array(m)
-  const tag = (i: number, id: number, k: number) => {
-    const [x, y, z, c] = sums[id], cy = y / c
-    chunk.set([x / c, cy, z / c, (pit?.(x / c, z / c) ?? 0) + delay + rnd(id, 9) * 0.45 + ((cy - min.y) / tall) * 0.35], i * 4); if (pit) k += DEEP
-    seed.set([rnd(id, 1), rnd(id, 2), rnd(id, 3), rnd(id, 4)], i * 4); kind[i] = k
-  }
+  // What a stone does is the same at each of its corners, so it is worked out once.
+  const fate = new Float64Array(sums.length * 8)
+  sums.forEach(([x, y, z, c], id) => { const cy = y / c; fate.set([x / c, cy, z / c, (pit?.(x / c, z / c) ?? 0) + delay + rnd(id, 9) * 0.45 + ((cy - min.y) / tall) * 0.35, rnd(id, 1), rnd(id, 2), rnd(id, 3), rnd(id, 4)], id * 8) })
+  const tag = (i: number, id: number, k: number) => { for (let q = 0; q < 4; q++) { chunk[i * 4 + q] = fate[id * 8 + q]; seed[i * 4 + q] = fate[id * 8 + 4 + q] } kind[i] = pit ? k + DEEP : k }
   for (let i = 0; i < n; i++) tag(i, ids[Math.floor(i / 3)], solid ? 1 : 0)
   if (solid) {
     const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), B = box.attributes

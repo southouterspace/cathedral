@@ -40,9 +40,11 @@ describe('the church', () => {
     expect(s.act([{ tool: 'church', action: 'set', only, values: { naveSpan: 40 } }]).error).toContain('same for every frame')
     s.act([{ tool: 'church', action: 'set', only, values: { pierShafts: s.now().design.pierShafts } }]); expect(s.now().design.own).toBe('')
   })
-  test('the same mending, told what to keep', () => {
-    const judge = (d: typeof beauvais) => judgeChurch(d, null).checks.map(c => ({ id: 'church.' + c.part, label: c.label, margin: c.safety, grade: c.status, why: c.why })), put = (d: typeof beauvais, k: string, v: number) => church.measures.set(d, { [k]: v }).next
+  const judge = (d: typeof beauvais) => judgeChurch(d, null).checks.map(c => ({ id: 'church.' + c.part, label: c.label, margin: c.safety, grade: c.status, why: c.why })), put = (d: typeof beauvais, k: string, v: number) => church.measures.set(d, { [k]: v }).next
+  test('the same mending as the button in the app', () => {
     const mine = mend(beauvais, judge, put, church.knobs!), theirs = repair(beauvais, d => judgeChurch(d, null)); expect(mine.sound).toBe(true); expect([...mine.changed].sort()).toEqual([...theirs.changed].sort())
+  })
+  test('the same mending, told what to keep', () => {
     const kept = mend(beauvais, judge, put, church.knobs!, ['pierDiameter', 'buttressDepth']); expect(kept.sound).toBe(true); expect(kept.next.buttressDepth).toBe(beauvais.buttressDepth)
   })
   test('a line rests where it is told to', () => {

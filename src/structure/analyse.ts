@@ -47,11 +47,11 @@ const NONE: Sum = { n: 0, h: 0, mom: 0 }
 
 /**
  * Where the resultant of everything above a joint crosses it, for each joint from the top down. The dead weight never
- * changes while the thrusts are being sought, so it is summed once.
+ * changes while the thrusts are being sought, so it is summed once. Gives null at the first joint no safer than `floor`.
  */
 function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
   const dead = joints.map(j => gather(j, fixed, NONE))
-  return (live: Load[]) => joints.map((j, i) => {
+  const cross = (j: Joint, i: number, live: Load[]) => {
     const { n, h, mom } = gather(j, live, dead[i])
     const x = n > 0 ? mom / n : Infinity
     const c = (j.x0 + j.x1) / 2, half = (j.x1 - j.x0) / 2
@@ -60,7 +60,12 @@ function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
     const geometric = half / Math.max(e, half * 0.05)
     const grip = 2 * Math.max(0, half - e)
     return { j, n, h, x, geometric, stress: grip > 0 ? n / (grip * j.width) : Infinity }
-  })
+  }
+  return (live: Load[], floor: number) => {
+    const all: ReturnType<typeof cross>[] = []
+    for (let i = 0; i < joints.length; i++) { const r = cross(joints[i], i, live); if (r.geometric <= floor) return null; all.push(r) }
+    return all
+  }
 }
 
 /** `shake` is a steady sideways pull, as a share of every stone's weight: how an earthquake is judged by hand. Give it with no wind. */
@@ -182,14 +187,16 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     ...(carries ? [] : flyers.map((f, i) => ({ x: g.flyX0, y: g.tiers[i].y, fx: 0, fy: f.weight / 2 }))),
   ], wind)
   const linkY = g.arcadeTop + 0.3
-  const naveLoads = (H: number, F: number[], T: number, S: number): Load[] => {
+  /** The line of thrust in each flyer. The wall and the buttress at its two ends are pushed by the same one. */
+  const struts = (F: number[]) => acting.map((f, i) => strutFit(f.s, F[i]))
+  const naveLoads = (H: number, F: number[], T: number, S: number, fits: ReturnType<typeof struts>): Load[] => {
     const c = crownFit(strip, H)
     return [
       { x: g.a, y: g.wallTop, fx: T, fy: 0 },
       ...(S ? [{ x: g.a, y: linkY, fx: -S, fy: 0 }] : []),
       { x: inner + 0.35, y: Math.min(c.y0 - strip.M[last] / H, g.wallTop - 0.5), fx: H, fy: halfWeight },
       ...acting.map((f, i) => {
-        const push = F[i], fit = strutFit(f.s, push)
+        const push = F[i], fit = fits[i]
         return { x: g.flyX0, y: Math.min(g.wallTop, fit.y0), fx: -push, fy: fit.q * push }
       }),
     ]
@@ -212,10 +219,10 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     { x: g.outer + 0.4, y: aisleY, fx: aisleThrust, fy: (aisleW + aisleRoof) / 2 },
     ...(carries ? [] : flyers.map((f, i) => ({ x: g.outer + 0.5, y: g.tiers[i].y - g.slope * span, fx: 0, fy: f.weight / 2 }))),
   ]
-  const butLoads = (F: number[], S: number): Load[] => [
+  const butLoads = (F: number[], S: number, fits: ReturnType<typeof struts>): Load[] => [
     ...(S ? [{ x: g.outer, y: linkY, fx: S, fy: 0 }] : []),
     ...acting.map(({ s, weight }, i) => {
-      const f = F[i], fit = strutFit(s, f), e = s.x.length - 1
+      const f = F[i], fit = fits[i], e = s.x.length - 1
       return { x: g.outer + 0.5, y: fit.y0 + fit.q * s.x[e] - s.M[e] / f, fx: f, fy: weight - fit.q * f }
     }),
   ]
@@ -243,27 +250,31 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
   const settle = (wind: number) => {
     const half = (w: number) => { const dead = naveDead(w); return { wall: resultants(wallJoints, dead, critical), pier: resultants(pierJoints, dead, critical), but: butAt(w) } }
     const lee = half(wind), windward = both ? half(wind * facing) : null
-    const stand = (to: typeof lee, H: number, F: number[], T: number, S: number) => { const nl = naveLoads(H, F, T, S), nave = to.wall(nl), pier = to.pier(nl), but = to.but(butLoads(F, S)); return { F, S, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) } }
-    const run = (X: number[]) => {
-      const a = stand(lee, X[0], X.slice(1, 1 + k0), X[1 + k0], inPier ? X[kS] : 0)
-      if (!windward) return { X, ...a }
-      // The vault and the tie pull and push alike on both sides; the flyers of each side answer for themselves.
-      const b = stand(windward, X[0], X.slice(2 + k0, 2 + 2 * k0), X[1 + k0], inPier ? X[kS + 1] : 0), worse = b.score < a.score ? b : a
-      return { X, ...worse }
+    // A trial no better than the best so far is given up at the first joint that shows it.
+    const stand = (to: typeof lee, H: number, F: number[], T: number, S: number, floor: number) => {
+      const fits = struts(F), nl = naveLoads(H, F, T, S, fits), pier = to.pier(nl, floor), nave = pier && to.wall(nl, floor), but = nave && to.but(butLoads(F, S, fits), floor)
+      return but && { F, S, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) }
     }
-    const at = (u: number[]) => run(u.map((v, i) => { const t = Math.min(1, Math.max(0, v)); return tie && i === 1 + k0 ? tie * (2 * t - 1) : inPier && i >= kS ? LINK * (2 * t - 1) : ranges[i][0] * (ranges[i][1] / ranges[i][0]) ** t }))
-    let u = ranges.map(() => 0.02), best = at(u)
+    const run = (X: number[], floor: number) => {
+      const a = stand(lee, X[0], X.slice(1, 1 + k0), X[1 + k0], inPier ? X[kS] : 0, floor)
+      if (!windward || !a) return a && { X, ...a }
+      // The vault and the tie pull and push alike on both sides; the flyers of each side answer for themselves.
+      const b = stand(windward, X[0], X.slice(2 + k0, 2 + 2 * k0), X[1 + k0], inPier ? X[kS + 1] : 0, floor)
+      return b && { X, ...(b.score < a.score ? b : a) }
+    }
+    const at = (u: number[], floor: number) => run(u.map((v, i) => { const t = Math.min(1, Math.max(0, v)); return tie && i === 1 + k0 ? tie * (2 * t - 1) : inPier && i >= kS ? LINK * (2 * t - 1) : ranges[i][0] * (ranges[i][1] / ranges[i][0]) ** t }), floor)
+    let u = ranges.map(() => 0.02), best = at(u, -Infinity)!
     const starts = [0.02, 0.3, 0.6]
-    if (both) for (const h of starts) for (const f of starts) for (const t of tie ? [0, 0.25, 0.5, 0.75, 1] : starts) for (const l of inPier ? [-0.2, -0.05, 0, 0.05, 0.2] : [0]) { const s = ranges.map((_, i) => (i >= kS ? 0.5 + (i > kS ? -l : l) : i ? (i === 1 + k0 ? t : f) : h)), r = at(s); if (r.score > best.score) { best = r; u = s } }
+    if (both) for (const h of starts) for (const f of starts) for (const t of tie ? [0, 0.25, 0.5, 0.75, 1] : starts) for (const l of inPier ? [-0.2, -0.05, 0, 0.05, 0.2] : [0]) { const s = ranges.map((_, i) => (i >= kS ? 0.5 + (i > kS ? -l : l) : i ? (i === 1 + k0 ? t : f) : h)), r = at(s, best.score); if (r && r.score > best.score) { best = r; u = s } }
     else for (const s of ranges.reduce<number[][]>((acc, _, i) => acc.flatMap(a => (i > 2 ? starts.slice(0, 2) : starts).map(t => [...a, t])), [[]])) {
-      const r = at(s); if (r.score > best.score) { best = r; u = s }
+      const r = at(s, best.score); if (r && r.score > best.score) { best = r; u = s }
     }
     // Seeded random descent: the score has creases that trap a coordinate search.
     let seed = 7, step = 0.2
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1 }
     for (let i = 0; i < (both ? 280 : 420); i++) {
-      const t = u.map(v => Math.min(1, Math.max(0, v + rnd() * step))), r = at(t)
-      if (r.score > best.score) { best = r; u = t; step = Math.min(0.4, step * 1.5) } else step = Math.max(0.004, step * 0.965)
+      const t = u.map(v => Math.min(1, Math.max(0, v + rnd() * step))), r = at(t, best.score)
+      if (r && r.score > best.score) { best = r; u = t; step = Math.min(0.4, step * 1.5) } else step = Math.max(0.004, step * 0.965)
     }
     return best
   }
