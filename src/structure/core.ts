@@ -1,6 +1,7 @@
 import { derive, m, type BayDesign } from '../model/params'
-import { GROUND, INNER, type Material } from './hidden.materials'
+import { GROUND, heldStone, INNER, type Material } from './hidden.materials'
 import { solver, type Bar, type Frame, type V3 } from './frame'
+import type { MaterialId } from './materials'
 import { bendingLimit, box, props, round, type Cut } from './section'
 import type { ArchStrip } from './thrust'
 
@@ -11,10 +12,12 @@ import type { ArchStrip } from './thrust'
 type Dims = ReturnType<typeof derive>
 export interface Core { cut: Cut; mat: Material }
 
-const cased = (v: string) => v === 'concrete' || v === 'steel'
+const cased = (v: string) => v === 'concrete' || v === 'steel' || v === 'tendons'
 /** True when anything at all is hidden in the design. */
 export const isHidden = (d: BayDesign) => d.pierCore !== 'solid' || d.vaultCore !== 'solid' || d.flyerCore !== 'solid' || d.buttressCore !== 'solid' || d.towerCore !== 'solid' || d.roofFrame !== 'oak' || d.foundation !== 'footings'
 
+/** Stone that carries itself, pressed together by tendons in ducts bored through it. Nothing stands round it. */
+export const pressed = (d: BayDesign, stone: MaterialId, deep: number, wide: number, circle = false): Core => ({ cut: circle ? round(deep, { squeeze: d.squeeze }) : box(deep, wide, { squeeze: d.squeeze }), mat: heldStone(stone) })
 /** The room that the facing leaves, filled with concrete and bars, or with a steel box that takes four fifths of it. */
 export function fill(kind: 'concrete' | 'steel', d: BayDesign, deep: number, wide: number, circle = false): Core {
   const f = 2 * m(d.facing), D = Math.max(0.15, deep - f), B = Math.max(0.15, wide - f)
@@ -22,13 +25,13 @@ export function fill(kind: 'concrete' | 'steel', d: BayDesign, deep: number, wid
   const plate = (s: number) => Math.min(0.1, Math.max(0.012, s / 18)), h = D * 0.8, b = B * 0.8
   return { cut: circle ? round(h, { wall: plate(h) }) : box(h, b, { wall: plate(Math.min(h, b)) }), mat: INNER.steelS355 }
 }
-export const pierCore = (d: BayDesign, D: number): Core | null => (cased(d.pierCore) ? fill(d.pierCore as 'steel', d, D, D, true) : null)
+export const pierCore = (d: BayDesign, D: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone, D, D, true) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, D, D, true) : null)
 /** The column goes on up inside the wall, between the windows. */
-export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(g.D, wide)) : null)
-export const massCore = (d: BayDesign, deep: number, wide: number): Core | null => (d.buttressCore === 'concrete' ? fill('concrete', d, deep, wide) : null)
-export const flyerCore = (d: BayDesign, deep: number, wide: number): Core => fill('concrete', d, deep, wide)
+export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, g.tw + 0.5, wide) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(g.D, wide)) : null)
+export const massCore = (d: BayDesign, deep: number, wide: number): Core | null => (d.buttressCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : d.buttressCore === 'concrete' ? fill('concrete', d, deep, wide) : null)
+export const flyerCore = (d: BayDesign, deep: number, wide: number): Core => (d.flyerCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : fill('concrete', d, deep, wide))
 /** Two half ribs reach each pier from either side. The stone below them is cast on. */
-export const ribCore = (d: BayDesign, g: Dims): Core => ({ cut: box(Math.max(0.12, g.web + g.rib - m(d.facing)), Math.max(0.1, 2 * (g.rib * 0.87 - 2 * m(d.facing) * 0.5)), { bar: d.rebar / 100 }), mat: INNER.concreteC50 })
+export const ribCore = (d: BayDesign, g: Dims): Core => (d.vaultCore === 'tendons' ? pressed(d, d.vaultStone, g.web + g.rib, 2 * g.rib * 0.87) : { cut: box(Math.max(0.12, g.web + g.rib - m(d.facing)), Math.max(0.1, 2 * (g.rib * 0.87 - 2 * m(d.facing) * 0.5)), { bar: d.rebar / 100 }), mat: INNER.concreteC50 })
 
 /** Weight of a metre of a cased part, N: the facing in its own stone, the core in its own stuff, and nothing where a steel box is hollow. */
 export function caseWeight(area: number, core: Core | null, density: number) {
@@ -39,7 +42,7 @@ export function caseWeight(area: number, core: Core | null, density: number) {
 
 /** A section's bending limit read from a table, since the search for the kindest thrusts asks for it many thousands of times. */
 export function quick({ cut, mat }: Core) {
-  const limit = bendingLimit(cut, mat), { A } = props(cut), top = A * (mat.comp + cut.bar * 435) * 1e6, bottom = -A * (mat.kind === 'steel' ? mat.tens : cut.bar * 435) * 1e6, n = 160
+  const limit = bendingLimit(cut, mat), { A } = props(cut), top = A * (mat.comp - cut.squeeze + cut.bar * 435) * 1e6, bottom = -A * (mat.kind === 'steel' ? mat.tens : cut.bar * 435 + cut.squeeze) * 1e6, n = 160
   const table = Float64Array.from({ length: n + 1 }, (_, i) => limit(bottom + ((top - bottom) * i) / n))
   return (N: number) => { const t = ((N - bottom) / (top - bottom)) * n, i = Math.floor(t); return i < 0 || i >= n ? 0 : table[i] + (table[i + 1] - table[i]) * (t - i) }
 }
@@ -126,21 +129,23 @@ export interface Making { stone: number; core: number; blocks: number; pieces: n
 /** A block two masons can set is taken as 0.15 m³. Precast pieces follow PCI's Designer's Notebook 11: about 12 m² of face, or 20 t. */
 export function making(d: BayDesign): Making {
   const g = derive(d), f = m(d.facing), out: Making = { stone: 0, core: 0, blocks: 0, pieces: 0 }, two = 2
-  const part = (volume: number, face: number, cored: boolean) => {
-    if (!cored) { out.stone += two * volume; out.blocks += (two * volume) / 0.15; return }
+  const part = (volume: number, face: number, inside: string) => {
+    // Pressed stone comes to the site in pieces as heavy as a casting, all of them stone.
+    if (inside === 'tendons') { out.stone += two * volume; out.pieces += two * Math.ceil((volume * 2.4) / 20); return }
+    if (!cased(inside) && inside !== 'ornament') { out.stone += two * volume; out.blocks += (two * volume) / 0.15; return }
     const skin = Math.min(volume * 0.9, face * f), t = (volume - skin) * 2.5
     out.stone += two * skin; out.core += two * t; out.pieces += two * Math.ceil(Math.max(face / 12, (t + skin * 2.3) / 20))
   }
-  const pier = cased(d.pierCore), light = 2 * g.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78
+  const pier = d.pierCore, light = 2 * g.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78
   part((Math.PI / 4) * g.D ** 2 * g.capital, Math.PI * g.D * g.capital, pier)
   out.stone += two * d.pierShafts * (Math.PI / 8) * m(d.shaftDiameter) ** 2 * g.capital
   const wall = Math.max(1, g.L * (g.wallTop - g.triTop) - light) + g.L * (g.triTop - g.arcadeTop) * 0.62 + Math.max(1, g.L * (g.arcadeTop - g.capital) - g.arcHalf * 2 * g.arcadeRise * 0.72)
   part(wall * g.tw, wall * 2, pier)
   // The vault curves, so it has about a third more surface than the floor it covers.
   const web = g.va * g.L * 1.35, aisle = g.A * g.L * 1.35, ribs = (2 * Math.hypot(g.va, g.vb) + g.va) * 1.25
-  part(web * g.web + aisle * g.web * 0.8 + ribs * g.rib ** 2 * 0.75, web + aisle, d.vaultCore === 'concrete')
-  part(g.bd * 0.86 * g.bw * g.buttressTop, 2 * (g.bd * 0.86 + g.bw) * g.buttressTop, d.buttressCore === 'concrete')
+  part(web * g.web + aisle * g.web * 0.8 + ribs * g.rib ** 2 * 0.75, web + aisle, d.vaultCore)
+  part(g.bd * 0.86 * g.bw * g.buttressTop, 2 * (g.bd * 0.86 + g.bw) * g.buttressTop, d.buttressCore)
   const arm = Math.hypot(1, g.slope) * (g.flyX1 - g.flyX0)
-  for (const t of g.tiers) part(arm * t.depth * 1.25 * g.fw, arm * 2 * (t.depth * 1.25 + g.fw), d.flyerCore !== 'solid')
+  for (const t of g.tiers) part(arm * t.depth * 1.25 * g.fw, arm * 2 * (t.depth * 1.25 + g.fw), d.flyerCore)
   return out
 }

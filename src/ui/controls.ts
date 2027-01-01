@@ -11,10 +11,10 @@ export type Control =
   | { key: keyof BayDesign; label: string; kind: 'choice'; options: { value: string; label: string }[] }
 
 const yes = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
-const stones = [{ value: 'limestone', label: 'Limestone' }, { value: 'sandstone', label: 'Sandstone' }, { value: 'brick', label: 'Brick' }, { value: 'oak', label: 'Oak' }]
+const stones = [{ value: 'limestone', label: 'Limestone' }, { value: 'sandstone', label: 'Sandstone' }, { value: 'brick', label: 'Brick' }, { value: 'granite', label: 'Granite' }, { value: 'marble', label: 'White marble' }, { value: 'oak', label: 'Oak' }]
 
 /** What may stand unseen inside a part. The face is stone or wood either way. */
-const cores = [{ value: 'solid', label: 'Solid, as the period built' }, { value: 'concrete', label: 'Precast concrete and bars' }, { value: 'steel', label: 'Steel' }], cast = cores.slice(0, 2)
+const cores = [{ value: 'solid', label: 'Solid, as the period built' }, { value: 'concrete', label: 'Precast concrete and bars' }, { value: 'steel', label: 'Steel' }, { value: 'tendons', label: 'Stone held by tendons' }], cast = cores.filter(c => c.value !== 'steel')
 
 /** Slider spans follow what High Gothic builders did, c. 1190 to 1350. Typed values may go past them. */
 export interface SectionDef { id: Section; name: string; note: string; group: string; church?: boolean; controls: Control[] }
@@ -40,8 +40,11 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'within', group: 'The whole', name: 'Within the stone', note: 'Building science out of sight. Every face stays stone or wood; only the heart of each part changes.', controls: [
       { key: 'roofFrame', label: 'Roof frame', kind: 'choice', options: [{ value: 'oak', label: 'Oak' }, { value: 'glulam', label: 'Laminated timber, tied' }, { value: 'steel', label: 'Steel, tied' }] },
-      { key: 'foundation', label: 'Foundations', kind: 'choice', options: [{ value: 'footings', label: 'Stone footings' }, { value: 'piles', label: 'Piles under a slab' }] },
+      { key: 'foundation', label: 'Foundations', kind: 'choice', options: [{ value: 'footings', label: 'Stone footings' }, { value: 'piles', label: 'Piles under a slab' }, { value: 'isolated', label: 'Piles and bearings' }] },
       { key: 'facing', label: 'Stone round a core', kind: 'length', range: [0.2, 1.5, 0.05] }, { key: 'rebar', label: 'Steel in the concrete', kind: 'number', range: [0.5, 4, 0.25], unit: '%' },
+      { key: 'squeeze', label: 'Squeeze of the tendons', kind: 'number', range: [0.5, 4, 0.25], unit: 'MPa' }, { key: 'hiddenSteel', label: 'Hidden steel', kind: 'choice', options: [{ value: 'ordinary', label: 'Ordinary' }, { value: 'stainless', label: 'Stainless' }] },
+      { key: 'roofGuard', label: 'Roof space', kind: 'choice', options: [{ value: 'none', label: 'Open from end to end' }, { value: 'divided', label: 'Fire walls and mist' }] }, { key: 'moveJoints', label: 'Joints for movement', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'hidden', label: 'Hidden' }] },
+      { key: 'quake', label: 'Earthquake to bear', kind: 'number', range: [0, 50, 5], unit: '% g' }, { key: 'fireFor', label: 'Fire to bear', kind: 'number', range: [0, 240, 30], unit: 'min' }, { key: 'lasts', label: 'Years to last', kind: 'number', range: [0, 1000, 50] },
     ],
   },
   {
@@ -167,7 +170,7 @@ const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
   choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
-const INSIDE: Partial<Record<keyof BayDesign, Part[]>> = { pierCore: ['pier', 'wall', 'crossing'], vaultCore: ['vault'], flyerCore: ['flyer'], buttressCore: ['buttress'], towerCore: ['tower', 'spire'], roofFrame: ['roof'], foundation: ['floor'], facing: ['pier', 'wall', 'buttress'], rebar: ['pier', 'wall', 'buttress'] }
+const INSIDE: Partial<Record<keyof BayDesign, Part[]>> = { pierCore: ['pier', 'wall', 'crossing'], vaultCore: ['vault'], flyerCore: ['flyer'], buttressCore: ['buttress'], towerCore: ['tower', 'spire'], roofFrame: ['roof'], foundation: ['floor'], facing: ['pier', 'wall', 'buttress'], rebar: ['pier', 'wall', 'buttress'], squeeze: ['pier', 'wall', 'buttress'], hiddenSteel: ['pier', 'wall', 'vault', 'buttress', 'tower'], roofGuard: ['roof'], moveJoints: ['pier', 'wall'], quake: ['floor'], fireFor: ['roof'], lasts: ['pier', 'wall', 'vault', 'buttress'] }
 /** What a control changes. A material lights up everything built of it. */
 export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>
   INSIDE[key] ? { parts: INSIDE[key]!, keys: key === 'foundation' ? ['footingSpread'] : [] } : key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }

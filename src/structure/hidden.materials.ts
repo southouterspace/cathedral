@@ -1,3 +1,5 @@
+import { MATERIALS, type MaterialId } from './materials'
+
 /**
  * What stands inside the stone. `comp`, `tens` are strengths the codes allow to be relied on (MPa): the characteristic strength cut
  * by the material's own partial factor. Checks compare them with loads as they really are, so 1 means that all the
@@ -32,6 +34,20 @@ export const INNER = {
   granite: { name: 'Granite', kind: 'stone', density: 2650, E: 45, lasting: 0.8, comp: jointed(130), tens: 0, bow: 1 / 400, tone: '#a9a7a3', source: `Block taken cautiously at 130 MPa; ${HOEK}; ${EC6}` },
   glulam: { name: 'Glued laminated timber GL32h', kind: 'timber', density: 490, E: 14.2, lasting: 0.625, comp: glued(32), tens: glued(25.6), bow: 1 / 400, tone: '#b98a55', source: 'EN 14080:2013; EN 1995-1-1' },
 } as const satisfies Record<string, Material>
+
+/**
+ * Visible stone that tendons press together, so that it can bend as well as bear. It is cut in a workshop and set in thin
+ * joints, so EN 1996-1-1 allows its best partial factor, 1.5 (2.4.3, class 1), against 2.3 above: 11.5 MPa for the
+ * limestone block and 18.8 for the granite, 1.15 times what built masonry of each bears. The others follow that share.
+ * Stiffnesses are middling published values.
+ */
+const STIFF: Record<MaterialId, number> = { limestone: 28.9, sandstone: 15, brick: 6, tufa: 5, granite: 45, marble: 50, oak: 11 }
+const pressed = new Map<MaterialId, Material>()
+export function heldStone(stone: MaterialId): Material {
+  const had = pressed.get(stone); if (had) return had
+  const m = MATERIALS[stone], made: Material = { name: `${m.name} held by tendons`, kind: 'stone', density: m.density, E: STIFF[stone], lasting: 0.7, comp: m.strength * 1.15, tens: 0, bow: 1 / 400, tone: m.tone, source: EC6 }
+  pressed.set(stone, made); return made
+}
 
 /** Reinforcing bar, EN 1992-1-1: 500 / 1.15 MPa. */
 export const REBAR = 435

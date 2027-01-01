@@ -19,6 +19,7 @@ Everything is set against solid ashlar in fat lime with 10 mm joints, which coun
 - Joints thicker than 10 mm take off 1.5% for each millimetre, down to 0.7. **Estimate.** Nothing is gained below 5 mm.
 - Three-leaf work: Egermann and Neuwald-Burg, in core.ac.uk/download/55604463.pdf. The facings count at 0.7 of their strength and the heart at 1.3 of its own, by their shares of the thickness. Through-stones add 10% (keyed leaves were about that much stronger in tests; the Italian table gives 1.2).
 - The heart is taken at 2 MPa in fat lime. **Estimate.** Cores tested in a laboratory reached about 4.
+- Stone pressed by tendons is cut and set in thin joints of its own (`src/structure/hidden.materials.ts`), so the lime and the heart chosen here do not touch it.
 - In a round pier the facing counts by its share of the area.
 - The crushing checks use this, and not the paths of force in the vault and the flyers, which hang on shape alone. The weight is not changed by a rubble heart.
 - A stone set on end and a coursed pier shorten by different amounts. That is told in words and not counted.

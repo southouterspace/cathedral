@@ -10,9 +10,12 @@ import { lay, piers } from '../model/plan'
 import { clamp } from '../model/store'
 import { numberSymbol, PARTS, SYMBOLS, symbolsOf, type SymbolPart } from '../model/symbols'
 import { judgeChurch } from '../structure/church'
+import { isHidden, making } from '../structure/core'
 import { KNOBS } from '../structure/repair'
+import { movement, pullOf, roofBurns, senses, trials } from '../structure/trials'
 import { SECTIONS } from '../ui/controls'
 import { glass, mosaic, saints } from './furnish'
+import { MATTER } from './matter'
 import type { Finding } from './judge'
 import { createMeasures, speaks, type Measure } from './measures'
 import { teaches } from './teach'
@@ -31,6 +34,12 @@ fields.naveSpan.about = 'From the middle of one pier to the middle of the other.
 fields.kings.about = 'Also sets how close the small blind arches stand lower down.'
 fields.vaultHeight.idle = d => (d.scheme === 'free' ? undefined : 'No effect while the square or the triangle rules the height. Set scheme to "free" first.')
 fields.rebar.idle = d => ([d.pierCore, d.vaultCore, d.buttressCore, d.towerCore, d.flyerCore].some(c => c === 'concrete') ? undefined : 'No effect while nothing has a concrete core.')
+fields.squeeze.idle = d => ([d.pierCore, d.vaultCore, d.buttressCore, d.towerCore, d.flyerCore].includes('tendons') ? undefined : 'No effect while nothing is held by tendons.')
+fields.hiddenSteel.idle = d => (isHidden(d) ? undefined : 'No effect while nothing is hidden in the stone.')
+fields.quake.about = 'How hard the rock below may shake, in hundredths of gravity. 0 asks nothing. Look up the place: a quiet land is under 5, and a shaken one 25 or more.'
+fields.fireFor.about = 'Minutes that a fire may burn before anything falls. 0 asks nothing.'
+fields.lasts.about = 'Years before what is hidden must be opened up. 0 asks nothing.'
+for (const k of ['pierCore', 'vaultCore', 'flyerCore', 'buttressCore', 'towerCore']) fields[k].about = 'Unseen. The face is the same stone whatever is chosen. Tendons let the stone itself carry, with nothing cast or clad.'
 fields.shaftDiameter.idle = d => (d.pierShafts ? undefined : 'No effect on a pier without shafts.')
 
 const places = (d: BayDesign, group: string) => {
@@ -44,8 +53,9 @@ const places = (d: BayDesign, group: string) => {
 export const church = defineTool<Work, BayDesign>({
   name: 'church', title: 'The stone of the church', about: 'Plan, spans, heights, piers, windows, vaults, buttresses, towers and furnishing. Lengths are pieds du roi (0.3248 m); "12 m" is understood too.',
   measures: createMeasures(fields, DEFAULT), get: w => w.design, put: (w, design) => ({ ...w, design }),
-  judge: w => judgeChurch({ ...w.design, chapels: w.chapels }, w.belfry).checks.map(told),
-  facts: w => { const d = built(w), g = derive(d), l = lay(d), t = towersOf(w)[0], all = piers(d, l), M = (v: number) => Number(v.toFixed(2)); return { baysInNaveWithCrossingBay: d.naveBays + 1, baysInChoirWithCrossingBay: d.choirBays + 1, crossingPierShafts: 12, naveBetweenCoresMetres: M(g.N - g.D), freePiers: all.length, piersRoundChoir: all.filter(p => p[1] < 1 - l.corner && Math.abs(p[0]) < l.g.a + 0.1).length, apseChapels: l.chapels ? l.sides : 0, towerTopMetres: M(t.top), spireTopMetres: M(t.top + t.crown.drum + t.crown.spire), vaultHeightMetres: M(g.H), naveSpanMetres: M(g.N), insideWidthMetres: M(g.total), lengthMetres: M(l.length), vaultToNave: Number((g.H / g.N).toFixed(2)) } },
+  judge: w => { const d = { ...w.design, chapels: w.chapels }; return [...judgeChurch(d, w.belfry).checks, ...trials(built(w)).map(t => ({ ...t, part: t.id }))].map(told) },
+  facts: w => { const d = built(w), g = derive(d), l = lay(d), t = towersOf(w)[0], all = piers(d, l), M = (v: number) => Number(v.toFixed(2)), made = making(d), felt = senses(d, l); return { baysInNaveWithCrossingBay: d.naveBays + 1, baysInChoirWithCrossingBay: d.choirBays + 1, crossingPierShafts: 12, naveBetweenCoresMetres: M(g.N - g.D), freePiers: all.length, piersRoundChoir: all.filter(p => p[1] < 1 - l.corner && Math.abs(p[0]) < l.g.a + 0.1).length, apseChapels: l.chapels ? l.sides : 0, towerTopMetres: M(t.top), spireTopMetres: M(t.top + t.crown.drum + t.crown.spire), vaultHeightMetres: M(g.H), naveSpanMetres: M(g.N), insideWidthMetres: M(g.total), lengthMetres: M(l.length), vaultToNave: Number((g.H / g.N).toFixed(2)),
+    stoneInOneBayM3: Math.round(made.stone), concreteOrSteelInOneBayM3: Math.round(made.core), blocksInOneBay: Math.round(made.blocks), cranedPiecesInOneBay: Math.round(made.pieces), daylightPercent: Number(felt.daylight.toFixed(1)), echoSeconds: Number(felt.echo.toFixed(1)), roofBearsFireMinutes: Math.round(roofBurns(d)), growsWinterToSummerMm: Math.round(movement(d, l.length)), ...(d.quake && d.foundation === 'isolated' ? { bearingsMoveMm: Math.round(pullOf(d, g.H).moves * 1000) } : {}) } },
   models: PRESETS.map(p => ({ id: p.id, name: p.name, about: p.note, patch: Object.fromEntries(Object.entries(p.design).filter(([k]) => k in fields)) })),
   lines: ({ design: d }) => { const g = derive(d), seen = new Set<string>(); return (['section', 'plan'] as const).flatMap(v => guides(d, g, v, 0)).filter(l => !seen.has(l.id) && seen.add(l.id)).map((l): Line<BayDesign> => ({ id: l.id, label: l.name, at: l.size(l.at), unit: 'm', rests: l.snaps.map(s => ({ at: l.size(s.at), label: s.label })), move: at => l.move(l.at + (at - l.size(l.at)) / (l.size(l.at + 1) - l.size(l.at)), true) })) },
   apart: {
@@ -54,7 +64,8 @@ export const church = defineTool<Work, BayDesign>({
     all: d => Object.entries(readOwn(d.own)).map(([k, own]) => ({ group: k.split('|')[0] as OwnSet, place: k.split('|')[1], own })),
   },
   // What a mason would thicken. The spires and the flèche are shape, so they are left to whoever designs.
-  knobs: KNOBS.map(k => ({ ...k, helps: k.helps.map(h => `church.${h}`) })),
+  knobs: KNOBS.map(k => ({ ...k, helps: [...k.helps, ...(k.helps.some(h => h === 'pier' || h === 'buttress') ? ['quake'] : [])].map(h => `church.${h}`) })),
+  matter: MATTER,
   meanings: ask => {
     const n = Number(ask), word = NUMBERS[n], p = ask.toLowerCase(), part = Object.entries(PARTS).find(([k, v]) => k.toLowerCase() === p || v.toLowerCase() === p)?.[0], one = numberSymbol(n)
     const hits = ask.trim() && Number.isFinite(n) ? [...(one ? [one] : []), ...(word ? SYMBOLS.filter(s => s !== one && new RegExp(`\\b(${word})\\b`, 'i').test(`${s.title} ${s.text}`)) : [])] : part ? symbolsOf(part as SymbolPart) : SYMBOLS.filter(s => speaks(ask, `${s.title} ${s.text} ${s.quote ?? ''} ${s.source}`)).slice(0, 8)

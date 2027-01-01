@@ -13,7 +13,7 @@ export type Patch = Partial<BayDesign>
 /** Which part stands alone: the set it belongs to and the name of its place. */
 export interface Own { set: OwnSet; place: string }
 
-const STONES = ['limestone', 'sandstone', 'brick', 'oak']
+const STONES = ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak']
 /** Sane limits for what a saved patch may hold; the design's own limits are applied where it is typed. */
 const MOST: Patch = { pierDiameter: 30, pierShafts: 32, shaftDiameter: 6, capitalSize: 3, leafRows: 6, leafCount: 48, leafCurl: 4, baseSize: 4, ringSize: 4, mouldings: 8, triforiumArches: 16, triforiumRise: 4, lights: 12, foils: 24, windowWidth: 0.96, windowRise: 4, tracery: 3, barRoll: 4, pinnacleHeight: 120, crockets: 3 }
 const isSet = (s: string): s is OwnSet => Object.hasOwn(OWNABLE, s)

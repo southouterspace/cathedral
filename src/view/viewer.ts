@@ -1,3 +1,4 @@
+import { airOf } from '../sound/air'
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -897,11 +898,8 @@ export class Viewer {
   /** The air within, for its echo. */
   space() {
     if (!this.bay) return null
-    const l = this.bay.plan, g = l.g, church = this.bay.scope !== 'bay', long = church ? l.west + l.east : this.bays * g.L, across = church ? 2 * (l.south - l.corner) : 0, run = long + across
-    const high = 2 * g.va, low = 2 * (g.outer - g.a), round = church ? (Math.PI / 2) * l.ring ** 2 : 0
-    const volume = run * (high * g.H * 0.92 + low * g.arcadeTop * 0.9) + round * g.arcadeTop + (Math.PI / 2) * g.a ** 2 * g.H * 0.8
-    // Walls and floor, and as much again for shafts, mouldings and piers.
-    const surface = (run * (2 * g.H + 2 * g.arcadeTop + 2 * (high + low)) + round * 3) * 1.6, west = church ? l.west : long / 2, east = church ? l.east : long / 2
+    const l = this.bay.plan, g = l.g, church = this.bay.scope !== 'bay', long = church ? l.west + l.east : this.bays * g.L
+    const { volume, surface } = airOf(l, church ? undefined : long), west = church ? l.west : long / 2, east = church ? l.east : long / 2
     const room = { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
     const c = church ? l.crypt : null; if (!c || !this.below) return room
     // Below ground: a low, long room, broken up by its columns.

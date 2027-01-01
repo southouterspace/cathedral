@@ -6,6 +6,8 @@ export const MATERIALS = {
   sandstone: { name: 'Sandstone', density: 2250, strength: 9, tone: '#c39a78' },
   brick: { name: 'Brick', density: 1800, strength: 4, tone: '#a4553c' },
   tufa: { name: 'Tufa', density: 1500, strength: 3, tone: '#cbbd9a' },
+  granite: { name: 'Granite', density: 2650, strength: 16, tone: '#b3afa9' },
+  marble: { name: 'White marble', density: 2700, strength: 10, tone: '#ece6de' },
   oak: { name: 'Oak', density: 700, strength: 9, tone: '#7a5a3a' },
 } as const
 export type MaterialId = keyof typeof MATERIALS

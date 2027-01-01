@@ -17,6 +17,7 @@ import { buffers, edges, merge, packDouble, packShape, type Packed } from '../bu
 import { analyse, type PartId } from '../structure/analyse'
 import { judgeChurch, withStage } from '../structure/church'
 import { reach } from '../structure/reach'
+import { senses, trials } from '../structure/trials'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
 import type { MasonryDesign } from '../masonry/design'
@@ -43,6 +44,7 @@ export const jobs = {
   settleLand: (d: BayDesign, land: LandDesign) => { const s = new Site(land, lay(d), d.soil); settle(s); return [packLand(s.moved), []] as const },
   forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? judgeChurch(d, belfry) : analyse(d), []] as const,
   repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => judgeChurch(x, belfry) : analyse), []] as const,
+  trials: (d: BayDesign, belfry: BelfryDesign | null) => { const x = withStage(d, belfry); return [{ trials: trials(x), senses: senses(x) }, []] as const },
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },

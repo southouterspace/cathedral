@@ -59,7 +59,8 @@ function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
   })
 }
 
-export function analyse(d: BayDesign): Analysis {
+/** `shake` is a steady sideways pull, as a share of every stone's weight: how an earthquake is judged by hand. Give it with no wind. */
+export function analyse(d: BayDesign, shake = 0): Analysis {
   const g = derive(d)
   // Joints, mortar and what fills the heart of the work change what the stone can bear.
   const laid = d.masonry, vaultMat = graded(MATERIALS[d.vaultStone], laid), pierMat = graded(MATERIALS[d.pierStone], laid, g.D, true), flyMat = graded(MATERIALS[d.buttressStone], laid), butMat = graded(MATERIALS[d.buttressStone], laid, g.bw)
@@ -72,7 +73,7 @@ export function analyse(d: BayDesign): Analysis {
   }
 
   // 1. High vault. Severy loads gather on the diagonal ribs, whose profile carries the thrust.
-  const barredVault = d.vaultCore === 'concrete', vaultDensity = barredVault ? 2500 : vaultMat.density
+  const barredVault = d.vaultCore !== 'solid', vaultTied = d.vaultCore === 'tendons', vaultDensity = d.vaultCore === 'concrete' ? 2500 : vaultMat.density
   const n = 40, x: number[] = [], w: number[] = []
   const dx = g.va / n, nz = 12, dz = g.vb / nz
   const y = (px: number, pz: number) => vaultY(g.va, g.vb, g.vaultRise, px, pz)
@@ -105,14 +106,14 @@ export function analyse(d: BayDesign): Analysis {
   const range = ribs?.range ?? thrustRange(strip, crownFit, halfWeight)
   const thrust = range ? range[0] * (ribs ? 1 : 1.02) : (halfWeight * g.va) / (2.2 * g.vaultRise)
   add('vault', 'High vault', vaultSafety,
-    ribs ? (vaultSafety < 1 ? 'The bars in the ribs give way, and the vault folds.' : 'Bars inside the ribs hold the vault wherever the path of force strays from the stone.') : vaultSafety < 1 ? 'No path of force fits inside the ribs and webs, so hinges open and the vault folds.' : 'The path of force stays inside the ribs and webs.',
-    ribs ? `The ribs and the bars in them are worked to ${used(vaultSafety)} of what they can bear.` : `The path of force only just fits. It needs ${used(vaultSafety)} of the depth of the ribs and webs, so a small shift of the walls could open hinges.`,
-    ribs ? 'Give the vault more rise, deeper ribs, or more steel.' : 'Give the vault more rise, or deeper ribs.')
+    ribs ? (vaultSafety < 1 ? `The ${vaultTied ? 'tendons' : 'bars'} in the ribs give way, and the vault folds.` : `${vaultTied ? 'Tendons' : 'Bars'} inside the ribs hold the vault wherever the path of force strays from the stone.`) : vaultSafety < 1 ? 'No path of force fits inside the ribs and webs, so hinges open and the vault folds.' : 'The path of force stays inside the ribs and webs.',
+    ribs ? `The ribs and the ${vaultTied ? 'tendons' : 'bars'} in them are worked to ${used(vaultSafety)} of what they can bear.` : `The path of force only just fits. It needs ${used(vaultSafety)} of the depth of the ribs and webs, so a small shift of the walls could open hinges.`,
+    ribs ? `Give the vault more rise, deeper ribs, or ${vaultTied ? 'a harder squeeze' : 'more steel'}.` : 'Give the vault more rise, or deeper ribs.')
   const vaultStress = thrust / (depth * g.L * 0.35) / 1e6
 
   // 2. Flyers. Each can push back with anything between its idle thrust and its crushing limit.
   const span = g.flyX1 - g.flyX0
-  const flyerDensity = d.flyerCore === 'solid' ? butMat.density : 2450
+  const flyerDensity = d.flyerCore === 'solid' || d.flyerCore === 'tendons' ? butMat.density : 2450
   const flyers = g.tiers.map(t => {
     const fx: number[] = [], lo: number[] = [], hi: number[] = [], load: number[] = [], nf = 24
     const top = (px: number) => t.y + t.depth - g.slope * px
@@ -164,7 +165,9 @@ export function analyse(d: BayDesign): Analysis {
   const inner = g.a - g.tw / 2
   // H is the push of the vault, F the push of each flyer, T the strut of the roof's tie beams, or their pull if negative,
   // and S what a beam above the aisle vault passes from the pier to the buttress. Only a church with a core has that beam.
-  const naveDead = (wind: number): Load[] => [
+  const swing = (list: Load[], way: number) => (shake && way ? list.map(l => ({ ...l, fx: l.fx + Math.sign(way) * shake * l.fy })) : list)
+  const naveDead = (wind: number): Load[] => swing([
+    ...(shake && wind ? [{ x: inner, y: (g.spring + g.wallTop) / 2, fx: Math.sign(wind) * shake * halfWeight, fy: 0 }] : []),
     { x: g.a, y: g.wallTop, fx: (wind * windRoof) / 2, fy: roof },
     { x: g.a, y: (g.wallTop + g.triTop) / 2, fx: (wind * windWall) / 2, fy: 0 },
     ...slices(g.triTop, g.wallTop, clere, g.a),
@@ -173,7 +176,7 @@ export function analyse(d: BayDesign): Analysis {
     { x: g.a, y: g.capital * 0.5, fx: 0, fy: pierWeight },
     { x: g.a, y: aisleY, fx: -aisleThrust, fy: (aisleW + aisleRoof) / 2 },
     ...(carries ? [] : flyers.map((f, i) => ({ x: g.flyX0, y: g.tiers[i].y, fx: 0, fy: f.weight / 2 }))),
-  ]
+  ], wind)
   const linkY = g.arcadeTop + 0.3
   const naveLoads = (H: number, F: number[], T: number, S: number): Load[] => {
     const c = crownFit(strip, H)
@@ -231,11 +234,11 @@ export function analyse(d: BayDesign): Analysis {
     ...(both ? pushes : []),
     ...(inPier ? [[-LINK, LINK], [-LINK, LINK]] as [number, number][] : []),
   ]
-  const butAt = resultants(butJoints, butDead, critical), k0 = acting.length, kS = 2 + 2 * k0
+  const butAt = (way: number) => resultants(butJoints, swing(shake && way ? [...butDead, ...acting.map((f, i) => ({ x: g.outer, y: Math.min(g.buttressTop, g.tiers[i].y), fx: Math.sign(way) * shake * f.weight, fy: 0 }))] : butDead, way), critical), k0 = acting.length, kS = 2 + 2 * k0
   const settle = (wind: number) => {
-    const half = (w: number) => { const dead = naveDead(w); return { wall: resultants(wallJoints, dead, critical), pier: resultants(pierJoints, dead, critical) } }
+    const half = (w: number) => { const dead = naveDead(w); return { wall: resultants(wallJoints, dead, critical), pier: resultants(pierJoints, dead, critical), but: butAt(w) } }
     const lee = half(wind), windward = both ? half(wind * facing) : null
-    const stand = (to: typeof lee, H: number, F: number[], T: number, S: number) => { const nl = naveLoads(H, F, T, S), nave = to.wall(nl), pier = to.pier(nl), but = butAt(butLoads(F, S)); return { F, S, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) } }
+    const stand = (to: typeof lee, H: number, F: number[], T: number, S: number) => { const nl = naveLoads(H, F, T, S), nave = to.wall(nl), pier = to.pier(nl), but = to.but(butLoads(F, S)); return { F, S, nave, pier, but, score: Math.min(low(nave), low(pier), low(but)) } }
     const run = (X: number[]) => {
       const a = stand(lee, X[0], X.slice(1, 1 + k0), X[1 + k0], inPier ? X[kS] : 0)
       if (!windward) return { X, ...a }
@@ -263,12 +266,12 @@ export function analyse(d: BayDesign): Analysis {
   const { X, F, nave, pier, but } = calm.score < storm.score ? calm : storm
   const crushOf = (r: { stress: number }[], strength: number) => strength / (Math.max(...r.map(v => v.stress)) / 1e6)
 
-  const bones = d.pierCore === 'steel' ? 'steel' : 'bars', bend = d.pierCore === 'steel' ? 'bends' : 'give way'
-  const wallCrush = crushOf(nave, wallMat.strength), wallSafety = Math.min(low(nave), wallCrush), when = storm.score <= calm.score ? 'In the storm' : 'Even in still air'
+  const tied = d.pierCore === 'tendons', massTied = d.buttressCore === 'tendons', bones = d.pierCore === 'steel' ? 'steel' : tied ? 'tendons' : 'bars', bend = d.pierCore === 'steel' ? 'bends' : 'give way'
+  const wallCrush = crushOf(nave, wallMat.strength), wallSafety = Math.min(low(nave), wallCrush), when = storm.score <= calm.score ? (shake ? 'In the earthquake' : 'In the storm') : 'Even in still air'
   add('wall', 'Upper wall', wallSafety,
-    inWall ? (wallSafety < 1 ? `The ${bones} in the wall ${bend}, and the vault and the wind push it over.` : tie ? 'The column inside the wall and the tie in the roof hold it upright against the vault and the wind.' : 'The column inside the wall holds it upright against the vault and the wind.') : wallSafety < 1 ? (flyers.length && !carries ? 'The flyers are only ornament, and nothing else props the wall against the push of the vault.' : flyers.length ? 'The vault and the wind push the upper wall over before the flyers can hold it.' : 'Nothing props the wall against the push of the vault.') : carries ? 'The flyers hold the wall upright against the vault and the wind.' : 'The wall is thick enough to stand against the vault and the wind by itself.',
-    inWall ? `${when} the column inside the wall is worked to ${used(wallSafety)} of what it can bear.` : wallCrush < low(nave) ? `The stone of the wall is loaded to ${used(wallSafety)} of what it can bear.` : `${when} the push of the vault bends the load ${used(wallSafety)} of the way to the edge of the wall. At the edge it goes over.`,
-    inWall ? 'Thicken the wall or the pier, put more steel in the core, or tie the roof.' : flyers.length && !carries ? 'Let the flyers carry, or put a core in the piers and the wall.' : flyers.length ? 'Raise the top flyer, add a tier, or thicken the wall.' : 'Add flying buttresses.')
+    inWall ? (wallSafety < 1 ? `The ${bones} in the wall ${bend}, and the vault and the wind push it over.` : `The ${tied ? 'tendons in the wall' : 'column inside the wall'}${tie ? ' and the tie in the roof' : ''} ${tie || tied ? 'hold' : 'holds'} it upright against the vault and the wind.`) : wallSafety < 1 ? (flyers.length && !carries ? 'The flyers are only ornament, and nothing else props the wall against the push of the vault.' : flyers.length ? 'The vault and the wind push the upper wall over before the flyers can hold it.' : 'Nothing props the wall against the push of the vault.') : carries ? 'The flyers hold the wall upright against the vault and the wind.' : 'The wall is thick enough to stand against the vault and the wind by itself.',
+    inWall ? `${when} the ${tied ? 'pressed stone of the wall' : 'column inside the wall'} is worked to ${used(wallSafety)} of what it can bear.` : wallCrush < low(nave) ? `The stone of the wall is loaded to ${used(wallSafety)} of what it can bear.` : `${when} the push of the vault bends the load ${used(wallSafety)} of the way to the edge of the wall. At the edge it goes over.`,
+    inWall ? `Thicken the wall or the pier, ${tied ? 'press the stones harder' : 'put more steel in the core'}, or tie the roof.` : flyers.length && !carries ? 'Let the flyers carry, or put a core in the piers and the wall.' : flyers.length ? 'Raise the top flyer, add a tier, or thicken the wall.' : 'Add flying buttresses.')
 
   if (flyers.length && !carries) {
     const idle = Math.min(...flyers.map(f => f.safety))
@@ -276,22 +279,22 @@ export function analyse(d: BayDesign): Analysis {
   } else if (flyers.length) {
     const worstFlyer = Math.min(...flyers.map((f, i) => (f.at ? f.at(F[i]) : Math.min(f.safety, f.range ? (2 * f.crush) / F[i] : 0))))
     add('flyer', 'Flying buttresses', worstFlyer,
-      worstFlyer < 1 && d.flyerCore !== 'solid' ? 'The bars in the flyer give way under its push.' : worstFlyer < 1 ? 'The flyer is too thin to hold a line of force across its span, even under its own weight.' : 'Each flyer carries its push from wall to buttress inside its depth.',
+      worstFlyer < 1 && d.flyerCore !== 'solid' ? `The ${d.flyerCore === 'tendons' ? 'tendons' : 'bars'} in the flyer give way under its push.` : worstFlyer < 1 ? 'The flyer is too thin to hold a line of force across its span, even under its own weight.' : 'Each flyer carries its push from wall to buttress inside its depth.',
       `The line of force only just fits, using ${used(worstFlyer)} of what the flyer can give.`,
       'Deepen the flyers.')
   }
 
   const butStable = low(but), butCrush = crushOf(but, butMat.strength), butSafety = Math.min(butStable, butCrush)
   add('buttress', 'Buttress', butSafety,
-    inMass[0] ? (butSafety < 1 ? 'The bars in its core give way, and it bends outward.' : carries ? 'The core inside carries the push of the flyers down into the ground.' : 'The core inside has only the aisle to hold.') : butSafety < 1 ? (d.buttressStone === 'oak' ? 'Oak weighs a third of stone. It has too little weight to turn the push down into the ground.' : 'The push leaves the outer face, so the buttress tips outward.') : carries ? 'Its weight turns the push of the flyers down into the ground.' : 'It has only the aisle to hold.',
-    inMass[0] ? `${when} its core is worked to ${used(butSafety)} of what it can bear.` : butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
-    inMass[0] ? 'Make it deeper, or put more steel in its core.' : d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
+    inMass[0] ? (butSafety < 1 ? `The ${massTied ? 'tendons' : 'bars in its core'} give way, and it bends outward.` : carries ? (massTied ? 'Tendons press its stones together, so that it bends like one piece and carries the push of the flyers down.' : 'The core inside carries the push of the flyers down into the ground.') : `${massTied ? 'The pressed stone' : 'The core inside'} has only the aisle to hold.`) : butSafety < 1 ? (d.buttressStone === 'oak' ? 'Oak weighs a third of stone. It has too little weight to turn the push down into the ground.' : 'The push leaves the outer face, so the buttress tips outward.') : carries ? 'Its weight turns the push of the flyers down into the ground.' : 'It has only the aisle to hold.',
+    inMass[0] ? `${when} ${massTied ? 'its pressed stone' : 'its core'} is worked to ${used(butSafety)} of what it can bear.` : butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
+    inMass[0] ? `Make it deeper, or ${massTied ? 'press its stones harder' : 'put more steel in its core'}.` : d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
 
   const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), bows = inPier ? Infinity : lean / 2, pierSafety = Math.min(pierCrush, pierStable, bows)
   add('pier', 'Nave pier', pierSafety,
-    inPier ? (pierSafety < 1 ? `The ${bones} in its core ${bend} under the load and the bending together.` : `The core carries the church. The ${d.pierStone === 'oak' ? 'oak' : 'stone'} round it carries nothing but its own weight.`) : bows <= pierSafety && pierSafety < 1 ? 'It is so tall for its thickness that it bows under the load and folds.' : pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
-    inPier ? `${when} its core is worked to ${used(pierSafety)} of what it can bear.` : bows <= pierSafety ? `It is so slender that it is ${used(pierSafety)} of the way to bowing out of line.` : pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
-    inPier ? 'Make the pier thicker, or put more steel in its core.' : !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
+    inPier ? (pierSafety < 1 ? `The ${tied ? bones : `${bones} in its core`} ${bend} under the load and the bending together.` : tied ? 'Tendons press its stones together, so the stone itself carries the church.' : `The core carries the church. The ${d.pierStone === 'oak' ? 'oak' : 'stone'} round it carries nothing but its own weight.`) : bows <= pierSafety && pierSafety < 1 ? 'It is so tall for its thickness that it bows under the load and folds.' : pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
+    inPier ? `${when} ${tied ? 'its pressed stone' : 'its core'} is worked to ${used(pierSafety)} of what it can bear.` : bows <= pierSafety ? `It is so slender that it is ${used(pierSafety)} of the way to bowing out of line.` : pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
+    inPier ? `Make the pier thicker, or ${tied ? 'press its stones harder' : 'put more steel in its core'}.` : !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
 
   const soil = SOILS[d.soil], pierLoad = pier[2].n
   const footing = (load: number, across: number, along: number, off: number) => load / (Math.max(0.2, across * d.footingSpread - 2 * off) * Math.min(g.L, along * d.footingSpread)) / 1000
@@ -299,7 +302,7 @@ export function analyse(d: BayDesign): Analysis {
   const press = Math.max(
     footing(pierLoad, side * 1.6, side * 1.6, Math.abs(pier[2].x - g.a)),
     footing(butBase.n, bs.x1 - bs.x0, g.bw, Math.abs(butBase.x - (bs.x0 + bs.x1) / 2)))
-  const piles = d.foundation === 'piles' ? onPiles(d, g, [[pierLoad, pier[2].x], [butBase.n, butBase.x]]) : null
+  const piles = d.foundation !== 'footings' ? onPiles(d, g, [[pierLoad, pier[2].x], [butBase.n, butBase.x]]) : null
   if (piles) add('ground', 'Ground', piles.safety,
     piles.safety < 1 ? `The piles press harder than ${soil.name.toLowerCase()} can grip them, and they sink.` : `${piles.count} piles under each side of a bay carry it down into the ${soil.name.toLowerCase()}.`,
     `The piles are loaded to ${used(piles.safety)} of what they can bear in ${soil.name.toLowerCase()}, so some sinking is likely.`, 'Make the church lighter, or build on firmer ground.')
@@ -321,13 +324,16 @@ export function analyse(d: BayDesign): Analysis {
 
   // Outlines of what stands inside, for the section.
   const slab = (kind: Analysis['within'][number]['kind'], x0: number, x1: number, y0: number, y1: number) => within.push({ kind, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] })
-  const heart = (c: Core, x: number, y0: number, y1: number) => { const steel = c.mat.kind === 'steel', w = c.cut.d / 2, t = c.cut.wall; if (steel) { slab('steel', x - w, x - w + t, y0, y1); slab('steel', x + w - t, x + w, y0, y1) } else slab('concrete', x - w, x + w, y0, y1) }
+  const heart = (c: Core, x: number, y0: number, y1: number) => { const steel = c.mat.kind === 'steel', w = c.cut.d / 2, t = c.cut.wall; if (steel) { slab('steel', x - w, x - w + t, y0, y1); slab('steel', x + w - t, x + w, y0, y1) } else if (c.cut.squeeze) for (const s of [-0.55, 0.55]) slab('steel', x + s * w - 0.04, x + s * w + 0.04, y0, y1); else slab('concrete', x - w, x + w, y0, y1) }
   if (inPier) heart(inPier, g.a, 0, g.capital)
   if (inWall) heart(inWall, g.a + 0.25, g.capital, g.wallTop)
   stages.forEach((s, i) => { const c = inMass[i]; if (c) heart(c, (s.x0 + s.x1) / 2, s.y0, s.y1) })
   const band = (xs: number[], lo: (i: number) => number, hi: (i: number) => number) => within.push({ kind: 'concrete', points: [...xs.map((v, i) => [v, lo(i)] as [number, number]), ...xs.map((v, i) => [v, hi(i)] as [number, number]).reverse()] })
-  if (barredVault) band(strip.x, i => strip.lo[i] + m(d.facing), i => strip.hi[i])
-  if (d.flyerCore !== 'solid') for (const f of flyers) band(f.s.x.map(v => g.flyX0 + v), i => f.s.lo[i] + m(d.facing), i => f.s.hi[i] - m(d.facing))
+  const cable = (xs: number[], mid: (i: number) => number) => within.push({ kind: 'steel', points: [...xs.map((v, i) => [v, mid(i) - 0.04] as [number, number]), ...xs.map((v, i) => [v, mid(i) + 0.04] as [number, number]).reverse()] })
+  if (vaultTied) cable(strip.x, i => (strip.lo[i] + strip.hi[i]) / 2)
+  else if (barredVault) band(strip.x, i => strip.lo[i] + m(d.facing), i => strip.hi[i])
+  if (d.flyerCore === 'tendons') for (const f of flyers) cable(f.s.x.map(v => g.flyX0 + v), i => (f.s.lo[i] + f.s.hi[i]) / 2)
+  else if (d.flyerCore !== 'solid') for (const f of flyers) band(f.s.x.map(v => g.flyX0 + v), i => f.s.lo[i] + m(d.facing), i => f.s.hi[i] - m(d.facing))
   if (tie) slab(d.roofFrame === 'steel' ? 'steel' : 'timber', 0, g.a + g.tw / 2, g.wallTop + 0.05, g.wallTop + (d.roofFrame === 'steel' ? 0.2 : 0.6))
   if (piles) { slab('concrete', g.a - g.D, g.outer + g.bd, -1.7, -0.2); for (const v of piles.xs) slab('pile', v - PILE.d / 2, v + PILE.d / 2, -PILE.long, -1.7) }
 
