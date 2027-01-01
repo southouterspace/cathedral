@@ -69,3 +69,4 @@ button.k-hint { display: inline-grid; place-items: center; width: 20px; height: 
 @media (prefers-reduced-motion: reduce) { .k-icon { transition: none !important; } }
 /* DialKit writes each word with a capital. Here a name is a name. */
 [data-ui='quiet'] .k-dials :is(.dialkit-slider-label-text, .dialkit-value-label, .dialkit-select-label) { text-transform: lowercase; } [data-ui='quiet'] .k-dials :is(.dialkit-slider-label-text, .dialkit-value-label, .dialkit-select-label)::first-letter { text-transform: uppercase; }
+[data-ui='quiet'] .notice { top: 100px; }
