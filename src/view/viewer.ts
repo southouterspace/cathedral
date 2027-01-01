@@ -252,10 +252,14 @@ export class Viewer {
     const great = where === 'bells' ? s.bells?.[0] : undefined
     if (great) {
       const t = belfryTowers(withStage(this.design, this.belfry)).find(t => t.id === great.tower)!, r = t.inside / 2 - 0.45
+      this.chamber = { x: t.x, z: t.z, half: t.inside / 2, low: t.floor - 1, high: t.top }
       this.orbit.target.set(great.x, great.y - 0.9, great.z); this.persp.position.set(t.x - r * Math.sign(t.x), great.y + 0.5, t.z + r)
     } else { this.orbit.target.set(0, (low + top) / 2, l.west); this.persp.position.set(far * 0.36, (low + top) / 2 + tall * 0.04, l.west + far) }
-    this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
+    this.orbit.update(); this.closeup = this.amongBells(); this.mood(); this.invalidate(4)
   }
+  private chamber: { x: number; z: number; half: number; low: number; high: number } | null = null
+  /** Whether the eye is in the dark with the bells, where it needs a lantern. */
+  private amongBells() { const c = this.chamber, p = this.persp.position; return !!c && Math.abs(p.x - c.x) < c.half && Math.abs(p.z - c.z) < c.half && p.y > c.low && p.y < c.high }
   private swung: { from: number; still: { pos: Float32Array; nor: Float32Array }; mesh: THREE.BufferGeometry } | null = null
   /** Lets the bells swing, each at its own pace, or brings them to rest. */
   swing(on: boolean) {
@@ -307,7 +311,7 @@ export class Viewer {
     this.assemble(); this.people(); if (this.tiles) { this.tiles.build(shape, d); this.onBuilt?.() }
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
     if (this.held) this.framedH = this.extent()
-    else if (Math.abs(this.extent() / this.framedH - 1) > 0.12) { this.framed.clear(); if (this.view !== 'walk' || !this.framedH) this.home() }
+    else if (!this.trial && Math.abs(this.extent() / this.framedH - 1) > 0.12) { this.framed.clear(); if (this.view !== 'walk' || !this.framedH) this.home() }
   }
 
   /** Gives every set its meshes, and keeps those that still fit. */
@@ -1024,8 +1028,9 @@ export class Viewer {
 
   draw() {
     // Until the true light has gathered, a faint even light lets the vault be seen.
-    if (this.closeup && (this.view !== 'model' || !indoors(this.bay!, this.persp.position.x, this.persp.position.y, this.persp.position.z))) { this.closeup = false; this.mood() }
-    if (this.view !== 'walk') this.materials.lantern.value = 0
+    const bells = this.view === 'model' && this.amongBells()
+    if (this.closeup && !bells && (this.view !== 'model' || !indoors(this.bay!, this.persp.position.x, this.persp.position.y, this.persp.position.z))) { this.closeup = false; this.mood() }
+    if (this.view !== 'walk') this.materials.lantern.value = bells ? 1 : 0
     this.sky.intensity = this.closeup ? FAINT * 2.5 : this.view !== 'walk' || this.lit || this.bake?.pass ? 0 : FAINT * this.shade * (1 - 0.85 * this.night) * (1 - (this.bake && this.grid ? this.bake.at / (this.grid.resolution.x * this.grid.resolution.y * this.grid.resolution.z) : 0))
     const shadow = this.sun.shadow as N, day = this.sun.visible, flat = isDrawing(this.view) || this.view === 'wire'
     if (day && !flat && !this.stained) { this.stained = true; this.materials.glass.stain.draw(this.renderer, shadow.camera, shadow.matrix) }

@@ -159,7 +159,7 @@ export default function App() {
   useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setTime(time) }, [time, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setBays(bays) }, [bays, ready])
-  useEffect(() => { if (ready === 'yes') viewer.current?.select(partOf[section] ?? null) }, [section, ready])
+  useEffect(() => { if (ready === 'yes') /* The belfry is judged by its own stone and oak, so it is not tinted there. */ viewer.current?.select(section === 'belfry' && view === 'model' ? null : partOf[section] ?? null) }, [section, ready, view])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
 
   /** For changes that do not come from the dials, which must then be redrawn. */

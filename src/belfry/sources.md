@@ -10,8 +10,21 @@ Read and used:
 - Bells of Notre-Dame de Paris (Wikipedia): width, weight and note of ten bells.
 - Durandus, *Rationale divinorum officiorum* I.4, translated by Neale and Webb: every quotation in `uses.ts`.
 - EN 338 (oak, class D30) and EN 1995-1-1 for the timber.
+- E. Viollet-le-Duc, *Dictionnaire raisonné*, "Abat-sons": louvres of wood under lead or slate, only from the 13th century, with saw teeth, piercings and embossed lead.
+- B. Plitzner and A. Rupp, DAGA 2025, paper 389: shapes of old bells. Lullus (1038, 1.12 m, about 1000 kg) for the beehive; Altingen (0.762 m, about 270 kg) and Überlingen (0.547 m, 90 kg) for the sugarloaf, whose note is heard only roughly.
+- dzwony.com: how tall bells were against their width, above 1 at first and about 0.75 from the 15th century.
+- Inscriptions: "O rex gloriae veni cum pace" (Radboud repository 204770); "Ave Maria gratia plena" and "Missi de coelis nomen habeo Gabrielis" (Wikipedia, "Angelus").
+- Freiburg: visit.freiburg.de, and R. Bork, *Art Bulletin* 85 (2003), for the first openwork spire, finished about 1330.
+- Chartres: the south spire about 1165; the north one rebuilt in stone 1507-13 after lightning burnt its timber and lead in 1506.
+- Laon: open corner turrets, and Villard de Honnecourt's drawing and praise (fr. patrimoine-religieux, undetour.fr).
+- Saddleback towers with gables to the west and east as the custom near Paris: fr.wikipedia, "Église de Viarmes".
 
 Our own estimates, not measured:
+
+- Iron straps hold twice what pegs hold.
+- A spire of tracery weighs 0.55 of a closed one and catches 0.7 of its wind.
+- How much sound the stone bars and lobes of an opening hold back.
+- The five towers to start from are after the real ones. Their proportions were judged by eye, not surveyed.
 
 - The balanced yoke (axle and counterweight), set so that it pulls about as little as the Spanish bells that Ivorra measured.
 - What oak pegs hold, and how much the joints of a frame give (tied to the 5 cm above).

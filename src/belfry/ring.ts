@@ -28,8 +28,8 @@ const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export function noteOf(hz: number) { const n = Math.round(69 + 12 * Math.log2(hz / 440)); return `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}` }
 /**
  * Height of each shape from lip to crown, and its weight, as shares of its mouth and of a Gothic bell of the same mouth.
- * The weights follow four old bells: Lullus (1038) and Ribernus (11th century) for the beehive, and those of Altingen and
- * Überlingen (12th and 13th century) for the sugarloaf. The heights follow the slenderness that Gierlotka gives.
+ * The weights follow three old bells: Lullus (1038) for the beehive, and those of Altingen and
+ * Überlingen (12th and 13th century) for the sugarloaf. The heights follow the slenderness given in sources.md.
  */
 export const SHAPES: Record<BellShape, { body: number; weight: number; /** Whether one clear note is heard. */ clear: boolean }> = { beehive: { body: 0.84, weight: 1.15, clear: false }, sugarloaf: { body: 1.02, weight: 0.88, clear: false }, gothic: { body: 0.78, weight: 1, clear: true } }
 export const castOf = (diameter: number, rib: Rib = 'heavy', shape: BellShape = 'gothic', tall = 1, index = 0, name?: string): Cast => { const hz = hzOf(diameter, rib), s = SHAPES[shape]; return { diameter, mass: massOf(diameter, rib) * s.weight * (0.35 + 0.65 * tall), hz, note: noteOf(hz), shape, rib, body: diameter * s.body * tall, index, name } }
