@@ -32,3 +32,18 @@ Our own estimates, not measured:
 - Rain blown to fall at 1 in 3.
 
 Left out: the tower is taken as equally stiff both ways and held by the church up to three quarters of the height where it stands clear. Storm wind on the tower belongs to the check of the tower itself. This is a design guide, not a substitute for an engineer.
+
+## How far bells carry
+
+`carry.ts` reckons this, and `lessons.ts` teaches it.
+
+- J. Bassett, *ACOUSTICS 2005* (Sydney): 110 to 117 dB(A) in bell chambers, 64 to 76 outside at 15 to 50 m; bells blend when they hang below the openings. The loudness of a bell of ours is set from these.
+- Valencia Cathedral (PMC6540155): eleven bells of 209 to 1980 kg, 110 to 116 dB(A) in the chamber and 72 to 83 outside.
+- ISO 9613-2: what air takes from each pitch (10 °C, 70% damp), and the loss over soft ground.
+- *Outdoor Sound* (Wiley, 10.1002/9781118863848.ch3): by day sound bends upward and leaves a shadow on the ground. Height postpones it.
+- S. Wamsiedler, "Schallläden": the slope of the boards steers the sound.
+- Psalms 18:5 and 150:5: Douay-Rheims (drbo.org).
+
+Our own estimates: the strength of each partial, what a harder stroke adds, how sharply boards aim, 0.03 of the sound taken by stone and 0.1 by timber, and that a bell is heard above 45 dB(A) by day and 20 on a still evening. Wind, hills and noise are left out.
+
+A check that does not agree: the Gloriosa of Erfurt (2.57 m, 1497) is said to be heard 20 km off on quiet days. Ours reckons about 9 km for it, so the distances here are more likely short than long.

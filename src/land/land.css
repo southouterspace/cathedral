@@ -1,15 +1,6 @@
-.land { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.land .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12px; }
-.land h3 { margin: 6px 0 0; }
-.land .fact { margin: 0; }
-.land .facts { display: grid; gap: 6px; }
-.land .missing { font-size: 12px; line-height: 1.45; color: #e0a63c; margin: 0; }
 .land .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.land .winds { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.land .winds button { padding: 6px 0; }
-.land .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.land .tools button { display: grid; justify-items: center; gap: 3px; padding: 8px 2px; font-size: 11.5px; }
-.land .tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.land .tools button[aria-pressed='true'], .land .winds button[aria-pressed='true'] { background: #e0bd76; color: #1b1712; }
+.land .k-tile { padding: 8px 2px; }
+.land .k-tile svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Two sets of sliders share one root here, and each would bring DialKit's own bar. */
 .land .dialkit-folder-header { display: none; }
+.land .soil { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--soft); }

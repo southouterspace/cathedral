@@ -1,10 +1,8 @@
-import { DialRoot, useDialKit, type DialConfig } from 'dialkit'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BORDERS } from './draw'
 import { designById, DESIGNS, GROUND_NAMES, place, SHELVES, type Design, type Placement, type ShelfId } from './library'
 import './mosaic.css'
+import { Button, Dials, DialSheet, Disclosure, Panel, Pick, quiet, Quote, Row, Tile, Tiles, type Dial } from '../ui/kit'
 import type { Surface } from './skin'
 
 const KIND: Record<Surface['kind'], string> = { apse: 'Apse', dome: 'Dome', vault: 'Vaults', wall: 'Walls', floor: 'Floor' }
@@ -21,36 +19,15 @@ export function targets(surfaces: readonly Surface[]): Target[] {
 
 const picture = (d: Design) => `${import.meta.env.BASE_URL}mosaics/${d.id.replace(':', '-')}.webp`
 
-type Knob = 'scale' | 'x' | 'y' | 'tessera' | 'variety' | 'joint' | 'tilt' | 'borderWidth'
-/** DialKit writes each label from its name. */
-const KNOBS: Record<Knob, { name: string; range: [number, number, number] }> = {
-  scale: { name: 'size', range: [0.3, 2, 0.05] },
-  x: { name: 'moveAcross', range: [-4, 4, 0.05] },
-  y: { name: 'moveUp', range: [-4, 4, 0.05] },
-  tessera: { name: 'widthOfAStoneMm', range: [6, 30, 1] },
-  variety: { name: 'varietyOfColour', range: [0, 1, 0.05] },
-  joint: { name: 'widthOfTheJoints', range: [0, 0.2, 0.01] },
-  tilt: { name: 'leanOfTheStones', range: [0, 20, 1] },
-  borderWidth: { name: 'widthOfTheBorder', range: [0.1, 1, 0.02] },
-}
-
-function Dials({ value, design, onChange }: { value: Placement; design: Design; onChange: (p: Partial<Placement>) => void }) {
-  const { floor, pattern } = design.art, moves = !floor && (pattern === 'cross' || !pattern), ground = moves || pattern === 'plain'
-  const knobs: Knob[] = floor ? ['scale'] : [...(pattern === 'plain' ? [] : ['scale' as const]), ...(moves ? ['x' as const, 'y' as const] : []), 'tessera', 'variety', 'joint', 'tilt', 'borderWidth']
-  const config: DialConfig = {}
-  for (const k of knobs) { const { name, range: [a, b, s] } = KNOBS[k], v = value[k]; config[name] = [v, Math.min(a, v), Math.max(b, v), s] }
-  if (!floor) config.border = { type: 'select', options: Object.entries(BORDERS).map(([value, label]) => ({ value, label })), default: value.border }
-  if (ground) config.ground = { type: 'select', options: Object.entries(GROUND_NAMES).map(([value, label]) => ({ value, label })), default: value.ground }
-  const got = useDialKit('Mosaic', config, { id: 'mosaic' }) as Record<string, number | string>, packed = JSON.stringify(got), first = useRef(packed), seen = useRef(value)
-  useEffect(() => { seen.current = value }, [value])
-  useEffect(() => {
-    if (packed === first.current) return
-    const p: Record<string, number | string> = {}
-    for (const k of knobs) { const v = got[KNOBS[k].name]; if (typeof v === 'number' && Math.abs(v - seen.current[k]) > 1e-9) p[k] = v }
-    for (const k of ['border', 'ground'] as const) if (got[k] !== undefined && got[k] !== seen.current[k]) p[k] = got[k]
-    if (Object.keys(p).length) onChange(p as Partial<Placement>)
-  }, [packed]) // eslint-disable-line react-hooks/exhaustive-deps
-  return null
+const num = (key: string, label: string, ...range: [number, number, number]): Dial => ({ key, label, kind: 'number', range })
+const pick = (key: string, label: string, names: Record<string, string>): Dial => ({ key, label, kind: 'choice', options: Object.entries(names).map(([value, label]) => ({ value, label })) })
+const SIZE = num('scale', 'Size', 0.3, 2, 0.05), MOVE = [num('x', 'Move across', -4, 4, 0.05), num('y', 'Move up', -4, 4, 0.05)]
+const STONES = [num('tessera', 'Width of a stone mm', 6, 30, 1), num('variety', 'Variety of colour', 0, 1, 0.05), num('joint', 'Width of the joints', 0, 0.2, 0.01), num('tilt', 'Lean of the stones', 0, 20, 1), num('borderWidth', 'Width of the border', 0.1, 1, 0.02)]
+/** What may be changed in a mosaic, which depends on the kind of work it is. */
+function dialsOf({ art: { floor, pattern } }: Design) {
+  const moves = !floor && (pattern === 'cross' || !pattern)
+  const controls = floor ? [SIZE] : [...(pattern === 'plain' ? [] : [SIZE]), ...(moves ? MOVE : []), ...STONES, pick('border', 'Border', BORDERS), ...(moves || pattern === 'plain' ? [pick('ground', 'Ground', GROUND_NAMES)] : [])]
+  return { id: 'mosaic', name: 'Mosaic', controls }
 }
 
 export interface MosaicPanelProps {
@@ -70,39 +47,28 @@ export function MosaicPanel({ surfaces, value, onChange, onPoint, at }: MosaicPa
   const point = useRef(onPoint); useEffect(() => { point.current = onPoint }, [onPoint])
   const target = list.find(t => t.id === picked) ?? list[0], id = target?.id
   useEffect(() => { point.current?.(id ?? null); return () => point.current?.(null) }, [id])
-  if (!target) return <section className="mosaic"><div className="lead"><h2>Mosaic</h2><p>There is no surface here to lay mosaic on.</p></div></section>
+  if (!target) return <Panel name="mosaic" title="Mosaic"><p className="fact">There is no surface here to lay mosaic on.</p></Panel>
 
   const own = value.find(p => p.surface === target.id), group = surfaces.find(s => s.id === target.id)?.group, shared = own ? undefined : value.find(p => p.surface === group)
   const now = own ?? shared, design = now && designById(now.design)
   const open = shelf ?? design?.shelf ?? (target.kind === 'floor' ? 'floors' : 'patterns')
   const put = (p: Placement) => onChange([...value.filter(v => v.surface !== target.id), p])
   const fits = (d: Design) => Number(!d.suits.includes(target.kind)), shown = DESIGNS.filter(d => d.shelf === open).sort((a, b) => fits(a) - fits(b))
+  const remove = () => onChange(value.filter(v => v.surface !== target.id)), reading = design && <><Quote title={design.name} text={design.text} quote={design.quote} source={design.source} /><p className="after">After: {design.after}.</p><p className="note">{design.note}</p></>
   return (
-    <section className="mosaic">
-      <div className="lead"><h2>Mosaic</h2><p>Choose a surface, then a mosaic. Each stone is laid by itself and leans its own way, so gold wakes as you walk past.</p></div>
-      <Field><FieldLabel>Surface</FieldLabel>
-        <Select items={list.map(t => ({ value: t.id, label: t.name }))} value={target.id} onValueChange={v => { if (v) { setPicked(v); setShelf(null) } }}>
-          <SelectTrigger><SelectValue /><span aria-hidden>▾</span></SelectTrigger>
-          <SelectContent>{list.map(t => <SelectItem key={t.id} value={t.id}><b>{t.name}</b><small>{t.note}{value.some(p => p.surface === t.id) ? ', has mosaic' : ''}</small></SelectItem>)}</SelectContent>
-        </Select>
-      </Field>
+    <Panel name="mosaic" title="Mosaic" about="Choose a surface, then a mosaic. Each stone is laid by itself and leans its own way, so gold wakes as you walk past.">
+      <Row label="Surface"><Pick label="Surface" value={target.id} options={list.map(t => ({ value: t.id, label: t.name, note: `${t.note}${value.some(p => p.surface === t.id) ? ', has mosaic' : ''}` }))} onChange={v => { setPicked(v); setShelf(null) }} /></Row>
 
       {now && design && <>
-        <blockquote><b>{design.name}</b><span>{design.text}</span>{design.quote && <q>{design.quote}</q>}<cite>{design.source}</cite></blockquote>
-        <p className="after">After: {design.after}.</p>
-        <p className="note">{design.note}</p>
-        {shared ? <p className="note">This surface shares its group’s mosaic. Choose one below to give it its own.</p> : <button onClick={() => onChange(value.filter(v => v.surface !== target.id))}>Remove</button>}
+        {quiet ? <div className="laid"><b>{design.name}</b>{!shared && <Button onClick={remove}>Remove</Button>}</div> : reading}
+        {quiet && <Disclosure label="About this mosaic">{reading}</Disclosure>}
+        {shared ? <p className="note">This surface shares its group’s mosaic. Choose one below to give it its own.</p> : !quiet && <Button onClick={remove}>Remove</Button>}
       </>}
 
-      <Field><FieldLabel>Library</FieldLabel>
-        <Select items={SHELVES.map(s => ({ value: s.id, label: s.name }))} value={open} onValueChange={v => { if (v) setShelf(v as ShelfId) }}>
-          <SelectTrigger><SelectValue /><span aria-hidden>▾</span></SelectTrigger>
-          <SelectContent>{SHELVES.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
-        </Select>
-      </Field>
-      <div className="works" role="group" aria-label="Mosaics">{shown.map(d => <button key={d.id} aria-pressed={now?.design === d.id} onClick={() => put(place(target.id, d, own))}><img src={picture(d)} alt="" loading="lazy" width="84" height="84" /><span>{d.name}</span></button>)}</div>
+      <Row label="Library"><Pick label="Library" value={open} options={SHELVES.map(s => ({ value: s.id, label: s.name }))} onChange={setShelf} /></Row>
+      <Tiles label="Mosaics" columns={3}>{shown.map(d => <Tile key={d.id} aria-pressed={now?.design === d.id} onClick={() => put(place(target.id, d, own))} picture={<img src={picture(d)} alt="" loading="lazy" width="84" height="84" />}>{d.name}</Tile>)}</Tiles>
 
-      {own && design && <><Dials key={`${own.surface} ${own.design}`} value={own} design={design} onChange={p => put({ ...own, ...p })} /><DialRoot mode="inline" theme="dark" productionEnabled /></>}
-    </section>
+      {own && design && <><Dials key={`${own.surface} ${own.design}`} section={dialsOf(design)} design={own} onChange={p => put({ ...own, ...p })} /><DialSheet /></>}
+    </Panel>
   )
 }
