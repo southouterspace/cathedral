@@ -1,3 +1,4 @@
+import { coreIn, cutAt, radiusAt } from '../model/shaft'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { P2 } from '../build/mesh'
 import { derive, m as metres, type BayDesign } from '../model/params'
@@ -74,16 +75,20 @@ export function WebDrawing({ d, m }: { d: BayDesign; m: MasonryDesign }) {
 /** Two courses of a pier in plan, and the pier from the side. */
 export function PierDrawing({ d, m }: { d: BayDesign; m: MasonryDesign }) {
   const g = derive(d), R = g.D / 2, c = pierCourse(g.D, m), ns = Math.round(d.pierShafts), sr = Math.min(metres(d.shaftDiameter) / 2, R * 0.45), j = Math.max(0.006, m.joint / 1000), colour = INK, rows = Math.max(1, Math.round(g.capital / m.drum)), h = g.capital / rows
+  // Rows are counted from the top. Each is as wide as the pier is there.
+  const core = coreIn(d), at = (y: number) => radiusAt(core, 1 - y / g.capital), lean = (q: number, a: number) => q + Math.cos(a) * (core.top - core.foot)
+  const edge = Array.from({ length: 360 }, (_, i) => { const a = (i / 360) * Math.PI * 2, q = R - cutAt(core, 0, a); return `${(Math.cos(a) * q).toFixed(3)} ${(Math.sin(a) * q).toFixed(3)}` }).join('L')
   const plan = (odd: number) => { const inner = R - c.ring; return <g>
     <circle r={R} fill={m.heart === 'rubble' && c.n > 1 ? '#a79b80' : shade(odd)} stroke={colour} strokeWidth={j} />
     {c.n > 1 && Array.from({ length: c.n }, (_, i) => { const a0 = ((i + odd / 2) / c.n) * Math.PI * 2, a1 = a0 + (Math.PI * 2) / c.n, q = (r: number, a: number) => `${(Math.cos(a) * r).toFixed(3)} ${(Math.sin(a) * r).toFixed(3)}`; return <path key={i} d={`M${q(R, a0)}A${R} ${R} 0 0 1 ${q(R, a1)}L${q(inner, a1)}A${inner} ${inner} 0 0 0 ${q(inner, a0)}Z`} fill={shade(i + odd * 9)} stroke={colour} strokeWidth={j} /> })}
+    {core.low > 0 && <path d={`M${edge}Z`} fill="none" stroke={colour} strokeWidth={j * 2} />}
     {c.n > 1 && m.heart === 'solid' && <path d={odd ? `M${-inner} 0H${inner}` : `M0 ${-inner}V${inner}`} stroke={colour} strokeWidth={j} />}
     {Array.from({ length: ns }, (_, i) => { const a = (i / ns) * Math.PI * 2, q = R + sr * 0.35; return <circle key={i} cx={Math.cos(a) * q} cy={Math.sin(a) * q} r={sr} fill={m.shafts === 'monolith' ? '#efe6d2' : shade(i + odd)} stroke={colour} strokeWidth={j} /> })}</g> }
   const wide = R + sr * 1.5, gap = wide * 2 + 0.5, one = Math.max(1, Math.round(g.capital / 3)), tall = g.capital, x = gap + wide + 0.9, s = Math.max(1, tall / 8)
   return <Sheet box={[-wide - 0.2, -0.2, x + wide * 2 / 1 + 1.6, Math.max(tall, gap * 2) + 0.6]} label="The pier in plan and from the side">
     <g transform={`translate(0 ${wide})`}>{plan(0)}</g><g transform={`translate(0 ${wide + gap})`}>{plan(1)}</g><text x={-wide} y={gap - 0.16} style={{ fontSize: s * 0.22 }}>One course</text><text x={-wide} y={gap * 2 - 0.1} style={{ fontSize: s * 0.22 }}>The next</text>
-    <g transform={`translate(${x - wide} 0)`}>{Array.from({ length: rows }, (_, i) => { const step = (Math.PI * 2) / c.n, cuts = c.n === 1 ? [] : Array.from({ length: c.n }, (_, k) => (k + (i % 2) / 2) * step).filter(a => Math.sin(a) > 0.05).map(a => Math.cos(a) * R); return <g key={i}><rect x={-R} y={i * h} width={2 * R} height={h} fill={shade(i * 5)} stroke={colour} strokeWidth={j} />{cuts.map(q => <path key={q} d={`M${q} ${i * h}v${h}`} stroke={colour} strokeWidth={j} />)}</g> })}
-      {Array.from({ length: ns }, (_, i) => Math.cos((i / ns) * Math.PI * 2) * (R + sr * 0.35)).filter((_, i) => Math.sin((i / ns) * Math.PI * 2) > -0.05).map((q, i) => <g key={i}>{Array.from({ length: m.shafts === 'monolith' ? one : rows }, (_, k, l = m.shafts === 'monolith' ? one : rows) => <rect key={k} x={q - sr} y={(k * tall) / l} width={2 * sr} height={tall / l} fill={m.shafts === 'monolith' ? '#efe6d2' : shade(k * 5 + 1)} stroke={colour} strokeWidth={j} />)}</g>)}</g>
+    <g transform={`translate(${x - wide} 0)`}>{Array.from({ length: rows }, (_, i) => { const step = (Math.PI * 2) / c.n, cuts = c.n === 1 ? [] : Array.from({ length: c.n }, (_, k) => (k + (i % 2) / 2) * step).filter(a => Math.sin(a) > 0.05).map(a => Math.cos(a)), r0 = at(i * h), r1 = at((i + 1) * h); return <g key={i}><path d={`M${-r0} ${i * h}H${r0}L${r1} ${(i + 1) * h}H${-r1}Z`} fill={shade(i * 5)} stroke={colour} strokeWidth={j} />{cuts.map(q => <path key={q} d={`M${q * r0} ${i * h}L${q * r1} ${(i + 1) * h}`} stroke={colour} strokeWidth={j} />)}</g> })}
+      {Array.from({ length: ns }, (_, i) => (i / ns) * Math.PI * 2).filter(a => Math.sin(a) > -0.05).map((a, i, _, q = Math.cos(a) * (R + sr * 0.35), x = (k: number, l: number) => lean(q, a) + (q - lean(q, a)) * (k / l)) => <g key={i}>{Array.from({ length: m.shafts === 'monolith' ? one : rows }, (_, k, l = m.shafts === 'monolith' ? one : rows) => <path key={k} d={`M${x(k, l) - sr} ${(k * tall) / l}h${2 * sr}L${x(k + 1, l) + sr} ${((k + 1) * tall) / l}h${-2 * sr}Z`} fill={m.shafts === 'monolith' ? '#efe6d2' : shade(k * 5 + 1)} stroke={colour} strokeWidth={j} />)}</g>)}</g>
     <Man x={x + 0.5} y={tall} />
   </Sheet>
 }

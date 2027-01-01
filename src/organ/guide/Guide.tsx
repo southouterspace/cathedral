@@ -40,10 +40,10 @@ const ROLE: Record<string, string> = { principal: 'leads', flute: 'gentle', stri
 /** Where one was, and what was answered, while the program is open. */
 const kept: { page: string; wish: Wish | null } = { page: 'why', wish: null }
 
-export interface GuideProps { church: BayDesign; sound: Sound | null; space: () => SpaceAt | null; onTake: (o: OrganDesign, then?: 'office' | 'see') => void; onClose: () => void; canSee: boolean }
+export interface GuideProps { church: BayDesign; /** How many sing in the nave, where the seating has been laid out. */ souls?: number; sound: Sound | null; space: () => SpaceAt | null; onTake: (o: OrganDesign, then?: 'office' | 'see') => void; onClose: () => void; canSee: boolean }
 /** From no knowledge at all to an organ that fits the church: nine things to hear, then eight plain questions. */
-export function Guide({ church, sound, space, onTake, onClose, canSee }: GuideProps) {
-  const plan = useMemo(() => lay(church), [church]), [page, setPage] = useState(kept.page), [wish, setWish] = useState<Wish>(() => kept.wish ?? wishFor(plan)), [hearing, setHearing] = useState(-1), [waiting, setWaiting] = useState(false), [trouble, setTrouble] = useState(''), [seat, setSeat] = useState<Seat>('nave')
+export function Guide({ church, souls, sound, space, onTake, onClose, canSee }: GuideProps) {
+  const plan = useMemo(() => lay(church), [church]), [page, setPage] = useState(kept.page), [wish, setWish] = useState<Wish>(() => kept.wish ?? wishFor(plan, souls)), [hearing, setHearing] = useState(-1), [waiting, setWaiting] = useState(false), [trouble, setTrouble] = useState(''), [seat, setSeat] = useState<Seat>('nave')
   const late = useDeferredValue(wish), organ = useMemo(() => commission(late, church, plan), [late, church, plan]), look = useMemo(() => checkOrgan(organ, church, plan), [organ, church, plan]), set = (p: Partial<Wish>) => { halt(); setWish(w => ({ ...w, ...p })) }
   useEffect(() => { kept.page = page; kept.wish = wish }, [page, wish])
   const player = useRef<OrganPlayer | null>(null), run = useRef(0)
@@ -61,14 +61,16 @@ export function Guide({ church, sound, space, onTake, onClose, canSee }: GuidePr
     } catch (e) { console.error(e); if (mine === run.current) setTrouble('The organ could not be sounded.') }
     if (mine === run.current) { setHearing(-1); setWaiting(false) }
   }
-  const lesson = LESSONS.find(l => l.id === page), step = STEPS.find(s => s.id === page), piece = PIECES.filter(p => suits(p, organ)).sort((a, b) => Number(b.for === organ.style) - Number(a.for === organ.style))[0]
+  // Seats that were set out are counted. Without them the floor of the nave is measured.
+  const many = souls === undefined ? seatsIn(plan) : Math.round(souls / 10) * 10, found = STEPS.find(s => s.id === page), step = found?.id === 'souls' && souls !== undefined ? { ...found, more: ['We count the places you have laid out for the people, without the choir and the clergy, and take the middle of what American builders advise.', ...(found.more ?? []).slice(1)] } : found
+  const lesson = LESSONS.find(l => l.id === page), piece = PIECES.filter(p => suits(p, organ)).sort((a, b) => Number(b.for === organ.style) - Number(a.for === organ.style))[0]
   const listen = (i: number, say: string, f: () => void) => <Listen key={say} say={say} on={hearing === i} waiting={waiting} disabled={!sound} onClick={f} />
   const lessonPlay = (h: Hear, i: number) => listen(i, h.say, () => void play(i, h.organ ?? TEACH, h.seat ?? 'nave', p => p.perform(h.acts())))
   const mine = listen(0, 'Hear your organ', () => void play(0, organ, seat, p => p.play(piece))), sum = look.sum, advice = ranksFor(wish.souls), short = page === 'souls' && sum.ranks < advice.low
   const answer: Record<string, () => ReactNode> = {
     work: () => <Options label="Its work" list={WORK} value={wish.work} first="people" onPick={work => set({ work })} />,
     place: () => <Options label="Its place" list={PLACE} value={wish.place} first={places(plan).first} onPick={place => set({ place })} />,
-    souls: () => <><Slider label="People" show={String(wish.souls)} min={100} max={1000} step={10} value={wish.souls} onChange={souls => set({ souls })} /><p>{sum.ranks} ranks. Builders advise {advice.low} to {advice.high}.</p>{seatsIn(plan) !== wish.souls && seatsIn(plan) >= 100 && seatsIn(plan) <= 1000 && <Row><Button onClick={() => set({ souls: seatsIn(plan) })}>Your nave seats about {seatsIn(plan)}</Button></Row>}{short && <Notice actions={wish.place !== 'west' && <Button onClick={() => set({ place: 'west' })}>Use the west gallery</Button>}>This is the most that stands well {wish.place === 'nest' ? 'on the wall' : 'there'}.</Notice>}</>,
+    souls: () => <><Slider label="People" show={String(wish.souls)} min={100} max={1000} step={10} value={wish.souls} onChange={souls => set({ souls })} /><p>{sum.ranks} ranks. Builders advise {advice.low} to {advice.high}.</p>{many > 1000 && souls !== undefined && <p>Your church holds about {many}, more than the builders’ table reaches.</p>}{many !== wish.souls && many >= 100 && many <= 1000 && <Row><Button onClick={() => set({ souls: many })}>{souls === undefined ? 'Your nave seats' : 'Your church holds'} about {many}</Button></Row>}{short && <Notice actions={wish.place !== 'west' && <Button onClick={() => set({ place: 'west' })}>Use the west gallery</Button>}>This is the most that stands well {wish.place === 'nest' ? 'on the wall' : 'there'}.</Notice>}</>,
     voice: () => <><Options label="Its voice" list={VOICE} value={wish.voice} onPick={voice => set({ voice })} /></>,
     hush: () => <Options label="Its quiet" list={HUSH} value={wish.hush} onPick={hush => set({ hush })} />,
     temper: () => <Options label="Its tuning" list={TUNING} value={wish.tuning} first="every" onPick={tuning => set({ tuning })} />,

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { archY, derive, m, vaultY, type BayDesign, type Dims } from '../model/params'
 import { lay } from '../model/plan'
+import { coreIn, courses, cutAt, isFluted, radiusAt, strips } from '../model/shaft'
 import { cutSlab } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { HEAD as HEAD_ROOM } from '../heights/vice'
@@ -70,7 +71,6 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const traces: Traces = {}
   const note = (keys: (keyof BayDesign)[], set: Trace['set'], ...paths: Vec3[][]) => { if (!coarse) for (const k of keys) (traces[k] ??= []).push(...paths.map(path => ({ set, path }))) }
   const ring = (R: number, y: number, x = 0, z = 0): Vec3[] => Array.from({ length: 25 }, (_, i) => [x + Math.cos((i / 24) * Math.PI * 2) * R, y, z + Math.sin((i / 24) * Math.PI * 2) * R])
-  const sides = (R: number, y0: number, y1: number, x: number, z: number): Vec3[][] => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [[x + a * R, y0, z + b * R], [x + a * R, y1, z + b * R]])
   const loop = (...p: Vec3[]): Vec3[] => [...p, p[0]]
 
   // ---- The whole bay ---------------------------------------------------------------------------
@@ -90,24 +90,32 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   // ---- Pier: core, attached shafts, capitals -------------------------------------------------
   const laid = isLaid(d), cut = cutOf(d), whole = wholeOf(d), pier = frame.get('pier', 'dressed'), carved = frame.get('pier', whole), stem = frame.get('pier', shaftOf(d))
   const R = g.D / 2, r = Math.min(m(d.shaftDiameter) / 2, R * 0.45)
-  const plinth = 0.45, capH = Math.min(1.25, R * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
+  // The core may draw in or swell on its way up. What stands on it stays as wide as the arches need.
+  const core = coreIn(d), Rt = core.top, rp = Math.min(r, Rt * 0.45)
+  const plinth = 0.45, capH = Math.min(1.25, Rt * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], 0, [R * 1.5, R * 1.5], plinth * 0.7)
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], plinth * 0.7, [R * 1.4, R * 1.4], plinth)
   pier.lathe(atticBase(R, plinth, foot), g.a, 0, 40)
-  pier.lathe([[R, plinth + foot], [R, g.capital - capH]], g.a, 0, 40)
+  const y0 = plinth + foot, neck = g.capital - capH
+  if (isFluted(core) && !coarse) pier.carve(courses(core, neck - y0).map(({ t, ends }) => ({ y: y0 + (neck - y0) * t, r: (a: number) => radiusAt(core, t) - cutAt(core, t, a, ends) })), strips(core), g.a, 0)
+  else pier.lathe([[R, y0], [Rt, neck]], g.a, 0, 40)
   pier.bed(R, plinth + foot, g.a, 0, 40)
-  capital(carved, R, g.capital - capH, capH, g.a, 0, 40, Math.round(d.leafCount), d)
-  note(['leafRows', 'leafCount', 'leafCurl', 'capitalSize'], 'frame', ring(R * 1.62, g.capital, g.a), ring(R, g.capital - capH, g.a))
+  capital(carved, Rt, g.capital - capH, capH, g.a, 0, 40, Math.round(d.leafCount), d)
+  note(['leafRows', 'leafCount', 'leafCurl', 'capitalSize'], 'frame', ring(Rt * 1.62, g.capital, g.a), ring(Rt, neck, g.a))
   note(['baseSize'], 'frame', ring(R * 1.42, plinth, g.a), ring(R, plinth + foot, g.a))
-  note(['pierDiameter'], 'frame', ring(R, plinth + 0.5, g.a), ring(R, g.capital - capH, g.a), ...sides(R, plinth + 0.5, g.capital - capH, g.a, 0))
+  const rise = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]): Vec3[] => [[g.a + a * R, y0, b * R], [g.a + a * Rt, neck, b * Rt]])
+  const scallop = (t: number): Vec3[] => Array.from({ length: 145 }, (_, i) => { const a = (i / 144) * Math.PI * 2, q = radiusAt(core, t) - cutAt(core, t, a); return [g.a + Math.cos(a) * q, y0 + (neck - y0) * t, Math.sin(a) * q] })
+  note(['pierDiameter', 'pierTop'], 'frame', ring(R, plinth + 0.5, g.a), ring(Rt, neck, g.a), ...rise)
+  note(['flutesFoot', 'fluteDepth'], 'frame', scallop(0.06), scallop(0.2)); note(['flutesTop', 'fluteDepth'], 'frame', scallop(0.8), scallop(0.94))
   const ns = Math.max(0, Math.round(d.pierShafts))
   for (let i = 0; i < ns; i++) {
-    const a = (i / ns) * Math.PI * 2, q = R + r * 0.35
-    shaft(carved, r, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { cap: capH * 0.8 / d.capitalSize, seg: 16, carving: d, body: stem })
-    note(['pierShafts', 'shaftDiameter'], 'frame', ring(r, plinth + 0.3, g.a + Math.cos(a) * q, Math.sin(a) * q), ring(r, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q), ...sides(r, plinth + 0.3, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q))
+    const a = (i / ns) * Math.PI * 2, q = R + rp * 0.35, qt = Rt + rp * 0.35, to: P2 = [g.a + Math.cos(a) * qt, Math.sin(a) * qt]
+    shaft(carved, rp, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { to, cap: capH * 0.8 / d.capitalSize, seg: 16, carving: d, body: stem })
+    note(['pierShafts', 'shaftDiameter'], 'frame', ring(rp, plinth + 0.3, g.a + Math.cos(a) * q, Math.sin(a) * q), ring(rp, g.capital - capH * 0.8, ...to), ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([u, v]): Vec3[] => [[g.a + Math.cos(a) * q + u * rp, plinth + 0.3, Math.sin(a) * q + v * rp], [to[0] + u * rp, g.capital - capH * 0.8, to[1] + v * rp]]))
   }
   // Square block that gathers arches, wall and vault shafts above the capital.
-  pier.box([g.a - R * 1.35, g.capital, -R * 1.35], [g.a + R * 1.35, g.capital + 0.28, R * 1.35])
+  if (Rt === R) pier.box([g.a - R * 1.35, g.capital, -R * 1.35], [g.a + R * 1.35, g.capital + 0.28, R * 1.35])
+  else { const low = Rt * 1.35, high = Math.max(low, Math.min(R * 1.35, Math.max(R * 0.97, g.tw / 2 + 0.05))); pier.frustum([g.a, 0], [low, low], g.capital, [high, high], g.capital + 0.28) }
 
   // Wall shafts that carry the high vault: one for each rib, falling to the pier capital.
   const wr = Math.min(0.2, r * 0.75), cap = 0.62

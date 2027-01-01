@@ -6,9 +6,9 @@ import { archPoints, opening, poly, rollProfile, type TraceryPlan } from './shap
 
 export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
-  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt'
+  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt' | 'seat'
 /** `cut` is a run of voussoirs and `whole` a single stone; both are used only where the masonry is set out. */
-export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'cut' | 'whole' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure'
+export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'cut' | 'whole' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure' | 'rush'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
 
@@ -69,13 +69,14 @@ export function capital(b: MeshBuilder, r: number, y: number, h: number, cx: num
   }
 }
 
-export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving; /** Where the plain length goes, if not with its base and capital. */ body?: MeshBuilder } = {}) {
+export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving; /** Where the plain length goes, if not with its base and capital. */ body?: MeshBuilder; /** Where its capital stands, if it leans. */ to?: P2 } = {}) {
   const c = o.carving ?? PLAIN, body = o.body ?? b, base = (o.base ?? r * 1.5) * c.baseSize, cap = Math.min((o.cap ?? r * 2.6) * c.capitalSize, (y1 - y0) * 0.4), seg = o.seg ?? 14
   if (base) b.lathe(atticBase(r, y0, base), x, z, seg)
-  body.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg)
+  const to = o.to ?? [x, z]
+  body.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg, undefined, to)
   b.bed(r, y0 + base, x, z, seg)
   for (const y of o.rings ?? []) if (y > y0 + 0.5 && y < y1 - cap - 0.3) { const q = c.ringSize; if (q > 0.02) b.lathe([[r, y - 0.12 * q], [r * (1 + 0.35 * q), y - 0.06 * q], [r * (1 + 0.35 * q), y + 0.06 * q], [r, y + 0.12 * q]], x, z, seg) }
-  if (cap) capital(b, r, y1 - cap, cap, x, z, seg, o.leaves ?? 6, c)
+  if (cap) capital(b, r, y1 - cap, cap, to[0], to[1], seg, o.leaves ?? 6, c)
 }
 
 export const lift = (pts: P2[], x: number): Vec3[] => pts.map(([s, y]) => [x, y, s])

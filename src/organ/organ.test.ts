@@ -162,3 +162,7 @@ describe('The guide', () => {
     }
   })
 })
+
+test('the guide begins from the places laid out for the people, where there are any', () => {
+  const l = lay(DEFAULT); expect(wishFor(l, 640).souls).toBe(640); expect(wishFor(l, 1900).souls).toBe(1000); expect(wishFor(l, 20).souls).toBe(100); expect(wishFor(l).souls).toBeGreaterThan(100)
+})

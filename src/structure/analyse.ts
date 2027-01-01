@@ -1,4 +1,5 @@
 import { archY, derive, m, vaultY, type BayDesign } from '../model/params'
+import { areaAt, clearAt, coreIn, isPlain, meanArea } from '../model/shaft'
 import { barred, caseWeight, flyerCore, holds, massCore, onPiles, pierCore, PILE, quick, ribCore, steadiness, TIE, wallCore, type Core, type Limit } from './core'
 import { rockAt } from '../masonry/quarries'
 import { graded } from '../masonry/strength'
@@ -66,9 +67,9 @@ function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
 export function analyse(d: BayDesign, shake = 0): Analysis {
   const g = derive(d)
   // Joints, mortar and what fills the heart of the work change what the stone can bear.
-  const laid = d.masonry, vaultMat = graded(rockAt(d, 'web'), laid), pierMat = graded(rockAt(d, 'pier'), laid, g.D, true), flyMat = graded(rockAt(d, 'buttress'), laid), butMat = graded(rockAt(d, 'buttress'), laid, g.bw)
+  const shape = coreIn(d), laid = d.masonry, vaultMat = graded(rockAt(d, 'web'), laid), pierMat = graded(rockAt(d, 'pier'), laid, 2 * Math.max(shape.foot, shape.top), true), flyMat = graded(rockAt(d, 'buttress'), laid), butMat = graded(rockAt(d, 'buttress'), laid, g.bw)
   const wallMat = graded(rockAt(d, 'wall'), laid, g.tw)
-  const inPier = pierCore(d, g.D), carries = d.flyerCore !== 'ornament', tie = TIE[d.roofFrame]
+  const inPier = pierCore(d, clearAt(shape, 0.5)), carries = d.flyerCore !== 'ornament', tie = TIE[d.roofFrame]
   const checks: Check[] = [], lines: Line[] = [], within: Analysis['within'] = []
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => {
     const s = Number.isFinite(safety) ? Math.max(0, safety) : 0, status = statusOf(s)
@@ -156,8 +157,8 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
   const clere = Math.max(0.15, g.L * (g.wallTop - g.triTop) - windowArea) * g.tw * den
   const tri = g.L * (g.triTop - g.arcadeTop) * g.tw * 0.62 * den
   const spandrel = Math.max(1, g.L * (g.arcadeTop - g.capital) - g.arcHalf * 2 * g.arcadeRise * 0.72) * g.tw * den
-  const area = (Math.PI / 4) * g.D * g.D + d.pierShafts * (Math.PI / 8) * m(d.shaftDiameter) ** 2
-  const pierWeight = caseWeight(area, inPier, pierMat.density) * g.capital
+  const shafts = d.pierShafts * (Math.PI / 8) * m(d.shaftDiameter) ** 2, area = (y: number) => areaAt(shape, Math.min(1, Math.max(0, y / g.capital))) + shafts
+  const pierWeight = caseWeight(meanArea(shape) + shafts, inPier, pierMat.density) * g.capital
 
   // Aisle vault: small, pushes the buttress out and the pier in.
   const aisleW = g.A * g.L * 1.35 * (g.web * 0.8) * vaultDensity * G * 1.25
@@ -199,8 +200,9 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     const yy = g.wallTop - 0.8 - ((g.wallTop - 0.8 - g.arcadeTop) * i) / 13
     wallJoints.push({ y: yy, x0: wallLimit ? inner : inner - resp, x1: g.a + g.tw / 2 + 0.5, width: wide, ...(wallLimit && { limit: wallLimit }) })
   }
-  const side = Math.sqrt(area), pierLimit = inPier && quick(inPier)
-  const pierJoints: Joint[] = [g.capital - 0.01, g.capital * 0.5, 0].map(yy => ({ y: yy, x0: g.a - side / 2, x1: g.a + side / 2, width: side, ...(pierLimit && { limit: pierLimit }) }))
+  // Each joint is as wide as the pier is there, and a core inside draws in with it.
+  const side = Math.sqrt(area(0)), plain = isPlain(shape), pierLimit = inPier && quick(inPier)
+  const pierJoints: Joint[] = [[g.capital - 0.01, 1], [g.capital * 0.5, 0.5], [0, 0]].map(([yy, t]) => { const s = plain ? side : Math.sqrt(area(t * g.capital)), limit = inPier && (plain ? pierLimit : quick(pierCore(d, clearAt(shape, t))!)); return { y: yy, x0: g.a - s / 2, x1: g.a + s / 2, width: s, ...(limit && { limit }) } })
 
   // Buttress: stepped, heavier towards the ground.
   const stages = buttressStages(g), inMass = stages.map(s => massCore(d, s.x1 - s.x0, g.bw)), massLimits = inMass.map(c => c && quick(c)), massWeight = stages.map((s, i) => caseWeight((s.x1 - s.x0) * g.bw, inMass[i], butMat.density) * (s.y1 - s.y0))
@@ -293,11 +295,11 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     inMass[0] ? `${when} ${massTied ? 'its pressed stone' : 'its core'} is worked to ${used(butSafety)} of what it can bear.` : butCrush < butStable ? `Its stone is loaded to ${used(butSafety)} of what it can bear.` : `${when} the push of the flyers comes ${used(butSafety)} of the way out to its edge. At the edge it tips.`,
     inMass[0] ? `Make it deeper, or ${massTied ? 'press its stones harder' : 'put more steel in its core'}.` : d.buttressStone === 'oak' ? 'Build it in stone.' : 'Make it deeper, or load it with a taller pinnacle.')
 
-  const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), bows = inPier ? Infinity : lean / 2, pierSafety = Math.min(pierCrush, pierStable, bows)
+  const pierCrush = crushOf(pier, pierMat.strength), pierStable = low(pier), narrow = shape.top < shape.foot && Math.min(pier[0].geometric, crushOf([pier[0]], pierMat.strength)) <= Math.min(pierCrush, pierStable) * 1.001, bows = inPier ? Infinity : lean / 2, pierSafety = Math.min(pierCrush, pierStable, bows)
   add('pier', 'Nave pier', pierSafety,
     inPier ? (pierSafety < 1 ? `The ${tied ? bones : `${bones} in its core`} ${bend} under the load and the bending together.` : tied ? 'Tendons press its stones together, so the stone itself carries the church.' : `The core carries the church. The ${d.pierStone === 'oak' ? 'oak' : 'stone'} round it carries nothing but its own weight.`) : bows <= pierSafety && pierSafety < 1 ? 'It is so tall for its thickness that it bows under the load and folds.' : pierSafety < 1 ? (!flyers.length && wallSafety < 1 ? 'Nothing answers the outward push of the vault, so it tips the wall and the pier beneath it.' : pierCrush < pierStable ? 'The load is more than the pier can bear, and it crushes.' : 'The load falls outside the pier, so it overturns.') : 'The load comes down inside the pier, well under crushing.',
     inPier ? `${when} ${tied ? 'its pressed stone' : 'its core'} is worked to ${used(pierSafety)} of what it can bear.` : bows <= pierSafety ? `It is so slender that it is ${used(pierSafety)} of the way to bowing out of line.` : pierCrush < pierStable ? `Its stone is loaded to ${used(pierSafety)} of what it can bear. A crack or a poor block would crush it.` : `${when} the load comes down ${used(pierSafety)} of the way from the middle of the pier to its edge. At the edge it goes over.`,
-    inPier ? `Make the pier thicker, or ${tied ? 'press its stones harder' : 'put more steel in its core'}.` : !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : 'Make the pier thicker.')
+    inPier ? `Make the pier ${narrow ? 'wider at the top, or thicker' : 'thicker'}, or ${tied ? 'press its stones harder' : 'put more steel in its core'}.` : !flyers.length && wallSafety < 1 ? 'Add flying buttresses.' : narrow ? 'Make the pier wider at the top, or thicker all the way.' : 'Make the pier thicker.')
 
   const soil = SOILS[d.soil], pierLoad = pier[2].n
   const footing = (load: number, across: number, along: number, off: number) => load / (Math.max(0.2, across * d.footingSpread - 2 * off) * Math.min(g.L, along * d.footingSpread)) / 1000
@@ -338,7 +340,7 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
   // Outlines of what stands inside, for the section.
   const slab = (kind: Analysis['within'][number]['kind'], x0: number, x1: number, y0: number, y1: number) => within.push({ kind, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] })
   const heart = (c: Core, x: number, y0: number, y1: number) => { const steel = c.mat.kind === 'steel', w = c.cut.d / 2, t = c.cut.wall; if (steel) { slab('steel', x - w, x - w + t, y0, y1); slab('steel', x + w - t, x + w, y0, y1) } else if (c.cut.squeeze) for (const s of [-0.55, 0.55]) slab('steel', x + s * w - 0.04, x + s * w + 0.04, y0, y1); else slab('concrete', x - w, x + w, y0, y1) }
-  if (inPier) heart(inPier, g.a, 0, g.capital)
+  if (inPier) { if (plain) heart(inPier, g.a, 0, g.capital); else for (let i = 0; i < 12; i++) heart(pierCore(d, clearAt(shape, (i + 0.5) / 12))!, g.a, (g.capital * i) / 12, (g.capital * (i + 1)) / 12) }
   if (inWall) heart(inWall, g.a + 0.25, g.capital, g.wallTop)
   stages.forEach((s, i) => { const c = inMass[i]; if (c) heart(c, (s.x0 + s.x1) / 2, s.y0, s.y1) })
   const band = (xs: number[], lo: (i: number) => number, hi: (i: number) => number) => within.push({ kind: 'concrete', points: [...xs.map((v, i) => [v, lo(i)] as [number, number]), ...xs.map((v, i) => [v, hi(i)] as [number, number]).reverse()] })
@@ -358,7 +360,7 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
   return {
     checks, lines, within, worst, safety: worst.safety, status: worst.status,
     figures: {
-      vaultThrust: thrust / 1000, pierStress: Math.max(...pier.map(r => r.n / area)) / 1e6, pierLoad: pierLoad / 1000, buttressMass: butMass,
+      vaultThrust: thrust / 1000, pierStress: Math.max(...pier.map(r => r.n / area(r.j.y))) / 1e6, pierLoad: pierLoad / 1000, buttressMass: butMass,
       lean, bayMass: 2 * (pierLoad / G / 1000 + butMass + flyMass + (aisleW + aisleRoof) / 2 / G / 1000), windPerBay: windTotal / G / 1000,
     },
   }

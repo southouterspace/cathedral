@@ -148,7 +148,7 @@ const falling = Fn(() => {
 
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
-const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', tin: '#d3d6d8', azure: '#2f4f86' }
+const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', rush: '#c2a467', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', tin: '#d3d6d8', azure: '#2f4f86' }
 const rockOf = (t: string) => { const [kind, id, polish] = t.split(' '), q = kind === 'quarry' ? quarry(id) : undefined; return q && { q, polished: !!polish } }
 const toneColour = (t: (typeof TONES)[number]) => { const r = rockOf(t); return r ? new THREE.Color().setRGB(...(meanOf(r.q, r.polished).map(c => c * liftOf(r.q, r.polished)) as [number, number, number]), THREE.LinearSRGBColorSpace) : new THREE.Color(OWN[t] ?? MATERIALS[(t === 'milan' ? 'marble' : t) as keyof typeof MATERIALS].tone) }
 /** Average squared albedo of each surface, for light that has already lost its detail. */

@@ -12,6 +12,10 @@ import { STATUES } from '../model/statues'
 import { STORY } from '../model/story'
 import { ICON_GROUPS, iconById, ICONS } from '../view/icons'
 import { picturesFor } from '../view/programme'
+import { readTracery, recount, writeTracery, type Tracery } from '../tracery/design'
+import { STARTS } from '../tracery/library'
+import { solve } from '../tracery/solve'
+import { chance, vary } from '../tracery/vary'
 import { createMeasures, speaks } from './measures'
 import { built, type Work } from './work'
 import { defineTool, type Item, type Spot } from './workshop'
@@ -116,3 +120,28 @@ export const mosaic = defineTool<Work, object>({
 })
 /** The title of a subject of the glass. */
 export const titleOf = (id: string) => iconById(id)?.title ?? id
+
+// ---- The stone of the roses
+const ROSES = { 'west rose': ['roseWest', 'rose 1', 'The great wheel of the west front'], 'transept roses': ['roseArms', 'rose2 1', 'The wheels at the ends of both transepts'] } as const, PETALS = 'petals'
+const NET = createMeasures<object>({
+  repeats: number('How often the design is repeated round the wheel', 3, 16, [3, 24]), way: { kind: 'choice', label: 'Each repeat is', options: [{ value: 'mirror', label: 'Mirrored' }, { value: 'whirl', label: 'Only turned' }] },
+  foils: number('Foils in every opening, where 0 leaves them plain', 3, 8, [0, 16]), depth: number('Depth of the cusps', 0.4, 0.8, [0, 1]), bar: number('Width of the bars beside the usual', 0.7, 1.4, [0.3, 2]),
+  variation: number('Grows another design from this one, adding lines of the same sizes. Each number gives its own', 1, 400, [1, 100000]),
+}, {})
+/** A design from the library, shaped as asked. */
+function wheel(id: string, more: Record<string, unknown>): string {
+  let t = STARTS.find(s => s.id === id)?.design; if (!t) return ''; const n = more.repeats as number | undefined; if (n) t = recount(t, Math.round(n))
+  if (more.variation) { const rnd = chance(more.variation as number); let v: Tracery | null = null; for (let i = 0; i < 400 && !v; i++) v = vary(t, rnd); if (v) t = v }
+  return writeTracery({ ...t, ...(more.way ? { way: more.way as Tracery['way'] } : {}), ...(more.foils !== undefined ? { foils: more.foils as number } : {}), ...(more.depth !== undefined ? { depth: more.depth as number } : {}), ...(more.bar ? { bar: more.bar as number } : {}) })
+}
+export const tracery = defineTool<Work, object>({
+  name: 'tracery', title: 'The stone of the rose windows', about: 'Designs drawn once and repeated round a wheel, after R. W. Billings. A design drawn in the app, or written by hand as src/tracery/design.ts describes, is kept in the fields roseWest and roseArms of the design. The pictures in the glass belong to the glass tool, and their room changes with the stone.',
+  measures: createMeasures<object>({}, {}), get: () => ({}), put: w => w,
+  places: {
+    how: 'One design to a place. "with" shapes it: repeats, foils, bars, or a variation by number. See it before you keep it. "petals" is the wheel that the church tool shapes.', with: NET,
+    spots: w => { const r = raise(w); return Object.entries(ROSES).map(([id, [k, light, where]]) => { const t = readTracery(w.design[k]), s = t && solve(t), l = r.lights.find(l => l.id === light); return { id, where, holds: [t ? STARTS.find(x => writeTracery(x.design) === w.design[k])?.id ?? 'a design of its own' : PETALS], room: 1, own: !!t, more: s ? { repeats: t.n, openings: s.cells.filter(c => c.holes.length).length, linesThatReachNothing: s.loose.length, roomForPictures: l?.room ?? 0 } : { roomForPictures: l?.room ?? 0 }, view: () => l && before(r, l) } }) },
+    shelf: () => [{ id: PETALS, name: 'Wheel of petals', shelf: 'Wheels', text: 'Petals that open outwards between rings of circles.', source: 'Shaped by the church tool.' }, ...STARTS.map((s): Item => ({ id: s.id, name: s.name, shelf: s.group === 'billings' ? 'After Billings, whose curves are often later than High Gothic' : 'Wheels', text: s.note, source: s.group === 'billings' ? 'R. W. Billings, The Power of Form Applied to Geometric Tracery, 1851. Made from his curves, not copied from his plates.' : 'Drawn for this library. It copies no one building.' }))],
+    put: (w, at, [what], more) => ({ ...w, design: { ...w.design, ...Object.fromEntries(at.map(id => [ROSES[id as keyof typeof ROSES][0], what === PETALS ? '' : wheel(what, more)])) } }),
+    clear: (w, at) => ({ ...w, design: { ...w.design, ...Object.fromEntries(at.map(id => [ROSES[id as keyof typeof ROSES][0], ''])) } }),
+  },
+})

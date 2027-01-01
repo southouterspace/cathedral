@@ -5,9 +5,9 @@ import { swell } from '../wave/wave'
 
 const EYE = 1.68
 /** How far a waved wall moves the edge of the aisle here. The shader's own copy of this is in materials.ts. */
-function edge(s: Shape, along: number, y: number, bays: number) {
+function edge(s: Shape, along: number, y: number, arm: 'nave' | 'choir' | 'transept') {
   const w = s.wave; if (!w) return 0
-  const from = s.scope === 'bay' ? -w.bay * 0.5 * (Math.round(s.places.centre.length) % 2) : s.plan.corner, t = along - from
+  const bays = s.scope !== 'bay' ? s.waved[arm] : arm === 'transept' ? 0 : 99, from = s.scope === 'bay' ? -w.bay * 0.5 * (Math.round(s.places.centre.length) % 2) : s.plan.corner, t = along - from
   return t < 0 || t > bays * w.bay ? 0 : swell(w, y, t - (Math.floor(t / w.bay) + 0.5) * w.bay)
 }
 /** True where a roof or a vault covers the point. The shader's own test in materials.ts must say the same. */
@@ -16,7 +16,7 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
   const west = church ? l.west + 0.9 : s.box.max[2] - 0.8, east = church ? l.east : west, south = church ? l.south + 0.9 : 0, along = z < west && z > -east, across = ax < south
   if (y < g.H + 0.5 && ((ax < high && along) || (az < high && across))) return true
   if (y > g.arcadeTop + 0.35) return church && z <= -l.east && Math.hypot(x, z + l.east) < high && y < g.H + 0.5
-  if ((ax < low + edge(s, az, y, church ? (z > 0 ? s.waved.nave : s.waved.choir) : 99) && along) || (az < low + edge(s, ax, y, church ? s.waved.transept : 0) && across)) return true
+  if ((ax < low + edge(s, az, y, z > 0 ? 'nave' : 'choir') && along) || (az < low + edge(s, ax, y, 'transept') && across)) return true
   if (church && l.beside && ax < l.beside.x1 + 0.2 && opensAt(l, z)) return true
   if (church && l.lady.n && z <= -l.east - l.ring && Math.hypot(ax, Math.max(0, -z - l.far + l.chapelR + 0.9)) < l.chapelR + 0.35) return true
   return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.round - l.east - 1 : l.ring)

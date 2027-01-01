@@ -1,5 +1,6 @@
 import { opensAt } from '../chapels/beside'
 import { numbered } from '../chapels/design'
+import { stallsOf } from '../seating/stalls'
 import * as THREE from 'three'
 import { crossBays, great } from './great'
 import { crucifix, robed } from './figures'
@@ -95,9 +96,9 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
   }
 
   // ---- Choir stalls: two rows on each side, the back one under canopies
-  const from = l.corner + 0.6, to = l.corner + Math.max(0, l.choir - 1) * g.L - 0.4
-  if (d.stalls === 'yes' && l.choir > 1 && to - from > 3) {
-    const seat = 0.72, count = Math.floor((to - from) / seat), xb = g.a - g.D * 0.72 - 0.35, high = Math.min(4.6, g.capital * 0.62)
+  const stalls = stallsOf(d, l)
+  if (stalls) {
+    const { from, to, seat, count, back: xb } = stalls, high = Math.min(4.6, g.capital * 0.62)
     for (const k of [1, -1]) {
       const oak = p.get('fitting', 'timber'), X = (a: number, b: number): [number, number] => (k > 0 ? [a, b] : [-b, -a]), bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const [a, b] = X(x0, x1); oak.box([a, y0, z0], [b, y1, z1]) }
       bx(xb - 1.35, 0, -to, xb, 0.34, -from); steps.push({ x0: Math.min(k * (xb - 1.35), k * xb), x1: Math.max(k * (xb - 1.35), k * xb), z0: -to, z1: -from, y: 0.34 + up })

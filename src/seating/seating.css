@@ -1,0 +1,11 @@
+.floor-plan { display: block; width: 100%; max-height: 460px; touch-action: manipulation; }
+.floor-plan :is(.wall, .maze, .screen, .ledge, .altar) { fill: none; stroke: var(--soft); stroke-width: .35; }
+.floor-plan .wall { stroke-width: .6; opacity: .55; } .floor-plan .maze { opacity: .3; stroke-width: .15; } .floor-plan .ledge { stroke-width: .5; }
+.floor-plan .screen { stroke-dasharray: .8 .8; } .floor-plan .screen.shut { stroke-dasharray: none; stroke-width: .8; } .floor-plan .altar { stroke: var(--ink); }
+.floor-plan .pier { fill: var(--soft); opacity: .6; }
+.floor-plan .bright { fill: var(--ink); opacity: .85; } .floor-plan .dim { fill: none; stroke: var(--soft); stroke-width: .09; opacity: .75; } .floor-plan .wheel { fill: none; stroke: var(--ink); stroke-width: .22; }
+.floor-plan .block { fill: transparent; stroke: transparent; stroke-width: .25; cursor: pointer; } .floor-plan .block:is([data-kind='open']) { fill: var(--raise); }
+.floor-plan .block:hover { stroke: var(--line); } .floor-plan .block[data-on='true'] { stroke: var(--ink); }
+.floor-plan .spot { fill: var(--ink); stroke: var(--paper); stroke-width: .2; pointer-events: none; }
+.seating .asked { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.seating .asked li { display: flex; gap: 8px; align-items: baseline; } .seating .asked span { display: grid; gap: 2px; } .seating .asked b { font-weight: 500; } .seating .asked small { color: var(--soft); line-height: 1.4; }

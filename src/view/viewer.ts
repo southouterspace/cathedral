@@ -36,6 +36,7 @@ import { podium } from '../land/podium'
 import { Site, steepest, strike } from '../land/site'
 import { reachOf, Terrain, Turf } from '../land/terrain'
 import { press, ramp, type Hold } from '../land/tools'
+import { altarOf } from '../seating/layout'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
 import { tread } from '../heights/tread'
@@ -878,6 +879,11 @@ export class Viewer {
   descend() {
     const c = this.bay?.plan.crypt; if (!c || this.bay!.scope !== 'church') return; this.lead(null)
     this.settled = true; this.foot = c.floor; this.dark = true; this.pos.set(c.enter[0], c.floor + EYE, c.enter[1]); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = 0; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
+  }
+  /** Puts the walker at a place on the floor, facing the altar, with the eyes of someone who sits or who stands. */
+  sitAt(x: number, z: number, sitting: boolean) {
+    const s = this.bay; if (!s || s.scope !== 'church') return; this.lead(null)
+    this.settled = true; this.dark = false; this.foot = floorAt(s, x, z); this.pos.set(x, this.foot + (sitting ? 1.2 : EYE), z); this.vel.set(0, 0, 0); this.yaw = Math.atan2(x, z - altarOf(s.plan)); this.pitch = 0.1; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
   }
   private deep = false
   /** In a crypt, and not merely on low ground. */
