@@ -36,6 +36,12 @@ export function roomIn(p: TraceryPlan): number {
   return n
 }
 
+/** The pictures of an aisle window as they are met by someone going east: light by light, each from the ground up. The first light is the western one on the north, and the eastern one on the south. */
+export function asMet(p: TraceryPlan, shown: readonly string[], south: boolean): string[] {
+  if (!south) return [...shown]
+  let at = 0; const each = p.lancets.map(l => { const c = climb(p, l), n = legible(p, c.r) ? c.n : 0; return shown.slice(at, (at += n)) }); return [...each.reverse().flat(), ...shown.slice(at)]
+}
+
 /** The name by which a picture is chosen. Bays are counted from the crossing, so that a longer nave moves no one's choice. */
 export function lightId(s: Glazed, pane: string, turn: number) {
   if (pane !== 'aisle') return `${pane} ${turn + 1}`

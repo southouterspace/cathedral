@@ -5,7 +5,7 @@ import { cutSlab } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { widthOf } from '../masonry/profile'
-import { cutOf, cutTo, endToEnd, isLaid, ringUv, shaftOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
+import { cutOf, cutTo, endToEnd, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, atticBase, blindTracery, capital, lift, Pieces, shaft, vaultCell, type Piece } from './pieces'
@@ -176,7 +176,7 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   for (let i = 0; i < n; i++) tri.sweep(lift(archPoints(ah + 0.02, arise + 0.02, aspring, 9, -gal + w * (2 * i + 1)), xi + 0.1), [1, 0, 0], rollProfile(0.05, 6))
   for (let i = 0; i <= n; i++) {
     const z = -gal + w * 2 * i, q = Math.min(0.085, w * 0.2)
-    shaft(tri, q, ty0, aspring, xi + 0.1 + plate / 2, Math.max(-gal + q, Math.min(gal - q, z)), { base: 0.16, cap: Math.min(0.34, triH * 0.1), seg: 10, leaves: 5, carving: d })
+    shaft(tri, q, ty0, aspring, xi + 0.1 + plate / 2, Math.max(-gal + q, Math.min(gal - q, z)), { base: 0.16, cap: Math.min(0.34, triH * 0.1), seg: 10, leaves: 5, carving: d, body: stemOf(panel, 'triforium', d) })
   }
 
   // ---- Clerestory window ---------------------------------------------------------------------
@@ -246,11 +246,11 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   sweepRib(frame, 'aisle', d, arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], arb * 0.62, arb * 1.2)
   const ox = g.outer - g.outerWall / 2
   const respond = new Pieces(), corbelled = new Pieces(), over = HEAD_ROOM + 0.95
-  const shafts = (b: MeshBuilder, y: number) => { for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(b, q, y, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d }) }
-  if (!d.heights) shafts(af, 0.3)
+  const shafts = (b: MeshBuilder, y: number, body?: MeshBuilder) => { for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(b, q, y, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d, body }) }
+  if (!d.heights) shafts(af, 0.3, stemOf(frame, 'aisle', d))
   else {
-    shafts(respond.get('aisle', 'dressed'), 0.3)
-    const c = corbelled.get('aisle', 'dressed'); shafts(c, over)
+    shafts(respond.get('aisle', 'dressed'), 0.3, stemOf(respond, 'aisle', d))
+    const c = corbelled.get('aisle', 'dressed'); shafts(c, over, stemOf(corbelled, 'aisle', d))
     c.box([ox - 0.42, over - 0.14, -0.6], [ox + 0.05, over, 0.6]); c.frustum([ox - 0.02, 0], [0.06, 0.2], over - 0.62, [0.32, 0.52], over - 0.14, [ox - 0.06, 0])
   }
   if (g.capital < aspr) af.box([xo - 0.1, g.capital, -0.4], [xo + 0.25, aspr, 0.4])

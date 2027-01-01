@@ -1,3 +1,4 @@
+import type { Stones } from '../masonry/quarries'
 import 'dialkit/styles.css'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analyseBelfry } from '../belfry/analyse'
@@ -121,7 +122,12 @@ export default function App() {
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
   const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan, heights: high ? heights : saved.heights, chapels: fitted ? chapels : saved.chapels, land: shaping ? (isLevel(land) ? undefined : land) : saved.land, masonry: jointed ? masonry : saved.masonry, seating: seats ? seating : saved.seating }), [chosen, mosaic, ownOrgan, high, heights, saved.heights, fitted, chapels, saved.chapels, shaping, land, saved.land, jointed, masonry, saved.masonry, seats, seating, saved.seating])
 
-  const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
+  const change = useCallback((p: Partial<BayDesign>) => {
+    setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null)
+    // Choosing a plain material for a place takes its stone of the library out again.
+    const plain: Partial<Stones> = { ...(p.pierStone ? { stoneWall: '', stonePier: '' } : {}), ...(p.vaultStone ? { stoneArch: '', stoneWeb: '' } : {}), ...(p.buttressStone ? { stoneButtress: '' } : {}) }
+    if (Object.keys(plain).length) setMasonry(m => ({ ...m, ...plain }))
+  }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
     v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (p === 'seat') setBench(place && BLOCK.test(place) ? place : undefined); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : (p === 'chapel' || p === 'crypt') && flag('chapels') ? 'chapels' : place === 'podium' ? 'land' : sectionOf[p])) } }

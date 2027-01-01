@@ -16,7 +16,7 @@ export interface Eye { from: V3; to: V3; /** How wide the eye opens, in degrees.
 export interface Cloth { w: number; h: number; rgba: Uint8Array | Uint8ClampedArray }
 /** What only a painter can make: see paint.ts. Without it glass is plain and the niches are empty. */
 export interface Paint { glass: (pane: string, turn: number) => Cloth; figures: { pos: ArrayLike<number>; nor: ArrayLike<number>; idx: ArrayLike<number>; rgb: ArrayLike<number>; at: THREE.Matrix4 }[]; walls: { pos: number[]; nor: number[]; uv: number[]; idx: number[]; /** Repeats, as a pavement does. */ tiled: boolean; cloth: () => Cloth }[] }
-const TONE: Record<string, V3> = { limestone: [226, 214, 190], sandstone: [208, 176, 138], granite: [176, 172, 166], milan: [236, 230, 222], brick: [172, 104, 78], tufa: [214, 200, 172], oak: [122, 88, 58], lead: [124, 134, 142], paving: [186, 176, 158], gold: [214, 172, 74], dark: [70, 66, 62], bronze: [126, 98, 58] }
+const TONE: Record<string, V3> = { limestone: [226, 214, 190], sandstone: [208, 176, 138], granite: [176, 172, 166], milan: [236, 230, 222], brick: [172, 104, 78], tufa: [214, 200, 172], oak: [122, 88, 58], rush: [194, 164, 103], lead: [124, 134, 142], paving: [186, 176, 158], gold: [214, 172, 74], dark: [70, 66, 62], bronze: [126, 98, 58] }
 
 export function see(work: Work, sight: Sight | Eye, w = 900, h = 900, paint?: Paint): Picture {
   const d = built(work), raised = raise(work), b = raised.b, g = derive(d), l = b.plan, top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248), mid = (l.west - l.far) / 2, long = l.length

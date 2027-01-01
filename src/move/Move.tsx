@@ -9,7 +9,7 @@ function Send() {
   const go = () => {
     const w = window.open(`${NEW}/?move`)
     if (!w) return tell('The browser blocked the new window. Allow it for this page and press again.')
-    tell('Sign in there if it asks. The designs follow by themselves.')
+    tell('The designs follow by themselves.')
     const hear = (e: MessageEvent) => {
       if (e.origin !== NEW || e.source !== w) return
       if (e.data === 'ready') w.postMessage(pack(localStorage), NEW)
@@ -24,7 +24,7 @@ function Receive() {
   const [told, tell] = useState('Waiting for your designs…')
   useEffect(() => {
     const from = window.opener as Window | null
-    if (!from) return tell('Open this from the old address, so that it can send your designs. If you just signed in, press the button there again.')
+    if (!from) return tell('Open this from the old address, so that it can send your designs.')
     const hear = (e: MessageEvent) => {
       if (e.origin !== OLD || e.source !== from) return
       try { const n = unpack(e.data, localStorage, Date.now()); tell(n ? `${n} ${n === 1 ? 'design' : 'designs'} arrived.` : 'Nothing new to bring: every design is already here.'); from.postMessage('done', OLD) } catch { tell('This browser would not store the designs. Nothing was lost at the old address.') }

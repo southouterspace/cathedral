@@ -8,6 +8,8 @@ export const GROUND_NAMES: Record<GroundId, string> = { gold: 'Gold', night: 'Ni
 /** What was chosen for one surface, or one group of them. Plain data, kept with the design. */
 export interface Placement {
   surface: string; design: string
+  /** A second scene, `scene:<id>`, for a wall that an arch cuts in two. The first is on the left. */
+  beside?: string
   /** Width of a stone in millimetres. */
   tessera: number
   scale: number

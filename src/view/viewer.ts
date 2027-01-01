@@ -428,7 +428,7 @@ export class Viewer {
     this.design = d; this.bay = shape; this.wreck = null; this.carry(shape)
     this.muster(shape)
     this.survey(); this.dig(shape); if (this.lie) this.seat({ d, l: this.lie }); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
-    if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = (this.led.kind === 'way' ? way : tale)(shape) }
+    if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = this.stops(this.led.kind, shape) }
     this.ascent = undefined; this.footing()
     const big = shape.fitted.lamps.filter(l => !l.small); big.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = big.length; i < LAMPS; i++) this.lamps[i].intensity = 0
@@ -891,11 +891,12 @@ export class Viewer {
   /** A crypt answers with an echo of its own. */
   private sounding() { const deep = this.below; if (deep === this.deep) return; this.deep = deep; const room = this.space(); if (room) this.onSpace?.(room) }
   private gloomy(ways: Stretch[], x: number, y: number, z: number) { const q = reach(ways, { x, y, z }, x, z); return !!q && q.off < 0.3 && q.way.dark }
+  private stops = (kind: Led, s: Shape) => (kind === 'way' ? way(s) : tale(s, { pictures: this.design?.pictures, mosaic: this.tiles ? this.wanted : [] }))
   /** Takes the walker by the hand, into the church or through its story, or lets them go. */
   lead(on: Led | null) {
     if (on === (this.led?.kind ?? null) || !this.bay || this.bay.scope !== 'church') return
     if (on === 'climb' && !(this.ascent ??= ascentOf(this.bay))) return
-    this.led = on ? { kind: on, list: on === 'climb' ? [] : (on === 'way' ? way : tale)(this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
+    this.led = on ? { kind: on, list: on === 'climb' ? [] : this.stops(on, this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
     this.onLed?.(on); this.onRead?.(null); this.zoom(50); this.invalidate()
   }
   private walked = 0

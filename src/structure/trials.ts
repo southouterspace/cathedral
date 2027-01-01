@@ -1,4 +1,5 @@
 import { m, type BayDesign } from '../model/params'
+import { kinAt, lightness, quarryAt } from '../masonry/quarries'
 import { lay, type Plan } from '../model/plan'
 import { airOf } from '../sound/air'
 import { echoTimes } from '../sound/echo'
@@ -46,7 +47,7 @@ export const YEARS = { ordinary: 100, stainless: 500, stone: 800 } as const
 
 /** How much a long church grows and shrinks between winter and summer, mm, if its stone follows 30 °C. */
 const GROWS = { limestone: 8, sandstone: 10, brick: 6, granite: 8, marble: 8, oak: 5, concrete: 10, steel: 12 } as const
-export const movement = (d: BayDesign, length: number) => length * (d.pierCore === 'concrete' || d.pierCore === 'steel' ? GROWS[d.pierCore] : GROWS[d.pierStone]) * 30 / 1000
+export const movement = (d: BayDesign, length: number) => length * (d.pierCore === 'concrete' || d.pierCore === 'steel' ? GROWS[d.pierCore] : GROWS[kinAt(d, 'wall') as keyof typeof GROWS] ?? 8) * 30 / 1000
 
 /** What is borne against what was asked. What is borne in full reads 1.6 or more, clear of the line at 1.5, so that no one goes on thickening for it. */
 const asked = (borne: number, ask: number) => (borne >= ask ? 1.6 : 1.5) * (borne / ask)
@@ -80,6 +81,6 @@ const THROUGH = { cobalt: 0.1, ruby: 0.08, grisaille: 0.35 } as const
 /** What the senses find inside: the middle daylight as a share of the light out of doors, and seconds for a sound to die away. */
 export function senses(d: BayDesign, l: Plan = lay(d)) {
   const g = l.g, air = airOf(l), bays = (air.length + 2 * (l.south - l.corner)) / g.L, high = 2 * g.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78, low = 2 * g.arcHalf * Math.min(0.85, d.windowWidth) * g.arcadeTop * 0.55
-  const glass = 2 * bays * (high + low), skin = air.surface / 1.6, pale = d.pierStone === 'brick' || d.pierStone === 'oak' ? 0.3 : 0.45
+  const glass = 2 * bays * (high + low), skin = air.surface / 1.6, own = quarryAt(d, 'wall'), pale = own ? 0.51 * lightness(own.tone) : d.pierStone === 'brick' || d.pierStone === 'oak' ? 0.3 : 0.45
   return { daylight: (0.7 * THROUGH[d.glass] * (high * 65 + low * 55) / (high + low) * glass) / (skin * (1 - pale * pale)), echo: echoTimes(air)[2], glass }
 }

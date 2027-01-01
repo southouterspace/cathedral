@@ -3,7 +3,10 @@ import * as TSL from 'three/tsl'
 import type { Finish, Part } from '../build/pieces'
 import type { Shape } from '../build/pack'
 import type { BayDesign } from '../model/params'
-import { LAYERS, PARTS, surfaceOf, TONES, toneOf } from '../build/stone'
+import { FIRST_QUARRY, LAYERS, PARTS, surfaceOf, TONES, toneOf } from '../build/stone'
+import { APART, liftOf, meanOf, ROWS, rowsOf, SLANT } from '../masonry/grain'
+import { LIME_TONE } from '../masonry/grained'
+import { QUARRIES, quarry } from '../masonry/quarries'
 import { MATERIALS } from '../structure/materials'
 import { towerLevels, ways } from '../heights/plan'
 import { GH, GW } from './glass'
@@ -14,7 +17,7 @@ import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, attribute, cameraPosition, cos, cross, dot, float, frontFacing, max, min, mix, normalMap, normalView, normalWorld, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, max, min, mix, normalMap, normalView, normalWorld, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
 
 /** The windows and the sky, as everything indoors sees them. */
 export class GlassLight {
@@ -138,7 +141,8 @@ const falling = Fn(() => {
 export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523f' } as const
 
 const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', rush: '#c2a467', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', tin: '#d3d6d8', azure: '#2f4f86' }
-const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[(t === 'milan' ? 'marble' : t) as keyof typeof MATERIALS].tone)
+const rockOf = (t: string) => { const [kind, id, polish] = t.split(' '), q = kind === 'quarry' ? quarry(id) : undefined; return q && { q, polished: !!polish } }
+const toneColour = (t: (typeof TONES)[number]) => { const r = rockOf(t); return r ? new THREE.Color().setRGB(...(meanOf(r.q, r.polished).map(c => c * liftOf(r.q, r.polished)) as [number, number, number]), THREE.LinearSRGBColorSpace) : new THREE.Color(OWN[t] ?? MATERIALS[(t === 'milan' ? 'marble' : t) as keyof typeof MATERIALS].tone) }
 /** Average squared albedo of each surface, for light that has already lost its detail. */
 const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2, voussoir: 0.38, whole: 0.38 }
 
@@ -164,6 +168,22 @@ export class Materials {
   private tiles: N = uniformArray(LAYERS.map(l => 1 / TILE[l]), 'float')
   private means: N = uniformArray(LAYERS.map(l => MEAN[l]), 'float')
   private noise = noiseVolume()
+  private rocks: N = uniformArray(QUARRIES.flatMap(q => [false, true].flatMap(p => { const r = rowsOf(q, p); return Array.from({ length: ROWS }, (_, i) => new THREE.Vector4(...r.slice(i * 4, i * 4 + 4))) })), 'vec4')
+  /** A stone of the library at a point of its block: the same sum as grainOf in masonry/grain.ts, save that what is too far off to be told apart is evened out. */
+  private rock = (tone: N, where: N, mark: N): N => Fn(() => {
+    const out = vec3(1).toVar()
+    If(tone.greaterThanEqual(FIRST_QUARRY), () => {
+      const row = (i: number) => this.rocks.element(tone.sub(FIRST_QUARRY).mul(ROWS).add(i)).toConst(), n = (p: N) => texture3D(this.noise, vec3(...SLANT.map(r => dot(p, vec3(...r)))).div(8), 0).r.mul(2).sub(1)
+      const C = row(0), V = row(1), S = row(2), a = row(3), b = row(4), c = row(5), x = where.add(vec3(...APART).mul(mark)).toConst(), far = cameraPosition.sub(positionWorld).length().mul(0.001).toConst(), near = (size: N) => smoothstep(0.25, 0.7, far.mul(size)).oneMinus()
+      const warp = n(x.mul(0.9)).toConst(), cloud = mix(0.5, smoothstep(-0.3, 0.3, n(x.mul(vec3(a.x, a.x.mul(a.y), a.x)).add(warp.mul(0.6)))), near(a.x))
+      const vein = smoothstep(0, a.w, n(x.mul(a.z).add(warp.mul(1.9))).abs()).oneMinus().mul(smoothstep(-0.25, 0.35, n(x.zxy.mul(a.z).mul(0.37).add(5)))).mul(near(a.z.div(a.w).mul(0.12)))
+      const speck = mix(c.x, smoothstep(b.y, b.y.add(0.16), n(x.zxy.mul(b.x)).add(n(x.mul(b.x).mul(1.73)).mul(0.6))), near(b.x)), pore = smoothstep(0.34, 0.5, n(x.mul(vec3(26, 78, 26)))).mul(near(50)).mul(b.z)
+      const own = mix(mix(mix(c.yzw, C.xyz, cloud.mul(C.w)), V.xyz, vein.mul(V.w)), S.xyz, speck.mul(S.w)).mul(pore.mul(0.6).oneMinus()).mul(b.w)
+      // The mortar between the stones keeps its own colour.
+      out.assign(mix(vec3(LIME_TONE), own, mark.div(0.2).min(1)))
+    }).Else(() => { out.assign(this.tones.element(tone)) })
+    return out
+  })()
   /** The drawing keeps only what lies beyond this plane: dot(n, p) > w. */
   cut: N = uniform(new THREE.Vector4(0, 0, 1, -1e6))
   slab: N = uniform(new THREE.Vector4(0, 0, 1, 1e6))
@@ -179,7 +199,9 @@ export class Materials {
     const { part, layer, tone } = kindOfVertex()
     // A roof always has the sky above it, even where a hall's own curve is only guessed at.
     mat.envNode = part.equal(PARTS.indexOf('roof')).select(this.heaven.mul(0.8), this.daylight.mul(this.gloom.at(positionWorld.add(normalWorldGeometry.mul(0.12)))).mul(part.equal(PARTS.indexOf('stair')).select(float(0.05), float(1))))
-    const at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar()
+    const at = uv().mul(this.tiles.element(layer)), texel = texture(colourStack, at).depth(layer).toVar(), slope = texture(normalStack, at).depth(layer).toVar()
+    // A falling stone keeps the grain it had in the wall.
+    const spot = collapsing ? attribute('place', 'vec4') : null, where = spot ? varying(vec3(positionGeometry.x.mul(spot.z).add(positionGeometry.z.mul(spot.w)).add(spot.x), positionGeometry.y, positionGeometry.z.mul(spot.z).sub(positionGeometry.x.mul(spot.w)).add(spot.y))) : positionWorld
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
@@ -187,15 +209,15 @@ export class Materials {
     const tin = tone.equal(TONES.indexOf('tin')), plain = tin.or(tone.equal(TONES.indexOf('azure'))).or(tone.equal(TONES.indexOf('bronze'))).or(tone.equal(TONES.indexOf('linen'))).or(tone.equal(TONES.indexOf('wax')))
     // Gilding has none either, nor the polished slabs of an altar; only a floor is laid in squares.
     const leaf = tone.equal(TONES.indexOf('gold')), slab = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark'))).and(part.notEqual(PARTS.indexOf('floor'))), smooth = plain.or(leaf).or(slab)
-    const colour = this.marked(smooth.select(slab.select(vec3(0.34), leaf.select(vec3(0.4), vec3(0.5))), texel.rgb.mul(texel.rgb)).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55).toVar()
+    const colour = this.marked(smooth.select(slab.select(vec3(0.34), leaf.select(vec3(0.4), vec3(0.5))), texel.rgb.mul(texel.rgb)).mul(this.rock(tone, where, slope.a)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55).toVar()
     mat.colorNode = colour
     // A lantern in the hand, a little below the eye.
     const beam = cameraPosition.sub(vec3(0, 0.35, 0)).sub(positionWorld), far = beam.length()
     mat.emissiveNode = colour.mul(vec3(1, 0.72, 0.44)).mul(max(dot(normalWorld, beam.div(far)), 0).mul(0.85).add(0.15)).mul(this.lantern.mul(1.2)).div(far.mul(far).mul(0.16).add(1.6))
-    const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
-    mat.roughnessNode = gilt.or(tin).select(float(0.32), slab.select(float(0.26), polished.select(texel.a.mul(0.5), texel.a)))
+    const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark'))), shiny = tone.greaterThanEqual(FIRST_QUARRY).and(tone.sub(FIRST_QUARRY).bitAnd(1).equal(1))
+    mat.roughnessNode = gilt.or(tin).select(float(0.32), slab.select(float(0.26), polished.select(texel.a.mul(0.5), texel.a.mul(shiny.select(float(0.36), float(1))))))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), tin.select(float(0.5), float(0))))
-    mat.normalNode = normalMap(smooth.select(vec3(0.5, 0.5, 1), texture(normalStack, at).depth(layer).rgb))
+    mat.normalNode = normalMap(smooth.select(vec3(0.5, 0.5, 1), slope.rgb))
     if (collapsing) mat.positionNode = falling()
     return mat as THREE.Material
   }
@@ -230,9 +252,9 @@ export class Materials {
   private stills = new Map<string, THREE.MeshStandardMaterial>()
   async still(d: BayDesign, part: Part, finish: Finish) {
     if (finish === 'glass') return new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.3, side: THREE.DoubleSide })
-    const id = surfaceOf(d, part, finish), tone = toneOf(d, part, finish), key = id + tone + (part === 'floor'), hit = this.stills.get(key)
+    const id = surfaceOf(d, part, finish), tone = toneOf(d, part, finish), key = id + tone + (part === 'floor'), rock = rockOf(tone), hit = this.stills.get(key)
     if (hit) return hit
-    const m = new THREE.MeshStandardMaterial({ ...(finish === 'tin' || finish === 'azure' || finish === 'linen' || finish === 'wax' || finish === 'gold' || (part !== 'floor' && (finish === 'marble' || finish === 'dark')) ? {} : await flatSurface(id)), color: toneColour(tone), roughness: finish === 'tin' ? 0.45 : finish === 'gold' ? 0.35 : part !== 'floor' && (finish === 'marble' || finish === 'dark') ? 0.26 : 1, metalness: finish === 'lead' ? 0.35 : finish === 'tin' ? 0.6 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
+    const m = new THREE.MeshStandardMaterial({ ...(finish === 'tin' || finish === 'azure' || finish === 'linen' || finish === 'wax' || finish === 'gold' || (part !== 'floor' && (finish === 'marble' || finish === 'dark')) ? {} : await flatSurface(id, rock && { id: rock.q.id, polished: rock.polished })), color: rock ? 0xffffff : toneColour(tone), roughness: finish === 'tin' ? 0.45 : finish === 'gold' ? 0.35 : part !== 'floor' && (finish === 'marble' || finish === 'dark') ? 0.26 : 1, metalness: finish === 'lead' ? 0.35 : finish === 'tin' ? 0.6 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
     this.stills.set(key, m)
     return m
   }

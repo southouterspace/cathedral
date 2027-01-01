@@ -6,6 +6,7 @@ import type { BayDesign } from '../model/params'
 import type { Plan } from '../model/plan'
 import { LEAD_ROOF, statusOf, used, type Check, type PartId } from './analyse'
 import { MATERIALS, SOILS } from './materials'
+import { rockAt } from '../masonry/quarries'
 import { graded } from '../masonry/strength'
 import { geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
 
@@ -49,7 +50,7 @@ const check = (part: PartId, label: string, safety: number, why: string, close: 
 /** The room below, by the same hand methods as the rest. `press` is how hard the footings press in the bays, and `most` anywhere, in kPa. */
 export function cryptChecks(d: BayDesign, l: Plan, press: number, most: number): Dug {
   const c = l.crypt; if (!c) return { checks: [], ground: Infinity }
-  const stone = graded(MATERIALS[d.pierStone === 'oak' ? 'limestone' : d.pierStone], d.masonry), { load, vault, columns } = carried(c, d, stone), k = SIDEWAYS[d.soil], soil = SOILS[d.soil], deep = -c.floor
+  const stone = graded(rockAt(d, 'wall'), d.masonry), { load, vault, columns } = carried(c, d, stone), k = SIDEWAYS[d.soil], soil = SOILS[d.soil], deep = -c.floor
   const t = c.kind === 'hall' ? l.g.a + 0.15 - c.half : WALL, springs = Math.max(0.3, vault.spring - c.floor), piles = d.foundation !== 'footings', left = d.chapels?.footings === 'shallow' && !piles
   const wall = bank(t, deep, k, vault, springs, stone.density), worst = Math.min(vault.safety, wall, columns), room = c.kind === 'ring' ? 'galleries' : 'crypt'
   const names: [number, string, string, string][] = [
@@ -96,7 +97,7 @@ function cutIn(fit: Fit, long: number, thick: number) {
  */
 export function chapelCheck(d: BayDesign, l: Plan): Check | null {
   if (!d.chapels || !l.chapels || l.straight < 0.05) return null
-  const T = 0.85, stone = graded(MATERIALS[d.pierStone === 'oak' ? 'limestone' : d.pierStone], d.masonry, T), R = l.chapelR, S = l.straight + 0.05, tall = l.g.arcadeTop + 0.1
+  const T = 0.85, stone = graded(rockAt(d, 'wall'), d.masonry, T), R = l.chapelR, S = l.straight + 0.05, tall = l.g.arcadeTop + 0.1
   const all = Array.from({ length: l.sides }, (_, i) => cutIn(fitOf(d.chapels!, i + 1), bare(l), T)).flat().map(h => {
     // The wall itself, half a vault of 0.18 m with its ribs, and half the roof.
     const N = (T * (tall - h.foot) * stone.density * G + R * 1.9 * 0.2 * stone.density * G + LEAD_ROOF * R) * S, gone = h.wide * h.deep, area = S * T - gone, mid = (S * T * T / 2 - gone * (T - h.deep / 2)) / area, off = Math.abs(T / 2 - mid)

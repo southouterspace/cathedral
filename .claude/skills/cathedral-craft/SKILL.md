@@ -29,6 +29,9 @@ npx vite-node tools/craft.ts -- church.json see '{"from":[0,1.7,40],"to":[0,20,0
 npx vite-node tools/craft.ts -- church.json look '{"tool":"glass"}'                # every window and what it tells, and the library. Also "saints" and "mosaic"
 npx vite-node tools/craft.ts -- church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
 npx vite-node tools/craft.ts -- church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
+npx vite-node tools/craft.ts -- church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
+npx vite-node tools/craft.ts -- church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
+npx vite-node tools/craft.ts -- church.json walk 'nave 9'                          # one stop, with every text and source
 ```
 
 | Step | What it does |
@@ -39,6 +42,7 @@ npx vite-node tools/craft.ts -- church.json teaches                             
 | `{"tool","action":"draw","line","to"}` | Moves a line of the geometry to one of its `rests`, or to a number. What hangs from it follows |
 | `{"tool","action":"aim","measure","fact","to","times"}` | Changes one measure until a fact is that number, or that many times another: `"fact":"lengthMetres","to":6,"times":"insideWidthMetres"` |
 | `{"tool","action":"place","at","what","with"}` | Puts subjects in a window, a saint in a niche, or mosaic on a surface. `what` may be a list for a window, from the ground up |
+| `{"tool":"story","action":"lay","course","with"}` | Lays a whole course: `nave`, `choir`, `walls`, `altar`, or `whole` for all four |
 | `{"tool","action":"clear","at"}` | Gives the place back what it holds by custom |
 | `{"tool","action":"mend","keep":[…]}` | Finds the least thickening that makes everything stand, and leaves `keep` alone |
 
@@ -76,6 +80,17 @@ Settle the stone first: bays decide how many windows there are.
 
 A meaning is given only with its source. Where `meaning` finds nothing, say that the sources are silent.
 
+## Teach the whole story
+
+For a church that leads someone from Genesis to Jesus as they walk from the west door to the altar.
+
+1. Ask `walk` first. Its findings are about teaching, not about stone, and have margins of their own. The limits are our own measures. `look '{"tool":"story"}'` gives the courses, and the sources behind their rules.
+2. Shape the windows for the story before you lay it. One broad light to a window (`lights: 1`) gives three or four great pictures, readable from the middle of the nave. Four narrow lights give forty small rounds, of which three tell anything. 37 pairs in windows of three need 13 bays, which is `naveBays: 13`.
+3. Lay `whole`. The nave has each promise facing its answer, in the order of Scripture. The answers therefore cannot be in the order of the Gospel, so the walls above the arches tell the life of Christ straight through, and the choir has the days from Palm Sunday to Pentecost, and the Mass.
+4. Then change what this church asks for, place by place, and ask `walk` again after each round.
+5. Look at a bay from the middle of the nave at the height of a person's eye. What cannot be told there teaches nobody.
+6. Israel is spoken of with respect: fulfilled does not mean thrown away (Romans 11). Keep to the words in `src/model/story.ts`, which have been checked.
+
 ## Build a new tool
 
 Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix search by hand. Compose them.
@@ -94,6 +109,7 @@ Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix sear
 | What it may be made of, with sources | `matter` on the tool |
 | Choices side by side | `weigh`, which every tool has once it has `judge` and `facts` |
 | Places that hold things from a library | `places` on the tool: spots, shelf, put, clear. `furnish.ts` has three |
+| A whole course of things laid by one rule | `courses` on the tool, and the step `lay`. `journey.ts` has five |
 | All of it, for people and agents alike | `defineTool`, then `createWorkshop({ tools, start })` |
 
 1. Write the measures first. `period` is what builders did and needs a source; `hard` is where the shape stops making sense; `idle` says when a measure has no effect.
