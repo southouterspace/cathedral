@@ -1,3 +1,4 @@
+import { platformOf } from '../sanctuary/place'
 import type { P2 } from '../build/mesh'
 import type { Stretch } from '../heights/walk'
 import type { BayDesign, Dims } from '../model/params'
@@ -108,7 +109,7 @@ function ring(d: BayDesign, l: Lay): Crypt | string {
 }
 
 function shrine(d: BayDesign, l: Lay): Crypt | string {
-  const { g, corner, east } = l, n = Math.max(0, Math.round(d.altarSteps)), zA = -east + g.a * 0.12, inner = Math.min(3.1, g.a * 0.42) + Math.max(0, n - 1) * 0.42 + 0.35, well = 0.95, T = 0.2
+  const { g, corner, east } = l, { z: zA, foot } = platformOf(d, east, g.a), inner = foot.half + 0.35, well = 0.95, T = 0.2
   const floor = -2.7, steps = 15, run = steps * GOING, z0 = zA + 1.1, z1 = z0 + run, half = 1.6, stalls = d.stalls === 'yes' && l.choir > 1 ? -(corner + (l.choir - 1) * g.L - 0.4) - 0.5 : -(g.a + 1.5)
   if (inner + T + well + T > g.a - g.D * 0.75) return 'The choir is too narrow for stairs on both sides of the altar steps.'
   if (z1 > stalls) return 'The choir is too short for stairs down beside the altar.'

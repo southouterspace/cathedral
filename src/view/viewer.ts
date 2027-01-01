@@ -345,7 +345,7 @@ export class Viewer {
   /** Brings the eye to where the light can be judged. */
   seekLight(where: 'nave' | 'vault' | 'altar' | 'aisle' | 'front' | 'east') {
     const s = this.bay; if (!s || s.scope !== 'church' || this.view !== 'model') return
-    const l = s.plan, g = l.g, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), [from, to] = { nave: [V(0, 2.2, l.west - 2.5), V(0, g.H * 0.36, l.west - 26)], vault: [V(0, 1.7, l.corner + g.L * 1.5), V(0, g.H * 0.8, l.corner + g.L * 1.5 - 9)], altar: [V(0, 2.2, -l.corner), V(0, 4.5, altarZ(l))], aisle: [V(g.a + g.A / 2, 1.8, l.west - g.L * 1.4), V(g.a + g.A / 2, 4.2, l.west - g.L * 1.4 - 14)], front: [V(l.towerOut * 1.5, 3.2, l.west + l.towerTop * 1.35), V(0, l.towerTop * 0.52, l.west)], east: [V(l.round * 0.9, 5, -l.round - 42), V(0, g.H * 0.62, -l.east)] }[where]
+    const l = s.plan, g = l.g, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), [from, to] = { nave: [V(0, 2.2, l.west - 2.5), V(0, g.H * 0.36, l.west - 26)], vault: [V(0, 1.7, l.corner + g.L * 1.5), V(0, g.H * 0.8, l.corner + g.L * 1.5 - 9)], altar: [V(0, 2.2, -l.corner), V(0, 4.5, altarZ(s))], aisle: [V(g.a + g.A / 2, 1.8, l.west - g.L * 1.4), V(g.a + g.A / 2, 4.2, l.west - g.L * 1.4 - 14)], front: [V(l.towerOut * 1.5, 3.2, l.west + l.towerTop * 1.35), V(0, l.towerTop * 0.52, l.west)], east: [V(l.round * 0.9, 5, -l.round - 42), V(0, g.H * 0.62, -l.east)] }[where]
     this.orbit.target.copy(to); this.persp.position.copy(from); this.orbit.update(); this.closeup = indoors(s, from.x, from.y, from.z); this.mood(); this.invalidate(4)
   }
 
@@ -942,7 +942,7 @@ export class Viewer {
   /** Puts the walker at a place on the floor, facing the altar, with the eyes of someone who sits or who stands. */
   sitAt(x: number, z: number, sitting: boolean) {
     const s = this.bay; if (!s || s.scope !== 'church') return; this.lead(null)
-    this.settled = true; this.dark = false; this.foot = floorAt(s, x, z); this.pos.set(x, this.foot + (sitting ? 1.2 : EYE), z); this.vel.set(0, 0, 0); this.yaw = Math.atan2(x, z - altarOf(s.plan)); this.pitch = 0.1; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
+    this.settled = true; this.dark = false; this.foot = floorAt(s, x, z); this.pos.set(x, this.foot + (sitting ? 1.2 : EYE), z); this.vel.set(0, 0, 0); this.yaw = Math.atan2(x, z - altarOf(s.plan, this.design)); this.pitch = 0.1; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
   }
   private deep = false
   /** In a crypt, and not merely on low ground. */

@@ -1,3 +1,4 @@
+import type { SanctuaryDesign } from '../sanctuary/design'
 import type { SeatingDesign } from '../seating/design'
 import type { Stages } from '../belfry/stage'
 import type { ChapelsDesign } from '../chapels/design'
@@ -22,6 +23,8 @@ export interface BayDesign {
   chapels?: ChapelsDesign
   /** Where the people and the clergy sit. It is kept beside the design and joins it to be built. */
   seating?: SeatingDesign
+  /** The altar and what stands round it. Kept beside the design, and joined to it only to be built. */
+  sanctuary?: SanctuaryDesign
   /** The bell stage and the tops of the west towers. Left out, they are of the plain kind. */
   stage?: Stages
   /** True where the ground is shaped, so that the church stands on a platform and brings no paving of its own beyond its doors. */

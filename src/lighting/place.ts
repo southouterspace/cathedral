@@ -21,7 +21,7 @@ export interface Lamp {
   hook?: number
 }
 /** What the lights need to know of the church about them. A packed shape and a built church both have it. */
-export interface Church { scope: string; plan: Plan; niches: Niche[]; fitted: { steps: Step[] }; site?: { outside(x: number, z: number): boolean; height(x: number, z: number): number } }
+export interface Church { scope: string; plan: Plan; niches: Niche[]; fitted: { steps: Step[]; altar?: number }; site?: { outside(x: number, z: number): boolean; height(x: number, z: number): number } }
 
 const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -31,7 +31,8 @@ export function footAt(s: Church, x: number, z: number) {
   if (s.site?.outside(x, z)) return s.site.height(x, z)
   return s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && (!p.r || Math.hypot(x, z + s.plan.east) < p.r) ? Math.max(h, p.y) : h), 0)
 }
-export const altarZ = (l: Plan) => -l.east + l.g.a * 0.12
+/** Where the high altar stands, which whoever designs the sanctuary may move. */
+export const altarZ = (s: Church) => s.fitted.altar ?? -s.plan.east + s.plan.g.a * 0.12
 
 interface Spot { at: V3; to: V3; /** 1 or -1 on the two sides of the church, so that a pair turns alike. */ hand: number; /** Counts bays, for lights that are set only at some. */ bay: number; name: string; hook?: number }
 
@@ -58,7 +59,7 @@ function spots(q: Group, d: BayDesign, s: Church): Spot[] {
     case 'lanterns': for (const a of arms.filter(a => a.name === 'nave')) for (const v of bays(a)) { const y = Math.max(3.2, Math.min(g.capital * 0.82, 6)); for (const [j, u] of (rows === 1 ? [0] : fan(rows, g.a * 1.05)).entries()) out.push({ at: [u, y, v.t], to: [u, 0, v.t], hand: u >= 0 ? 1 : -1, bay: v.i, hook: g.spring + vaultY(g.a, v.b, g.vaultRise, u, 0), name: `${v.i + 1} ${j}` }) } break
     case 'aisleLanterns': each((a, t, b, i, k) => { if (i === 0 && (a.name === 'south' || a.name === 'north')) return; for (const [j, o] of fan(rows, b).entries()) { const u = g.a + g.A * 0.5; out.push({ at: a.put(k * u, Math.max(2.8, Math.min(g.capital * 0.62, 4.4)), t + o), to: a.put(k * u, 0, t + o), hand: k, bay: i, hook: g.aisleTop - 0.5, name: `${a.name} ${i + 1} ${k} ${j}` }) } }); break
     case 'choir': each((a, t, b, i, k) => { if (i === 0 || i >= a.n) return; for (const [j, o] of fan(rows, b).entries()) out.push({ at: a.put(k * wall, g.arcadeTop + 0.5, t + o), to: a.put(-k * (g.a - R - 1.4), 1.2, t + o), hand: k, bay: i, name: `${i + 1} ${k} ${j}` }) }, ['choir']); break
-    case 'altar': { const z = altarZ(l), t = Math.max(-z - Math.max(7, g.L * 1.1), g.a); for (const k of both) for (const [j, o] of fan(rows, 1.6).entries()) out.push({ at: [k * wall, ledge, -t + o], to: [o * 0.9, foot(0, z) + 1.25, z + 0.7], hand: k, bay: 0, name: `${k} ${j}` }); break }
+    case 'altar': { const z = altarZ(s), t = Math.max(-z - Math.max(7, g.L * 1.1), g.a); for (const k of both) for (const [j, o] of fan(rows, 1.6).entries()) out.push({ at: [k * wall, ledge, -t + o], to: [o * 0.9, foot(0, z) + 1.25, z + 0.7], hand: k, bay: 0, name: `${k} ${j}` }); break }
     case 'crucifix': { if (d.choirScreen === 'open') break; const yR = d.choirScreen === 'screen' ? Math.min(5.2, g.capital * 0.72) : Math.min(g.arcadeTop * 0.92, g.capital * 1.25), big = Math.min(6.4, (g.spring - yR) * 0.62); for (const k of both) out.push({ at: [k * (g.a - R * d.crossingPier - 0.5), g.triTop, g.a - R * d.crossingPier - 0.5], to: [0, yR + big * 0.58, -g.a - 0.1], hand: k, bay: 0, name: `${k}` }); break }
     case 'statues': for (const [i, n] of s.niches.entries()) { if (!['altar', 'great', 'relief', 'bust', 'mary', 'john'].includes(n.role) || Math.abs(n.z) > Math.max(l.west, l.far) || n.y > g.arcadeTop) continue; const f: V3 = [Math.cos(n.turn), 0, -Math.sin(n.turn)], far = 0.9 + n.height * 0.45; out.push({ at: [n.x + f[0] * far, n.y + n.height * 1.25 + 0.7, n.z + f[2] * far], to: [n.x, n.y + n.height * 0.68, n.z], hand: 1, bay: 0, name: `${i}` }) } break
 

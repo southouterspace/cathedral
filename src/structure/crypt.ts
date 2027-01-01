@@ -72,8 +72,8 @@ export function cryptChecks(d: BayDesign, l: Plan, press: number, most: number):
 
 /** What the vaults and columns of a crypt carry. */
 export function carried(c: Crypt, d: BayDesign, stone: { density: number; strength: number }) {
-  const spring = c.ring ? c.ring.spring : c.kind === 'hall' ? c.floor + (c.crown - c.floor) * 0.66 : c.floor + 1.3, half = c.wide / 2, cover = c.raise - c.crown, steps = Math.round(d.altarSteps) * 0.17 * stone.density * G
-  const v = vaultStrip({ half, rise: c.crown - spring, t: Math.min(cover - 0.1, Math.max(0.25, half * 0.14)), cover, density: stone.density, on: x => CROWD + (c.ring ? 0 : steps + (Math.abs(x) < 0.55 ? ALTAR : 0)) })
+  const spring = c.ring ? c.ring.spring : c.kind === 'hall' ? c.floor + (c.crown - c.floor) * 0.66 : c.floor + 1.3, half = c.wide / 2, cover = c.raise - c.crown, steps = Math.round(d.altarSteps) * (d.sanctuary?.rise ?? 0.17) * stone.density * G, table = (d.sanctuary?.deep ?? 1.1) / 2
+  const v = vaultStrip({ half, rise: c.crown - spring, t: Math.min(cover - 0.1, Math.max(0.25, half * 0.14)), cover, density: stone.density, on: x => CROWD + (c.ring ? 0 : steps + (Math.abs(x) < table ? ALTAR : 0)) })
   if (c.kind !== 'hall') return { vault: { ...v, spring }, load: 0, columns: Infinity }
   // Each column takes a whole vault, and half of the altar where that stands over it.
   const area = Math.PI * c.r ** 2, tall = spring - c.floor, load = v.load * c.long + area * tall * stone.density * G

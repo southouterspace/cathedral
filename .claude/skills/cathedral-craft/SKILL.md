@@ -34,6 +34,7 @@ bun tools/craft.ts church.json trace 'west rose' rose.png             # the same
 bun tools/craft.ts church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
 bun tools/craft.ts church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
 bun tools/craft.ts church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
+bun tools/craft.ts church.json look '{"tool":"sanctuary"}'            # the altar and what stands round it, and whether Mass can be said there. Steps and candles are altarSteps and altarCandles in the tool church
 bun tools/craft.ts church.json walk 'nave 9'                          # one stop, with every text and source
 ```
 
