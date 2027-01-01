@@ -74,8 +74,8 @@ class Electric {
           })
         })
       })
-      const inside = this.indoors(q).toConst()
-      E.addAssign(inside.greaterThan(0.5).select(this.field(p, n, this.insideAt, this.insideN, int(0)), this.field(p, n, this.outsideAt, this.outsideN, int(this.outsideFrom)).mul(smoothstep(60, 40, p.y))))
+      const inside = this.indoors(q).toConst(), low = this.outsideAt.xyz, high = low.add(this.outsideN.mul(this.outsideAt.w)), over = max(low.sub(q), q.sub(high)).max(0), far = over.x.max(over.z).toConst() // Past the last box of air there is none of this light, not the last box's for ever.
+      E.addAssign(inside.greaterThan(0.5).select(this.field(p, n, this.insideAt, this.insideN, int(0)), this.field(p, n, this.outsideAt, this.outsideN, int(this.outsideFrom)).mul(smoothstep(60, 40, p.y)).mul(smoothstep(12, 0, far))))
     })
     return E
   })
