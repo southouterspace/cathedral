@@ -28,7 +28,7 @@ export const KNOBS: Knob[] = [
   { key: 'ribDepth', step: 0.05, most: 2.2, dear: 0.7, helps: ['vault'] },
   { key: 'webThickness', step: 0.05, most: 1.8, dear: 1, helps: ['vault'] },
   { key: 'rebar', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire'] },
-  { key: 'squeeze', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire'] },
+  { key: 'squeeze', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire', 'aisle'] },
 ]
 
 export interface Repair { design: BayDesign; analysis: Analysis; changed: (keyof BayDesign)[]; sound: boolean }
@@ -60,9 +60,11 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
     while (weak('crypt') && design.chapels.crypt === 'hall' && design.chapels.column < COLUMNS.most - 1e-6) { const was = design, before = left; turn({ column: Math.min(COLUMNS.most, Number((design.chapels.column + COLUMNS.step).toFixed(2))) }); if (left >= before) { take(was); break } }
     while (weak('niche') && design.chapels.statues === 'cut' && design.chapels.depth > 0.25) turn({ depth: Math.max(0.25, Number((design.chapels.depth - 0.05).toFixed(2))) })
   }
+  // A waved wall leans by the difference between its two waves, so the top is drawn in towards the foot.
+  while ((analysis.checks.find(c => c.part === 'aisle')?.safety ?? 9) < TARGET && Math.abs(design.waveTop - design.waveFoot) > 0.05) take({ ...design, waveTop: Number((design.waveTop - Math.sign(design.waveTop - design.waveFoot) * 0.1).toFixed(2)) })
   const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
   for (let turn = 0; turn < 26 && left > 0; turn++) {
-    const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), barred = [design.pierCore, design.vaultCore, design.buttressCore, design.towerCore, design.flyerCore], use = KNOBS.filter(k => k.helps.some(p => weak.has(p)) && (k.key !== 'rebar' || barred.some(c => c !== 'solid' && c !== 'tendons')) && (k.key !== 'squeeze' || barred.includes('tendons')))
+    const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), barred = [design.pierCore, design.vaultCore, design.buttressCore, design.towerCore, design.flyerCore, design.waveCore], use = KNOBS.filter(k => k.helps.some(p => weak.has(p)) && (k.key !== 'rebar' || barred.some(c => c !== 'solid' && c !== 'tendons')) && (k.key !== 'squeeze' || barred.includes('tendons')))
     // A part that is nowhere near standing shows no gain from a small change, so larger ones are tried as well.
     const hopeless = analysis.checks.some(c => c.safety < 0.3)
     let best: { d: BayDesign; gain: number; worth: number } | null = null

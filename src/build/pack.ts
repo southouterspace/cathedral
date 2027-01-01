@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BayDesign, Dims } from '../model/params'
 import type { Plan } from '../model/plan'
+import { coreIn } from '../model/shaft'
 import { upper, type Upper } from '../heights/walk'
 import type { Traces } from './bay'
 import { onChoir } from '../chapels/crypt'
@@ -11,6 +12,7 @@ import type { Part } from './pieces'
 import type { StoryWindow } from '../model/windows'
 import type { TraceryPlan } from './shapes'
 import type { Site } from '../land/site'
+import { wavedBays, type Wave } from '../wave/wave'
 import { baseOf } from './names'
 import { kindOf, partOfKind } from './stone'
 
@@ -31,6 +33,9 @@ export interface Shape {
   windows: Record<string, TraceryPlan>
   sheets: Record<string, Sheet>
   traces: Traces
+  wave: Wave | null
+  /** Bays with waved walls in each arm. */
+  waved: { nave: number; choir: number; transept: number }
   niches: Niche[]
   /** Where each bell lies within the belfry's one mesh, and how it swings. */
   bells?: SwungBell[]
@@ -97,7 +102,7 @@ export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: scope === 'church' ? allWays(d, b.plan) : undefined }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, wave: b.wave, waved: wavedBays(d, b.plan), niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: scope === 'church' ? allWays(d, b.plan) : undefined }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)
@@ -117,7 +122,7 @@ export function packDouble(d: BayDesign, scope: Scope, bays: number): Double {
       if (q.finish === 'glass') { const s = sheets[q.pane!], code = paneCode(s, 0), turn = ((q.turn ?? 0) + (p.pane ?? i)) % s.count; into(glass, here, { g: q.geometry, kind: code + turn, at: place }) }
       else if (!(q.finish === 'dressed' && name in { frame: 1, panel: 1, aisle: 1, 'corner panel': 1, 'apse panel': 1, 'tower panel': 1, centre: 1, 'corner centre': 1 }) && q.part !== 'buttress' && q.part !== 'flyer' && q.part !== 'spire') into(stone, here, { g: q.geometry, kind: kindOf(mine, q.part, q.finish), at: place })
     }
-    if (name === 'frame') { const drum = new THREE.CylinderGeometry(g.D * 0.55, g.D * 0.55, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(mine, 'pier', 'dressed'), at: place }) }
+    if (name === 'frame') { const core = coreIn(mine), drum = new THREE.CylinderGeometry(core.top * 1.1, core.foot * 1.1, g.capital, 8, 1, true).translate(g.a, g.capital / 2, 0); into(stone, here, { g: drum, kind: kindOf(mine, 'pier', 'dressed'), at: place }) }
   })
   return { stone: [...stone.values()].map(merge), glass: [...glass.values()].map(merge), ground: under(all, b.box, b.plan, scope) }
 }

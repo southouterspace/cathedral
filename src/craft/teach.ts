@@ -1,3 +1,4 @@
+import { readTracery } from '../tracery/design'
 import { LEAF } from '../model/glazing'
 import { derive } from '../model/params'
 import { piers } from '../model/plan'
@@ -23,7 +24,7 @@ export function teaches(w: Work) {
   const whole = pairs.filter(x => x.a.length && x.b.length), half = pairs.filter(x => !!x.a.length !== !!x.b.length), none = pairs.filter(x => !x.a.length && !x.b.length)
   const all = standingIn(w), who = [...new Set(all.map(s => s.who))].filter(x => x !== 'none'), name = (id: string) => STATUES.find(s => s.id === id)?.name ?? id
   const d = w.design, g = derive(d), l = r.b.plan, tens = [...at].filter(([, x]) => x.length > 3)
-  const counts: [string, number][] = [['free piers round the choir', piers(d, l).filter(p => p[1] < 1 - l.corner && Math.abs(p[0]) < l.g.a + 0.1).length], ['sides of the apse', l.sides], ['chapels round the apse', l.chapels ? l.sides : 0], ['petals of the west rose', d.rosePetals], ['west doors', 3], ['steps to the altar', d.altarSteps], ['candles on the altar', d.altarCandles], ['shafts on a pier', d.pierShafts], ['kings over the doors', d.kings], ['bells', w.belfry.count]]
+  const counts: [string, number][] = [['free piers round the choir', piers(d, l).filter(p => p[1] < 1 - l.corner && Math.abs(p[0]) < l.g.a + 0.1).length], ['sides of the apse', l.sides], ['chapels round the apse', l.chapels ? l.sides : 0], ['petals of the west rose', readTracery(d.roseWest)?.n ?? d.rosePetals], ['west doors', 3], ['steps to the altar', d.altarSteps], ['candles on the altar', d.altarCandles], ['shafts on a pier', d.pierShafts], ['kings over the doors', d.kings], ['bells', w.belfry.count]]
   return {
     glass: {
       told: whole.map(x => ({ promise: x.p.type.title, fulfilment: x.p.fulfilment.title, at: x.at, stand: x.how, drawnBy: `${x.p.parallel.who} (${x.p.parallel.source})` })),

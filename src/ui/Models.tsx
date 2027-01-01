@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { archPoints, foil, planTracery } from '../build/shapes'
+import { flag } from '../flags'
 import type { BayDesign } from '../model/params'
+import { coreIn, cutAt, radiusAt } from '../model/shaft'
+import { PIED } from '../model/params'
 import type { P2 } from '../build/mesh'
 import type { Analysis } from '../structure/analyse'
 import type { Section } from './controls'
@@ -15,7 +18,8 @@ const arch = (half: number, foot: number, spring: number, ratio: number, c = 0) 
 function Picture({ section, d }: { section: Section; d: BayDesign }) {
   if (section === 'pier') {
     const R = d.pierDiameter / 2, r = Math.min(d.shaftDiameter / 2, R * 0.45), k = 19 / (R + r * 1.35 + 0.1), count = Math.round(d.pierShafts)
-    return <g><circle className="stone" r={R * k} />{Array.from({ length: count }, (_, i) => { const a = (i / count) * Math.PI * 2, q = (R + r * 0.35) * k; return <circle key={i} className="stone" cx={n(Math.cos(a) * q)} cy={n(Math.sin(a) * q)} r={n(r * k)} /> })}</g>
+    const core = coreIn(d), ring = (t: number) => line(Array.from({ length: 240 }, (_, i): P2 => { const a = (i / 240) * Math.PI * 2, q = ((radiusAt(core, t) - cutAt(core, t, a)) / PIED) * k; return [Math.cos(a) * q, Math.sin(a) * q] }))
+    return <g><path className="stone" d={ring(0)} />{core.top < core.foot && <path className="stone" d={ring(1)} />}{Array.from({ length: count }, (_, i) => { const a = (i / count) * Math.PI * 2, q = (R + r * 0.35) * k; return <circle key={i} className="stone" cx={n(Math.cos(a) * q)} cy={n(Math.sin(a) * q)} r={n(r * k)} /> })}</g>
   }
   if (section === 'window') {
     const ratio = Math.max(1, d.windowRise), half = Math.min(13, 32 / (1.2 + ratio)), t = planTracery(half, -20, 20 - half * ratio, ratio, d.lights, d.foils, (0.11 + 0.17 * d.tracery) * half / 1.9)
@@ -30,13 +34,18 @@ function Picture({ section, d }: { section: Section; d: BayDesign }) {
     return <g><rect className="stone" x={-20} y={-19} width={5} height={39} /><path className="stone" d={`M10 20V${c ? n(-at[c - 1] + 5) : 0}L13.5 ${c ? n(-at[c - 1] - 3) : -8}L17 ${c ? n(-at[c - 1] + 5) : 0}V20Z`} />
       {at.map((y, i) => <path key={i} className="stone" d={`M-15 ${n(-y - 4)}L10 ${n(-y + 6)}V${n(-y + 13)}Q-1 ${n(-y - 1)} -15 ${n(-y - 0.5)}Z`} />)}</g>
   }
+  if (section === 'waves') {
+    // Seen from above and a little in front, with the head of the wall behind its foot.
+    const run = (size: number, y: number) => Array.from({ length: 41 }, (_, i): P2 => [-20 + i, y - size * 2.6 * (1 - Math.cos((i / 40) * 4 * Math.PI * d.waveCount)) / 2]), foot = run(d.waveFoot, -10), top = run(d.waveTop, 14)
+    return <g><path className="stone" d={line([...foot, ...[...top].reverse()])} />{[0, 5, 10, 15, 20, 25, 30, 35, 40].map(i => <path key={i} className="rib" d={line([foot[i], top[i]], false)} />)}</g>
+  }
   const ratio = section === 'vault' ? d.vaultRise : d.arcadeRise, half = Math.min(15, 32 / Math.max(1.4, ratio)), foot = -17, spring = 17 - half * ratio
   return <g><path className="stone" d={arch(half + 3, foot, spring, ratio)} /><path className="dark" d={arch(half, foot, spring, ratio)} />{section === 'vault' && <path className="rib" d={line(foil(0, spring + half * ratio, 1.6, 4))} />}</g>
 }
 
 /** Shapes to begin from, each shown as it would look here, with what it would do to the margin before it is chosen. */
 export function Models({ section, design, now, judge, onChoose }: { section: Section; design: BayDesign; now: Analysis; judge: (p: Partial<BayDesign>) => Analysis; onChoose: (p: Partial<BayDesign>) => void }) {
-  const list = MODELS[section], [tried, setTried] = useState<{ m: Model; a: Analysis } | null>(null)
+  const list = MODELS[section]?.filter(x => !x.flag || flag(x.flag)), [tried, setTried] = useState<{ m: Model; a: Analysis } | null>(null)
   if (!list) return null
   const look = (m: Model) => setTried({ m, a: judge(m.patch) }), here = list.find(m => chosen(m, design)), m = tried?.m ?? here
   return <div className="models" onPointerLeave={() => setTried(null)}>

@@ -1,3 +1,4 @@
+import { coreIn, meanArea } from '../model/shaft'
 import { barOf, highWindow } from '../build/bay'
 import type { P2 } from '../build/mesh'
 import { planTracery } from '../build/shapes'
@@ -54,9 +55,10 @@ export interface Lot { id: string; name: string; stones: number; /** Metres: alo
 /** The stones of one bay on one side, with its pier and its flyers. Counted from the measures, not stone by stone, and for solid parts without waste. */
 export function billOf(d: BayDesign, m: MasonryDesign): { lots: Lot[]; stones: number; volume: number; tonnes: number; heaviest: Lot; courses: number } {
   const g = derive(d), lots: Lot[] = [], kg = (s: StonePlace) => rockAt({ ...d, masonry: m }, s).density, pier = kg('pier'), add = (id: string, name: string, stones: number, size: [number, number, number], density: number, volume = stones * size[0] * size[1] * size[2]) => { if (stones > 0) lots.push({ id, name, stones: Math.round(stones), size, heaviest: size[0] * size[1] * size[2] * density, volume }) }
-  const rows = Math.max(1, Math.round(g.capital / m.drum)), c = pierCourse(g.D, m), disc = (Math.PI / 4) * g.D ** 2, faced = c.n === 1 ? disc : disc - Math.PI * (g.D / 2 - c.ring) ** 2
-  const along = c.n === 1 ? g.D : (Math.PI * g.D) / c.n
-  add('pier', c.n === 1 ? 'Pier drums' : 'Pier, facing stones', rows * c.n, [along, g.capital / rows, c.n === 1 ? g.D : c.ring], pier, faced * g.capital)
+  // A pier that tapers keeps the same number of stones in each course. The greatest is measured where it is widest.
+  const shape = coreIn(d), D = 2 * Math.max(shape.foot, shape.top), rows = Math.max(1, Math.round(g.capital / m.drum)), c = pierCourse(D, m), disc = meanArea(shape), faced = c.n === 1 ? disc : disc - Math.PI * ((shape.foot + shape.top) / 2 - c.ring) ** 2
+  const along = c.n === 1 ? D : (Math.PI * D) / c.n
+  add('pier', c.n === 1 ? 'Pier drums' : 'Pier, facing stones', rows * c.n, [along, g.capital / rows, c.n === 1 ? D : c.ring], pier, faced * g.capital)
   if (c.n > 1 && m.heart === 'solid') add('core', 'Pier, heart stones', rows * Math.max(1, Math.round((disc - faced) / 0.5)), [0.7, g.capital / rows, 0.7], pier, (disc - faced) * g.capital)
   const ns = Math.round(d.pierShafts), sd = Math.min(metres(d.shaftDiameter), g.D * 0.45)
   if (ns) { const one = m.shafts === 'monolith' ? Math.max(1, Math.round(g.capital / 3)) : rows; add('shafts', m.shafts === 'monolith' ? 'Shafts set on end' : 'Shafts, in courses', ns * one, [sd, g.capital / one, sd], kg('shaft'), ns * (Math.PI / 4) * sd * sd * g.capital) }

@@ -24,18 +24,21 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   spire: { spire: 0, roof: 1.2, vault: 1.5, window: 1.7 },
   fleche: { spire: 0, roof: 0.7, vault: 1 },
   // The vaults of a crypt take the floor with them and what stands on it. The church stands on its own piers.
-  crypt: { crypt: 0, floor: 0.35, fitting: 0.4, figure: 0.4 },
-  footing: { crypt: 0, floor: 0.2, fitting: 0.3, figure: 0.3, pier: 0.5, arcade: 0.8, triforium: 1, wall: 1.1, window: 1.2, vault: 1.2, aisle: 1, flyer: 1.3, roof: 1.6 },
+  crypt: { crypt: 0, floor: 0.35, fitting: 0.4, figure: 0.4, seat: 0.4 },
+  footing: { crypt: 0, floor: 0.2, fitting: 0.3, figure: 0.3, seat: 0.3, pier: 0.5, arcade: 0.8, triforium: 1, wall: 1.1, window: 1.2, vault: 1.2, aisle: 1, flyer: 1.3, roof: 1.6 },
   niche: { chapel: 0, roof: 0.9 },
+  // A waved wall that leans too far goes down with the vault beside it, and the church stands on.
+  aisle: { aisle: 0, window: 0.15 },
   ground: { pier: 0, arcade: 0.3, buttress: 0.5, triforium: 0.5, wall: 0.6, window: 0.7, vault: 0.7, aisle: 0.8, flyer: 0.6, roof: 1.1 },
 }
 /** The sets that belong to one place only, and what brings them down. Everything else is brought down wherever it stands. */
 const FRONTS: PartId[] = ['tower', 'spire']
 /** What stands over a crypt goes only where the ground opens under it. */
-const OVER = ['crypt', 'fittings'], DIGS: PartId[] = ['crypt', 'footing']
+const OVER = ['crypt', 'fittings', 'clergy'], DIGS: PartId[] = ['crypt', 'footing']
 const falls = (cause: PartId, part: Part, set: string) => {
   if (OVER.includes(set)) return DIGS.includes(cause) ? ORDER[cause][part] ?? 0.3 : undefined
   if (cause === 'crypt' || (cause === 'niche' && set !== 'apse')) return undefined
+  if (cause === 'aisle' && set !== 'aisle') return undefined
   const front = set === 'west front', middle = set === 'crossing'
   if (front && !FRONTS.includes(cause)) return undefined
   // The needle over the crossing goes down with the crossing, and with nothing else.
@@ -122,6 +125,8 @@ export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string,
   if (belfry && scope === 'church' && FRONTS.includes(cause)) groups.belfry = { pieces: piecesAtRest(buildBelfry(belfry, belfryTowers(d))), at: [] }
   for (const set of [...BREAKS, ...Object.keys(groups).filter(k => baseOf(k) !== k)]) {
     const base = baseOf(set), mine = groups[set]?.d ?? d
+    // Bays with straight walls are not touched by a fault in the waves.
+    if (cause === 'aisle' && /^aisle \d/.test(set)) continue
     // What will not move is left as it is.
     if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, base) !== undefined)) continue
     const stone: { b: Broken; kind: number }[] = []

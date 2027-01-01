@@ -19,7 +19,11 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
 | `masonry` | The stonework itself: a library of stones from real quarries, coursing, bond, joints, lime, tooling, the heart of walls and piers, arches and ribs cut into stones, moulding templates to draw and print full size, and a bill of stones (brings `church` and `bay`) |
+| `waves` | Waved walls: the outer walls of the aisles swell between their buttresses, with one size of wave at the foot and another at the top, one to three waves in a bay, and a check of whether the leaning crest stands (brings `church` and `bay`) |
+| `tracery` | The rose windows drawn by hand: one stroke of the compass or the rule, repeated round the wheel, after R. W. Billings. Designs to begin from, tools to draw, bend and rub out, and variations on the same lines (brings `church` and `bay`) |
+| `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
+| `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `lighting` | Electric light within and without: uplights for the vaults, lanterns, altar and outside lights, in groups and scenes, with measured levels, glare and light lost to the sky (brings `church` and `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
@@ -36,6 +40,8 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/guide` leads a newcomer from the first idea to a finished organ, on the shared layout in `src/guide`. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
 - `src/lighting`: electric light. `place.ts` stands every fitting in the church, `trace.ts` follows its light in a worker, `figures.ts` judges it, and `light.ts` puts it on the stones of the live view. Each group is traced once at full, so dimmers and scenes change at once. Sources, estimates and limits are in `sources.md`.
 - `src/masonry`: the stonework. One design of courses, joints, mortar, tooling and moulding templates is cut into the meshes, painted on the stone and weighed in `src/structure`. The lodge draws every joint and counts the stones. `sources.md` says what was read and what is estimated.
+- `src/wave`: waved walls. `wave.ts` is the ruled surface that bends the aisle, `stand.ts` weighs its crest. `sources.md` says what was read and what is estimated.
+- `src/tracery`: the rose windows. `design.ts` is what is saved, `solve.ts` finds the openings between the lines and carves them, `vary.ts` grows others, and `plan.ts` hands the stone to the church. `sources.md` says what comes from Billings.
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
 - `src/ui/kit`: the shared parts, which dress DialKit and UI SDK once for every panel. See below.
 
@@ -74,3 +80,7 @@ It treats a bay as a plane frame of masonry without tension, with roof, vault, f
 `src/view/still.ts` reaches into the pinned version of `three-gpu-pathtracer` to colour sunlight through glass. Check a still when upgrading it.
 
 The denoiser weights in `public/oidn` come from Intel Open Image Denoise (Apache 2.0, licence alongside).
+
+## Where it runs
+
+Cloudflare builds every push to `main` and serves it at https://cathedral.southouterspace.workers.dev. The settings are in `wrangler.jsonc`.

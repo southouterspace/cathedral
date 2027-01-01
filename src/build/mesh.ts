@@ -61,7 +61,7 @@ export class MeshBuilder {
   }
 
   /** Turned stone: profile is [radius, y] from bottom to top. */
-  lathe(profile: P2[], cx: number, cz: number, seg = 24, lobes?: (a: number) => number) {
+  lathe(profile: P2[], cx: number, cz: number, seg = 24, lobes?: (a: number) => number, /** Where the top of a plain length stands, if it leans. */ to: P2 = [cx, cz]) {
     let run = 0
     for (let k = 0; k < profile.length - 1; k++) {
       const [r0, y0] = profile[k], [r1, y1] = profile[k + 1]
@@ -72,10 +72,27 @@ export class MeshBuilder {
       for (let i = 0; i <= seg; i++) {
         const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = lobes ? lobes(a) : 1, u = -a * wide
         this.put(cx + c * r0 * l, y0, cz + s * r0 * l, c * nr, ny, s * nr, u, y0 === y1 ? run : y0)
-        this.put(cx + c * r1 * l, y1, cz + s * r1 * l, c * nr, ny, s * nr, u, y0 === y1 ? run + len : y1)
+        this.put(to[0] + c * r1 * l, y1, to[1] + s * r1 * l, c * nr, ny, s * nr, u, y0 === y1 ? run + len : y1)
       }
       for (let i = 0; i < seg; i++) { const q = first + i * 2; this.idx.push(q, q + 1, q + 3, q, q + 3, q + 2) }
       run += len
+    }
+  }
+
+  /** An upright carved round its axis: for each level its height, and the radius at an angle. Each strip of angles keeps its own edges sharp. */
+  carve(levels: { y: number; r: (a: number) => number }[], strips: number[][], cx: number, cz: number) {
+    const e = 1e-4, wide = Math.max(...levels.map(l => l.r(0)))
+    for (const strip of strips) {
+      const first = this.count, n = strip.length, a0 = strip[0] + e, a1 = strip[n - 1] - e
+      levels.forEach((l, j) => {
+        const under = levels[Math.max(0, j - 1)], over = levels[Math.min(levels.length - 1, j + 1)]
+        for (const a of strip) {
+          // At an edge the stone faces as it does just inside the strip.
+          const q = Math.min(a1, Math.max(a0, a)), r = l.r(a), c = Math.cos(a), s = Math.sin(a), round = (l.r(q + e) - l.r(q - e)) / (2 * e) / r, up = (over.r(q) - under.r(q)) / (over.y - under.y), k = Math.hypot(1, round, up)
+          this.put(cx + c * r, l.y, cz + s * r, (c + s * round) / k, -up / k, (s - c * round) / k, -a * wide, l.y)
+        }
+      })
+      for (let j = 0; j < levels.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = first + j * n + i; this.idx.push(a, a + n, a + n + 1, a, a + n + 1, a + 1) }
     }
   }
 
@@ -166,6 +183,32 @@ export class MeshBuilder {
     if (I) for (let i = 0; i < I.count; i++) this.idx.push(off + I.getX(i))
     else for (let i = 0; i < P.count; i++) this.idx.push(off + i)
     geo.dispose()
+  }
+
+  /** Cuts every triangle until none of its edges is too long. An edge is cut in the same place from either side, so no gap opens. */
+  refine(long: (a: Vec3, b: Vec3) => boolean) {
+    const at = (i: number): Vec3 => [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]], cut = new Map<number, number>(), half = (i: number, j: number): number => {
+      const k = Math.min(i, j) * 0x2000000 + Math.max(i, j), was = cut.get(k); if (was !== undefined) return was
+      const { pos: P, nor: N, uv: U } = this, mean = (a: ArrayLike<number>, n: number, q: number) => (a[i * n + q] + a[j * n + q]) / 2
+      const v = long(at(i), at(j)) ? this.put(mean(P, 3, 0), mean(P, 3, 1), mean(P, 3, 2), mean(N, 3, 0), mean(N, 3, 1), mean(N, 3, 2), mean(U, 2, 0), mean(U, 2, 1)) : -1
+      cut.set(k, v); return v
+    }
+    const was = this.at, todo = this.idx, out: number[] = []; this.at = null
+    while (todo.length) {
+      const c = todo.pop()!, b = todo.pop()!, a = todo.pop()!, p = half(a, b), q = half(b, c), r = half(c, a), n = Number(p >= 0) + Number(q >= 0) + Number(r >= 0)
+      if (!n) out.push(a, b, c)
+      else if (n === 3) todo.push(a, p, r, p, b, q, r, q, c, p, q, r)
+      else if (n === 1) { if (p >= 0) todo.push(a, p, c, p, b, c); else if (q >= 0) todo.push(b, q, a, q, c, a); else todo.push(c, r, b, r, a, b) }
+      else if (p < 0) todo.push(c, r, q, r, a, b, r, b, q)
+      else if (q < 0) todo.push(a, p, r, p, b, c, p, c, r)
+      else todo.push(b, q, p, q, c, a, q, a, p)
+    }
+    this.idx = out; this.at = was
+  }
+  /** Moves every corner along x, and turns the way it faces to match. */
+  shift(to: (x: number, y: number, z: number, n: Vec3) => number) {
+    const { pos, nor } = this, n: Vec3 = [0, 0, 0]
+    for (let k = 0; k < this.count * 3; k += 3) { n[0] = nor[k]; n[1] = nor[k + 1]; n[2] = nor[k + 2]; pos[k] = to(pos[k], pos[k + 1], pos[k + 2], n); nor[k] = n[0]; nor[k + 1] = n[1]; nor[k + 2] = n[2] }
   }
 
   /** Every corner must face some way, or the light on all that touches it is lost. One that does not is given the way of its largest face. */

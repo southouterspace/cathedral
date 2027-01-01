@@ -1,3 +1,4 @@
+import type { SeatingDesign } from '../seating/design'
 import type { Stages } from '../belfry/stage'
 import type { ChapelsDesign } from '../chapels/design'
 import type { HeightsDesign } from '../heights/design'
@@ -19,6 +20,8 @@ export interface BayDesign {
   masonry?: MasonryDesign
   /** What the chapels hold. Left out, each has its altar and no more. */
   chapels?: ChapelsDesign
+  /** Where the people and the clergy sit. It is kept beside the design and joins it to be built. */
+  seating?: SeatingDesign
   /** The bell stage and the tops of the west towers. Left out, they are of the plain kind. */
   stage?: Stages
   /** True where the ground is shaped, so that the church stands on a platform and brings no paving of its own beyond its doors. */
@@ -39,6 +42,13 @@ export interface BayDesign {
   triforiumShare: number
 
   pierDiameter: number
+  /** Width of the core under its capital, in hundredths of its width at the foot. */
+  pierTop: number
+  /** Flutes cut in the core at its foot and at its top; 0 leaves it round. Where they differ, one set runs out as the other begins. */
+  flutesFoot: number
+  flutesTop: number
+  /** Depth of a flute against half its width. */
+  fluteDepth: number
   pierShafts: number
   shaftDiameter: number
   pierStone: Stone
@@ -75,6 +85,13 @@ export interface BayDesign {
   pinnacleHeight: number
   buttressStone: Stone
 
+  // ---- Waves in the outer walls of the aisles; see wave/wave.ts. 0 is a straight wall.
+  /** How far the wall swells outwards between its buttresses, at the ground and at its head. Below 0 it swells inwards. */
+  waveFoot: number
+  waveTop: number
+  /** Swells in a bay. */
+  waveCount: number
+
   // ---- What stands unseen inside. The faces are stone and wood whatever is chosen here; see structure/core.ts.
   /** The heart of the piers and of the wall above them. */
   pierCore: 'solid' | 'concrete' | 'steel' | 'tendons'
@@ -84,6 +101,8 @@ export interface BayDesign {
   buttressCore: 'solid' | 'concrete' | 'tendons'
   /** West towers and their spires. */
   towerCore: 'solid' | 'concrete' | 'steel' | 'tendons'
+  /** Waved walls. Their uprights are straight lines, so a tendon can run inside them. */
+  waveCore: 'solid' | 'tendons'
   /** The frame of the roof, above the vaults and under the lead. */
   roofFrame: 'oak' | 'glulam' | 'steel'
   foundation: 'footings' | 'piles' | 'isolated'
@@ -128,6 +147,10 @@ export interface BayDesign {
   roseSize: number
   rosePetals: number
   roseRings: number
+  /** A rose drawn by hand for the west front, as src/tracery writes it. Empty for the wheel of petals. */
+  roseWest: string
+  /** The same for both arms. */
+  roseArms: string
   kings: number
   /** Ground to the parapet of the west towers. */
   towerHeight: number
@@ -182,26 +205,27 @@ export const DEFAULT: BayDesign = {
   scheme: 'quadratum', naveSpan: 48, aisleSpan: 24, bayLength: 24, vaultHeight: 110,
   figureLow: 0.25, figureMid: 0.5, figureHigh: 0.75,
   arcadeShare: 0.4, triforiumShare: 0.12,
-  pierDiameter: 5, pierShafts: 4, shaftDiameter: 1.1, pierStone: 'limestone',
+  pierDiameter: 5, pierTop: 100, flutesFoot: 0, flutesTop: 0, fluteDepth: 0.5, pierShafts: 4, shaftDiameter: 1.1, pierStone: 'limestone',
   arcadeRise: 1.75, wallThickness: 4.5, mouldings: 2,
   triforiumArches: 4, triforiumRise: 1.7,
   lights: 2, foils: 8, windowWidth: 0.74, windowRise: 1.73, tracery: 0.75, glass: 'cobalt',
   vaultRise: 1.25, webThickness: 0.8, ribDepth: 1.1, vaultStone: 'limestone',
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
+  waveFoot: 0, waveTop: 0, waveCount: 1, waveCore: 'solid',
   pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2, squeeze: 2, hiddenSteel: 'ordinary', roofGuard: 'none', moveJoints: 'none', quake: 0, fireFor: 0, lasts: 0,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
-  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
+  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, roseWest: '', roseArms: '', kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', pictures: '', own: '', great: 'yes', crosses: 'yes', drawn: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',
 }
 
 /** The whole church carried from within, its flyers left as ornament. */
-export const WITHIN = { pierCore: 'concrete', vaultCore: 'concrete', flyerCore: 'ornament', buttressCore: 'concrete', towerCore: 'concrete', roofFrame: 'steel', foundation: 'piles' } as const satisfies Partial<BayDesign>
+export const WITHIN = { pierCore: 'concrete', vaultCore: 'concrete', flyerCore: 'ornament', buttressCore: 'concrete', towerCore: 'concrete', waveCore: 'tendons', roofFrame: 'steel', foundation: 'piles' } as const satisfies Partial<BayDesign>
 /** Stone on stone, oak under lead, as the period built. */
-export const SOLID = { pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings' } as const satisfies Partial<BayDesign>
+export const SOLID = { pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', waveCore: 'solid', roofFrame: 'oak', foundation: 'footings' } as const satisfies Partial<BayDesign>
 
 /** Approximate bays, read from published sections. They calibrate the model; they are not surveys. */
 export const PRESETS: { id: string; name: string; note: string; design: BayDesign }[] = [

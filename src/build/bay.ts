@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { archY, derive, m, vaultY, type BayDesign, type Dims } from '../model/params'
 import { lay } from '../model/plan'
+import { coreIn, courses, cutAt, isFluted, radiusAt, strips } from '../model/shaft'
 import { cutSlab } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { widthOf } from '../masonry/profile'
 import { cutOf, cutTo, endToEnd, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
+import { bend, bentX, swell, waveOf } from '../wave/wave'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, atticBase, blindTracery, capital, lift, Pieces, shaft, vaultCell, type Piece } from './pieces'
 import { archPoints, ccw, foil, opening, planTracery, poly, ribProfile, rollProfile, type TraceryPlan } from './shapes'
@@ -44,7 +46,7 @@ export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle'
 export type Traces = Partial<Record<keyof BayDesign, Trace[]>>
 
 /** A bay that differs from its neighbours: other sizes, no glass in its high window, or no roof of its own. */
-export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; pane?: string; /** The bay beside the crossing, whose high passages turn the corner. */ corner?: boolean }
+export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; /** Keeps the wall of its aisle straight, whatever wave the others have. */ straight?: boolean; pane?: string; /** The bay beside the crossing, whose high passages turn the corner. */ corner?: boolean }
 
 /** Where the high window stands in its bay. Its head must stay under the wall rib. */
 export function highWindow(d: BayDesign, g: Dims) {
@@ -69,7 +71,6 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const traces: Traces = {}
   const note = (keys: (keyof BayDesign)[], set: Trace['set'], ...paths: Vec3[][]) => { if (!coarse) for (const k of keys) (traces[k] ??= []).push(...paths.map(path => ({ set, path }))) }
   const ring = (R: number, y: number, x = 0, z = 0): Vec3[] => Array.from({ length: 25 }, (_, i) => [x + Math.cos((i / 24) * Math.PI * 2) * R, y, z + Math.sin((i / 24) * Math.PI * 2) * R])
-  const sides = (R: number, y0: number, y1: number, x: number, z: number): Vec3[][] => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [[x + a * R, y0, z + b * R], [x + a * R, y1, z + b * R]])
   const loop = (...p: Vec3[]): Vec3[] => [...p, p[0]]
 
   // ---- The whole bay ---------------------------------------------------------------------------
@@ -89,24 +90,32 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   // ---- Pier: core, attached shafts, capitals -------------------------------------------------
   const laid = isLaid(d), cut = cutOf(d), whole = wholeOf(d), pier = frame.get('pier', 'dressed'), carved = frame.get('pier', whole), stem = frame.get('pier', shaftOf(d))
   const R = g.D / 2, r = Math.min(m(d.shaftDiameter) / 2, R * 0.45)
-  const plinth = 0.45, capH = Math.min(1.25, R * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
+  // The core may draw in or swell on its way up. What stands on it stays as wide as the arches need.
+  const core = coreIn(d), Rt = core.top, rp = Math.min(r, Rt * 0.45)
+  const plinth = 0.45, capH = Math.min(1.25, Rt * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], 0, [R * 1.5, R * 1.5], plinth * 0.7)
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], plinth * 0.7, [R * 1.4, R * 1.4], plinth)
   pier.lathe(atticBase(R, plinth, foot), g.a, 0, 40)
-  pier.lathe([[R, plinth + foot], [R, g.capital - capH]], g.a, 0, 40)
+  const y0 = plinth + foot, neck = g.capital - capH
+  if (isFluted(core) && !coarse) pier.carve(courses(core, neck - y0).map(({ t, ends }) => ({ y: y0 + (neck - y0) * t, r: (a: number) => radiusAt(core, t) - cutAt(core, t, a, ends) })), strips(core), g.a, 0)
+  else pier.lathe([[R, y0], [Rt, neck]], g.a, 0, 40)
   pier.bed(R, plinth + foot, g.a, 0, 40)
-  capital(carved, R, g.capital - capH, capH, g.a, 0, 40, Math.round(d.leafCount), d)
-  note(['leafRows', 'leafCount', 'leafCurl', 'capitalSize'], 'frame', ring(R * 1.62, g.capital, g.a), ring(R, g.capital - capH, g.a))
+  capital(carved, Rt, g.capital - capH, capH, g.a, 0, 40, Math.round(d.leafCount), d)
+  note(['leafRows', 'leafCount', 'leafCurl', 'capitalSize'], 'frame', ring(Rt * 1.62, g.capital, g.a), ring(Rt, neck, g.a))
   note(['baseSize'], 'frame', ring(R * 1.42, plinth, g.a), ring(R, plinth + foot, g.a))
-  note(['pierDiameter'], 'frame', ring(R, plinth + 0.5, g.a), ring(R, g.capital - capH, g.a), ...sides(R, plinth + 0.5, g.capital - capH, g.a, 0))
+  const rise = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]): Vec3[] => [[g.a + a * R, y0, b * R], [g.a + a * Rt, neck, b * Rt]])
+  const scallop = (t: number): Vec3[] => Array.from({ length: 145 }, (_, i) => { const a = (i / 144) * Math.PI * 2, q = radiusAt(core, t) - cutAt(core, t, a); return [g.a + Math.cos(a) * q, y0 + (neck - y0) * t, Math.sin(a) * q] })
+  note(['pierDiameter', 'pierTop'], 'frame', ring(R, plinth + 0.5, g.a), ring(Rt, neck, g.a), ...rise)
+  note(['flutesFoot', 'fluteDepth'], 'frame', scallop(0.06), scallop(0.2)); note(['flutesTop', 'fluteDepth'], 'frame', scallop(0.8), scallop(0.94))
   const ns = Math.max(0, Math.round(d.pierShafts))
   for (let i = 0; i < ns; i++) {
-    const a = (i / ns) * Math.PI * 2, q = R + r * 0.35
-    shaft(carved, r, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { cap: capH * 0.8 / d.capitalSize, seg: 16, carving: d, body: stem })
-    note(['pierShafts', 'shaftDiameter'], 'frame', ring(r, plinth + 0.3, g.a + Math.cos(a) * q, Math.sin(a) * q), ring(r, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q), ...sides(r, plinth + 0.3, g.capital - capH * 0.8, g.a + Math.cos(a) * q, Math.sin(a) * q))
+    const a = (i / ns) * Math.PI * 2, q = R + rp * 0.35, qt = Rt + rp * 0.35, to: P2 = [g.a + Math.cos(a) * qt, Math.sin(a) * qt]
+    shaft(carved, rp, plinth, g.capital, g.a + Math.cos(a) * q, Math.sin(a) * q, { to, cap: capH * 0.8 / d.capitalSize, seg: 16, carving: d, body: stem })
+    note(['pierShafts', 'shaftDiameter'], 'frame', ring(rp, plinth + 0.3, g.a + Math.cos(a) * q, Math.sin(a) * q), ring(rp, g.capital - capH * 0.8, ...to), ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([u, v]): Vec3[] => [[g.a + Math.cos(a) * q + u * rp, plinth + 0.3, Math.sin(a) * q + v * rp], [to[0] + u * rp, g.capital - capH * 0.8, to[1] + v * rp]]))
   }
   // Square block that gathers arches, wall and vault shafts above the capital.
-  pier.box([g.a - R * 1.35, g.capital, -R * 1.35], [g.a + R * 1.35, g.capital + 0.28, R * 1.35])
+  if (Rt === R) pier.box([g.a - R * 1.35, g.capital, -R * 1.35], [g.a + R * 1.35, g.capital + 0.28, R * 1.35])
+  else { const low = Rt * 1.35, high = Math.max(low, Math.min(R * 1.35, Math.max(R * 0.97, g.tw / 2 + 0.05))); pier.frustum([g.a, 0], [low, low], g.capital, [high, high], g.capital + 0.28) }
 
   // Wall shafts that carry the high vault: one for each rib, falling to the pier capital.
   const wr = Math.min(0.2, r * 0.75), cap = 0.62
@@ -337,6 +346,18 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   if (!variant.roofless && !high) slope(lead, ex, ry, 0, ry + g.roofRise, 0.35)
   const aisleRoof = (p: Pieces) => slope(p.get('roof', 'lead'), oy, aTop, xo, rl, 0.25)
   aisleRoof(aisle)
+
+  // ---- Waves. The aisle is built straight and then bent, so that windows, courses and the vault all follow the wall.
+  const wave = variant.straight || variant.blind ? null : waveOf(d, g), line = (y: number): Vec3[] => Array.from({ length: 49 }, (_, i) => { const z = (i / 24 - 1) * hb; return [ox + (wave ? swell(wave, y, z) : 0), y, z] })
+  if (wave) {
+    // Fine enough that no flat facet strays more than a centimetre from the curve.
+    const bow = (Math.max(Math.abs(wave.foot), Math.abs(wave.top)) / 2) * ((Math.PI * 2 * wave.count) / (g.L - 2 * wave.rest)) ** 2, dz = Math.min(g.L / wave.count / (coarse ? 8 : 12), Math.sqrt((8 * (coarse ? 0.04 : 0.01)) / bow)), dx = (wave.x1 - wave.x0) / (coarse ? 3 : 8), long = (a: Vec3, b: Vec3) => Math.abs(a[2] - b[2]) > dz || Math.abs(Math.min(wave.x1, Math.max(wave.x0, a[0])) - Math.min(wave.x1, Math.max(wave.x0, b[0]))) > dx
+    for (const { b } of aisle.map.values()) { b.refine(long); b.shift((x, y, z, n) => bend(wave, x, y, z, n)) }
+    for (const list of Object.values(traces)) for (const t of list) if (t.set === 'aisle') t.path = t.path.flatMap((p, i, all) => { const q = all[i - 1], n = q ? Math.max(1, Math.ceil(Math.abs(p[2] - q[2]) / (dz * 2))) : 1; return Array.from({ length: n }, (_, k): Vec3 => { const f = (k + 1) / n, at = (j: 0 | 1 | 2) => (q ? q[j] + (p[j] - q[j]) * f : p[j]); return [bentX(wave, at(0), at(1), at(2)), at(1), at(2)] }) })
+    // Where the foot swells outwards the paving goes with it.
+    if (wave.foot > 0) { const pave = aisle.get('floor', 'paving'), n = (coarse ? 8 : 24) * wave.count, at = (i: number) => (i / n - 0.5) * g.L; for (let i = 0; i < n; i++) { const a = swell(wave, 0, at(i)), b = swell(wave, 0, at(i + 1)); pave.quad([g.outer, 0.002, at(i + 1)], [g.outer + b, 0.002, at(i + 1)], [g.outer + a, 0.002, at(i)], [g.outer, 0.002, at(i)]) } }
+  }
+  note(['waveFoot', 'waveCount'], 'aisle', line(0.05)); note(['waveTop', 'waveCount'], 'aisle', line(aTop))
 
   // ---- Floor ---------------------------------------------------------------------------------
   const fx = g.outer + g.outerWall / 2

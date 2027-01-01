@@ -62,3 +62,10 @@ test('asks in other words find the same meaning', () => { const s = openChurch(c
 test('each place at a door says which door and which side', () => {
   const at = (openChurch(chartres).look({ tool: 'saints' }) as { places: { where: string }[] }).places.map(p => p.where).filter(w => /front|porch/.test(w)); expect(new Set(at).size).toBe(at.length); expect(at).toContainEqual(expect.stringMatching(/^West front, the great door, north side, 1 of \d from the door$/))
 })
+
+test('the stone of a rose can be chosen, varied and given back, and its glass has room for pictures', () => {
+  const s = openChurch(chartres), put = (what: string, w?: Record<string, unknown>) => s.act([{ tool: 'tracery', action: 'place', at: 'west rose', what, ...(w ? { with: w } : {}) }])
+  expect(put('sixteen').ok).toBe(true); const plain = s.now().design.roseWest; expect(plain).toContain('"n":16'); expect(raise(s.now()).lights.find(l => l.id === 'rose 1')!.room).toBeGreaterThan(8)
+  put('six', { repeats: 8, variation: 3 }); expect(s.now().design.roseWest).toContain('"n":8'); expect(s.now().design.roseArms).toBe(''); expect(put('nothing').ok).toBeFalsy()
+  s.act([{ tool: 'tracery', action: 'clear', at: 'west rose' }]); expect(s.now().design.roseWest).toBe('')
+})
