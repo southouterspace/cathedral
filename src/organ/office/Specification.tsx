@@ -1,4 +1,4 @@
-import { STYLES, windOf, type Division } from '../design'
+import { calledOf, windOf, type Division } from '../design'
 import { noteName, Num, tonnes } from '../parts'
 import { metalOf, settings, sheet } from '../pipes'
 import { COMPOUND, feetName, KINDS, ranksName, type Kind, type KindId, type Stop } from '../stops'
@@ -11,7 +11,7 @@ export function Specification({ k }: { k: Desk }) {
   const division = (d: Division, p: Partial<Division>) => k.edit({ ...o, divisions: o.divisions.map(q => (q === d ? { ...q, ...p } : q)) }), count = o.divisions.reduce((t, d) => t + d.stops.length, 0)
   const fresh = (kind: KindId, feet: number, more: Partial<Stop> = {}): Stop => ({ id: `${kind}-${crypto.randomUUID().slice(0, 6)}`, kind, feet, name: KINDS[kind].name, ...more })
   return <>
-    <header><h2>Specification</h2><p>After {STYLES[o.style].place.replace('after ', '')}. Change any line. A stop’s number takes you to its scales.</p></header>
+    <header><h2>Specification</h2><p>Organ {calledOf(o)}. Change any line. A stop’s number takes you to its scales.</p></header>
     {o.divisions.map(d => { let sum = 0; const lines = d.stops.map(s => { const q = sheet(o, d, s); sum += q.pipes; return q }); return <section key={d.id}>
       <div className="row"><input className="title" aria-label="Name of the keyboard" key={d.name} defaultValue={d.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== d.name) division(d, { name: v }) }} /><Keyrange d={d} onSet={p => division(d, p)} /><small>{windOf(o, d)} mm of wind{d.boxed ? ', in a swell box' : ''}. {sum.toLocaleString('en')} pipes.</small></div>
       <div className="scroll"><table className="spec"><thead><tr><th>No.</th><th>Name</th><th>Kind</th><th>Length</th><th>Ranks</th><th>From</th><th>To</th><th>Width at C</th><th>Made of</th><th>Pipes</th><th>Weight</th><th /></tr></thead><tbody>

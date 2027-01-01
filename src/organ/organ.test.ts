@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { DEFAULT, PRESETS } from '../model/params'
+import { lay } from '../model/plan'
 import { fromFile, toFile } from '../model/store'
 import { buildOrgan, packOrgan } from './build'
 import { palletFor } from './action'
@@ -8,6 +9,8 @@ import { checkOrgan } from './check'
 import { mendOrgan, pipesOf, STYLES, temperOf, type OrganDesign, type StyleId } from './design'
 import { Engine, stock, type Kept } from './engine'
 import { furnish } from './inside'
+import { commission, ranksFor, wishFor, type Wish } from './guide/commission'
+import { LESSONS, TEACH } from './guide/lessons'
 import { hidden, layoutOrgan, settle } from './layout'
 import { midiActs, readMidi } from './midi'
 import { pipeList, scaleList } from './papers'
@@ -140,5 +143,22 @@ describe('The drawing office', () => {
   test('voices a stop even over its keys', () => {
     const d = north.divisions[0], s = d.stops[0], way = Array(8).fill(1), n = { ...s, curve: { ...s.curve, loud: even(north, d, s, way) } }, run = (q: Stop) => [36, 48, 60, 72, 84].map(k => heard(powers(north, d, q, k), way)), gap = (v: number[]) => Math.max(...v) - Math.min(...v)
     expect(gap(run(n))).toBeLessThan(Math.max(0.6, gap(run(s)) * 0.3))
+  })
+})
+
+describe('The guide', () => {
+  test('makes an organ that its builder would not object to, whatever is wished, in every church', () => {
+    for (const d of [DEFAULT, ...PRESETS.map(p => p.design)]) { const w = wishFor(lay(d)); for (const place of ['west', 'nest', 'choir'] as const) for (const voice of ['singing', 'clear', 'warm'] as const) for (const [i, souls] of [100, 400, w.souls].entries()) {
+      const wish: Wish = { ...w, place, voice, souls, work: (['people', 'choir', 'feasts'] as const)[i], hush: (['strings', 'reed', 'flutes'] as const)[i], tuning: (['every', 'chant', 'equal'] as const)[i], words: 'Soli Deo gloria' }, o = commission(wish, d), why = JSON.stringify(wish)
+      expect(checkOrgan(o, d).findings.filter(f => f.status !== 'stands').map(f => `${f.id}: ${f.text}`), why).toEqual([]); expect(o.divisions[0].stops.some(s => s.feet === 8), why).toBe(true); expect(mendOrgan(JSON.parse(JSON.stringify(o)))).toEqual(o)
+    } }
+  }, 40_000)
+  test('grows with the people it leads', () => { let was = 0; for (const s of [100, 200, 300, 500, 800, 1000]) { const r = ranksFor(s); expect(r.middle).toBeGreaterThan(was); was = r.middle } expect(ranksFor(300)).toMatchObject({ low: 18, high: 24 }) })
+  test('every lesson sounds, on stops and keys that are there', () => {
+    for (const l of LESSONS) for (const h of l.hear) {
+      const o = h.organ ?? TEACH, acts = h.acts(), stops = o.divisions.flatMap(d => d.stops.map(s => s.id)), down = new Set<string>(); let t = 0
+      for (const a of acts) { expect(a.at, `${l.id} ${h.say}`).toBeGreaterThanOrEqual(t); t = a.at; if (a.do === 'draw') for (const s of a.stops) expect(stops).toContain(s); if (a.do === 'on') { const d = o.divisions.find(q => q.id === a.div)!; expect(a.key >= d.from && a.key <= d.to, `${l.id} ${h.say} ${a.key}`).toBe(true); down.add(a.div + a.key) } if (a.do === 'off') down.delete(a.div + a.key) }
+      expect(down.size, `${l.id} ${h.say}`).toBe(0); expect(acts.some(a => a.do === 'on')).toBe(true)
+    }
   })
 })
