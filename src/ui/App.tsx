@@ -357,7 +357,7 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
     <Disclosure className="exact" label="Exact values" hint="Type any value, past what the period built if you like.">
       {rows.map(c => {
         const v = design[c.key] as number, [least, most] = periodOf(c.key) ?? c.range
-        return <NumberField key={c.key} label={c.label} value={v} step={c.kind === 'count' ? 1 : 0.01} unit={c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit : ''} beyond={v < least || v > most ? `High Gothic work runs from ${least} to ${most}` : undefined} onCommit={n => onChange({ [c.key]: clamp(c.key, n) })} />
+        return <NumberField key={c.key} label={c.label} value={v} step={c.kind === 'count' ? 1 : 0.01} unit={c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit : ''} beyond={!('free' in c) && (v < least || v > most) ? `High Gothic work runs from ${least} to ${most}` : undefined} onCommit={n => onChange({ [c.key]: clamp(c.key, n) })} />
       })}
     </Disclosure>
   )

@@ -6,8 +6,8 @@ import type { Part } from '../build/pieces'
 export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
-  | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
-  | { key: keyof BayDesign; label: string; kind: 'count'; range: [number, number] }
+  | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean; /** No builder's custom sets its range. */ free?: boolean }
+  | { key: keyof BayDesign; label: string; kind: 'count'; range: [number, number]; free?: boolean }
   | { key: keyof BayDesign; label: string; kind: 'choice'; options: { value: string; label: string }[] }
 
 const yes = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
@@ -49,7 +49,8 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: 'pier', group: 'Inside', name: 'Piers', note: 'The core and the shafts that rise from it.', controls: [
-      { key: 'pierDiameter', label: 'Core diameter', kind: 'length', range: [3, 8, 0.1] }, { key: 'pierShafts', label: 'Shafts', kind: 'count', range: [0, 16] },
+      { key: 'pierDiameter', label: 'Core diameter', kind: 'length', range: [3, 8, 0.1] }, { key: 'pierTop', label: 'Width at the top', kind: 'number', range: [50, 130, 1], unit: '% of the foot', free: true },
+      { key: 'flutesFoot', label: 'Flutes at the foot', kind: 'count', range: [0, 32], free: true }, { key: 'flutesTop', label: 'Flutes at the top', kind: 'count', range: [0, 32], free: true }, { key: 'fluteDepth', label: 'Flute depth', kind: 'number', range: [0.1, 1, 0.05], free: true }, { key: 'pierShafts', label: 'Shafts', kind: 'count', range: [0, 16] },
       { key: 'shaftDiameter', label: 'Shaft diameter', kind: 'length', range: [0.5, 2, 0.05] }, { key: 'pierStone', label: 'Material', kind: 'choice', options: stones }, { key: 'pierCore', label: 'Inside', kind: 'choice', options: cores },
     ],
   },
@@ -183,8 +184,10 @@ const further = (c: Control, d: BayDesign): Control => { const to = FURTHER.find
 /** What the period itself built, whatever the slider now allows. */
 export const periodOf = (key: keyof BayDesign) => { const c = SECTIONS.flatMap(s => s.controls).find(c => c.key === key); return c && 'range' in c ? c.range : null }
 
+/** What shapes a column between its foot and its top. */
+const COLUMN: (keyof BayDesign)[] = ['pierTop', 'flutesFoot', 'flutesTop', 'fluteDepth']
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
-  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
+  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

@@ -69,13 +69,14 @@ export function capital(b: MeshBuilder, r: number, y: number, h: number, cx: num
   }
 }
 
-export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving; /** Where the plain length goes, if not with its base and capital. */ body?: MeshBuilder } = {}) {
+export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving; /** Where the plain length goes, if not with its base and capital. */ body?: MeshBuilder; /** Where its capital stands, if it leans. */ to?: P2 } = {}) {
   const c = o.carving ?? PLAIN, body = o.body ?? b, base = (o.base ?? r * 1.5) * c.baseSize, cap = Math.min((o.cap ?? r * 2.6) * c.capitalSize, (y1 - y0) * 0.4), seg = o.seg ?? 14
   if (base) b.lathe(atticBase(r, y0, base), x, z, seg)
-  body.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg)
+  const to = o.to ?? [x, z]
+  body.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg, undefined, to)
   b.bed(r, y0 + base, x, z, seg)
   for (const y of o.rings ?? []) if (y > y0 + 0.5 && y < y1 - cap - 0.3) { const q = c.ringSize; if (q > 0.02) b.lathe([[r, y - 0.12 * q], [r * (1 + 0.35 * q), y - 0.06 * q], [r * (1 + 0.35 * q), y + 0.06 * q], [r, y + 0.12 * q]], x, z, seg) }
-  if (cap) capital(b, r, y1 - cap, cap, x, z, seg, o.leaves ?? 6, c)
+  if (cap) capital(b, r, y1 - cap, cap, to[0], to[1], seg, o.leaves ?? 6, c)
 }
 
 export const lift = (pts: P2[], x: number): Vec3[] => pts.map(([s, y]) => [x, y, s])

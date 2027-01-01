@@ -39,6 +39,13 @@ export interface BayDesign {
   triforiumShare: number
 
   pierDiameter: number
+  /** Width of the core under its capital, in hundredths of its width at the foot. */
+  pierTop: number
+  /** Flutes cut in the core at its foot and at its top; 0 leaves it round. Where they differ, one set runs out as the other begins. */
+  flutesFoot: number
+  flutesTop: number
+  /** Depth of a flute against half its width. */
+  fluteDepth: number
   pierShafts: number
   shaftDiameter: number
   pierStone: Stone
@@ -182,7 +189,7 @@ export const DEFAULT: BayDesign = {
   scheme: 'quadratum', naveSpan: 48, aisleSpan: 24, bayLength: 24, vaultHeight: 110,
   figureLow: 0.25, figureMid: 0.5, figureHigh: 0.75,
   arcadeShare: 0.4, triforiumShare: 0.12,
-  pierDiameter: 5, pierShafts: 4, shaftDiameter: 1.1, pierStone: 'limestone',
+  pierDiameter: 5, pierTop: 100, flutesFoot: 0, flutesTop: 0, fluteDepth: 0.5, pierShafts: 4, shaftDiameter: 1.1, pierStone: 'limestone',
   arcadeRise: 1.75, wallThickness: 4.5, mouldings: 2,
   triforiumArches: 4, triforiumRise: 1.7,
   lights: 2, foils: 8, windowWidth: 0.74, windowRise: 1.73, tracery: 0.75, glass: 'cobalt',

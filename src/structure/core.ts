@@ -1,4 +1,5 @@
 import { derive, m, type BayDesign } from '../model/params'
+import { clearAt, coreIn, meanArea } from '../model/shaft'
 import { GROUND, heldStone, INNER, type Material } from './hidden.materials'
 import { solver, type Bar, type Frame, type V3 } from './frame'
 import type { MaterialId } from './materials'
@@ -27,7 +28,7 @@ export function fill(kind: 'concrete' | 'steel', d: BayDesign, deep: number, wid
 }
 export const pierCore = (d: BayDesign, D: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone, D, D, true) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, D, D, true) : null)
 /** The column goes on up inside the wall, between the windows. */
-export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, g.tw + 0.5, wide) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(g.D, wide)) : null)
+export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, g.tw + 0.5, wide) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(clearAt(coreIn(d), 1), wide)) : null)
 export const massCore = (d: BayDesign, deep: number, wide: number): Core | null => (d.buttressCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : d.buttressCore === 'concrete' ? fill('concrete', d, deep, wide) : null)
 export const flyerCore = (d: BayDesign, deep: number, wide: number): Core => (d.flyerCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : fill('concrete', d, deep, wide))
 /** Two half ribs reach each pier from either side. The stone below them is cast on. */
@@ -88,7 +89,7 @@ export const TIE = { oak: 0, glulam: 0.7e6, steel: 1.3e6 } as const
  * How many times the loads could grow before piers and buttresses bow or lean over together. One side of one bay stands
  * for all: every bay leans alike, so a tie across the nave is no help, and only the aisle and the flyers are.
  */
-export function steadiness(d: BayDesign, g: Dims, N: { pier: (y: number) => number; mass: (y: number) => number }, flyers: boolean, stages: { y0: number; y1: number; x0: number; x1: number }[], area: number) {
+export function steadiness(d: BayDesign, g: Dims, N: { pier: (y: number) => number; mass: (y: number) => number }, flyers: boolean, stages: { y0: number; y1: number; x0: number; x1: number }[], /** Stone in the pier at each height. */ area: (y: number) => number) {
   const nodes: V3[] = [], bars: Bar[] = [], loads: number[] = [], held = new Set<number>()
   // Plain masonry keeps about half its stiffness once its joints begin to open.
   const stiff = (c: Core | null, I: number, A: number) => (c ? { E: c.mat.E * 1e9 * c.mat.lasting, I: props(c.cut).I, A: props(c.cut).A } : { E: 7e9, I: I / 2, A })
@@ -99,8 +100,8 @@ export function steadiness(d: BayDesign, g: Dims, N: { pier: (y: number) => numb
     return (y: number) => first + ys.reduce((b, v, i) => (Math.abs(v - y) < Math.abs(ys[b] - y) ? i : b), 0)
   }
   const steps = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => a + ((b - a) * (i + 1)) / n), wide = Math.max(1.4, g.L * (1 - d.windowWidth) * 0.8)
-  const pier = pierCore(d, g.D), wall = wallCore(d, g, wide), r = Math.sqrt(area / Math.PI)
-  const p = post(g.a, [0, ...steps(0, g.capital, 3), g.arcadeTop, ...steps(g.arcadeTop, g.wallTop, 6)], y => (y < g.capital ? stiff(pier, (Math.PI / 4) * r ** 4, area) : stiff(wall, (wide * g.tw ** 3) / 12, wide * g.tw)), N.pier)
+  const shape = coreIn(d), wall = wallCore(d, g, wide)
+  const p = post(g.a, [0, ...steps(0, g.capital, 3), g.arcadeTop, ...steps(g.arcadeTop, g.wallTop, 6)], y => (y < g.capital ? stiff(pierCore(d, clearAt(shape, y / g.capital)), area(y) ** 2 / (4 * Math.PI), area(y)) : stiff(wall, (wide * g.tw ** 3) / 12, wide * g.tw)), N.pier)
   const top = Math.max(g.buttressTop, g.arcadeTop + 0.5)
   const b = post(g.outer + g.bd / 2, [0, ...steps(0, g.arcadeTop, 3), ...steps(g.arcadeTop, top, 3)], y => { const s = stages.find(t => y >= t.y0 && y <= t.y1) ?? stages[stages.length - 1], w = s.x1 - s.x0; return stiff(massCore(d, w, g.bw), (g.bw * w ** 3) / 12, g.bw * w) }, N.mass)
   const strut = (a: number, c: number) => { bars.push({ a, b: c, E: 1e10, A: 0.25, I: 1e-7 }); loads.push(0) }
@@ -137,7 +138,7 @@ export function making(d: BayDesign): Making {
     out.stone += two * skin; out.core += two * t; out.pieces += two * Math.ceil(Math.max(face / 12, (t + skin * 2.3) / 20))
   }
   const pier = d.pierCore, light = 2 * g.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78
-  part((Math.PI / 4) * g.D ** 2 * g.capital, Math.PI * g.D * g.capital, pier)
+  const shape = coreIn(d); part(meanArea(shape) * g.capital, Math.PI * (shape.foot + shape.top) * g.capital, pier)
   out.stone += two * d.pierShafts * (Math.PI / 8) * m(d.shaftDiameter) ** 2 * g.capital
   const wall = Math.max(1, g.L * (g.wallTop - g.triTop) - light) + g.L * (g.triTop - g.arcadeTop) * 0.62 + Math.max(1, g.L * (g.arcadeTop - g.capital) - g.arcHalf * 2 * g.arcadeRise * 0.72)
   part(wall * g.tw, wall * 2, pier)
