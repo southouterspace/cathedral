@@ -5,7 +5,7 @@ import { lay } from '../model/plan'
 import { sunDirection } from '../view/sun'
 import { LAND_DEFAULT, readLand } from './design'
 import { openChart, readGrid, surveyFile } from './file'
-import { abroad, heightOf, LEVELS, packHeights, REACH, readReal, unpackHeights, type Real } from './real'
+import { abroad, heightOf, packHeights, REACH, readReal, unpackHeights, type Real } from './real'
 import { Site } from './site'
 import { colours, cutOut, degree, mercator, sample, soften, unmercator, type Survey } from './survey'
 

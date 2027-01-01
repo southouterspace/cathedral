@@ -32,7 +32,7 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d),
   const q = 0.5 * AIR * (d.wind / 3.6) ** 2, half = g.D * 0.5 * 1.25
 
   // ---- Crossing. Each great pier takes half a bay of wall from two arms, a quarter of the vault and roof, and of the flèche.
-  const glass = 2 * l.cornerBay.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78, up = g.wallTop - g.arcadeTop
+  const glass = 2 * l.cornerBay.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78
   const bayWall = (Math.max(0.15, g.A * (g.wallTop - g.triTop) - glass) + g.A * (g.triTop - g.arcadeTop) * 0.62 + Math.max(1, g.A * (g.arcadeTop - g.capital) - l.cornerBay.arcHalf * 2 * l.cornerBay.arcadeRise * 0.72)) * g.tw * wallMat.density * G
   const R = (g.D / 2) * d.crossingPier * 1.12, area = Math.PI * R * R, f = m(d.flecheHeight), fleche = f > 2 ? f * f * 550 : 0
   const vault = ((g.a * g.a) * 1.5 * g.web + 5 * g.a * g.rib * g.rib) * vaultMat.density * G, roof = LEAD_ROOF * g.a * g.a * 2

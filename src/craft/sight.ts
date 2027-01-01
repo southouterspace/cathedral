@@ -30,30 +30,56 @@ export function see(work: Work, sight: Sight | Eye, w = 900, h = 900, paint?: Pa
   const view = new THREE.Matrix4().lookAt(new THREE.Vector3(...cam.eye), new THREE.Vector3(...cam.to), typeof sight === 'object' && sight.up ? new THREE.Vector3(...sight.up) : sight === 'up' || sight === 'plan' || Math.hypot(cam.eye[0] - cam.to[0], cam.eye[2] - cam.to[2]) < 0.05 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)).setPosition(...cam.eye).invert(), f = h / 2 / Math.tan((cam.fov * Math.PI) / 360)
   const deep = new Float32Array(w * h).fill(Infinity), rgb = new Uint8Array(w * h * 3), sun = new THREE.Vector3(0.62, 0.62, 0.48).normalize(), inside = typeof sight === 'object' ? sight.inside ?? (Math.abs(cam.eye[0]) < g.outer && cam.eye[1] < g.H && cam.eye[2] < l.west && cam.eye[2] > -l.far || (Math.abs(cam.eye[2]) < l.corner && Math.abs(cam.eye[0]) < l.south)) : ['nave', 'up', 'bay', 'altar', 'plan'].includes(sight)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 3, t = y / h; rgb[o] = inside ? 205 : 172 + 50 * t; rgb[o + 1] = inside ? 216 : 190 + 38 * t; rgb[o + 2] = inside ? 228 : 210 + 18 * t }
-  const bells = atRest(buildBelfry(work.belfry, towersOf(work))), lines = view.elements
-  for (let t = 0; t < bells.idx.length; t += 3) draw([0, 1, 2].map(k => { const i = bells.idx[t + k] * 3, [x, y, z] = bells.pos.subarray(i, i + 3); return [lines[0] * x + lines[4] * y + lines[8] * z + lines[12], lines[1] * x + lines[5] * y + lines[9] * z + lines[13], -(lines[2] * x + lines[6] * y + lines[10] * z + lines[14])] as V3 }), TONE[TONES[Math.floor(bells.kind[bells.idx[t]] / 512)]] ?? TONE.oak, light(new THREE.Vector3(...bells.nor.subarray(bells.idx[t] * 3, bells.idx[t] * 3 + 3))))
+  /** The three corners in hand: x, y, depth and the place on the cloth of each. One triangle is drawn at a time, so they are never made anew. */
+  const T = new Float64Array(15), near = cam.near
+  const corner = (k: number, x: number, y: number, z: number, u: number, v: number) => { const o = k * 5; T[o] = x; T[o + 1] = y; T[o + 2] = z; T[o + 3] = u; T[o + 4] = v }
+  /** True when nothing of the triangle in hand can be seen, which is so for most of them. */
+  const gone = () => {
+    const a = T[2] > near, b = T[7] > near, c = T[12] > near; if (!a && !b && !c) return true
+    if (!a || !b || !c) return false
+    const X = w / 2 / f, Y = h / 2 / f, e = 1 + 1e-9
+    return (T[0] > T[2] * X * e && T[5] > T[7] * X * e && T[10] > T[12] * X * e) || (T[0] < -T[2] * X * e && T[5] < -T[7] * X * e && T[10] < -T[12] * X * e) || (T[1] > T[2] * Y * e && T[6] > T[7] * Y * e && T[11] > T[12] * Y * e) || (T[1] < -T[2] * Y * e && T[6] < -T[7] * Y * e && T[11] < -T[12] * Y * e)
+  }
+  const seen = (k: number, p: ArrayLike<number>, i: number, e: ArrayLike<number>, u = 0, v = 0) => { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; corner(k, e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], -(e[2] * x + e[6] * y + e[10] * z + e[14]), u, v) }
+  const bells = atRest(buildBelfry(work.belfry, towersOf(work))), eye = view.elements, way = new THREE.Vector3()
+  for (let t = 0; t < bells.idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) seen(k, bells.pos, bells.idx[t + k], eye)
+    if (!gone()) { const i = bells.idx[t]; draw(TONE[TONES[Math.floor(bells.kind[i] / 512)]] ?? TONE.oak, light(way.set(bells.nor[i * 3], bells.nor[i * 3 + 1], bells.nor[i * 3 + 2]))) }
+  }
   for (const s of Object.values(b.groups)) for (const [nth, at] of s.at.entries()) {
     const m = new THREE.Matrix4().makeRotationY(at.turn).setPosition(at.x, 0, at.z), turn = new THREE.Matrix3().setFromMatrix4(m), mv = view.clone().multiply(m).elements
     for (const p of s.pieces) {
       const P = p.geometry.attributes.position.array, N = p.geometry.attributes.normal.array, I = p.geometry.index!.array, base: V3 = p.finish === 'glass' ? (inside ? [92, 122, 176] : [58, 74, 96]) : TONE[toneOf(s.d ?? d, p.part, p.finish)] ?? [200, 190, 172], q = new Float32Array(P.length), n = new THREE.Vector3(), U = p.pane && paint ? p.geometry.attributes.uv.array : null, kind = U ? showing(raised.s, p.pane!, (p.turn ?? 0) + (at.pane ?? nth)) : null, cloth = kind ? () => paint!.glass(...kind) : undefined
       for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) q[i + k] = mv[k] * P[i] + mv[4 + k] * P[i + 1] + mv[8 + k] * P[i + 2] + mv[12 + k]
       for (let t = 0; t < I.length; t += 3) {
-        const i = I[t] * 3; draw([I[t], I[t + 1], I[t + 2]].map(i => [q[i * 3], q[i * 3 + 1], -q[i * 3 + 2]] as V3), base, cloth ? (inside ? 1.25 : 0.3) : light(n.set(N[i], N[i + 1], N[i + 2]).applyMatrix3(turn)), cloth, U ? [0, 1, 2].map(k => [U[I[t + k] * 2], 1 - U[I[t + k] * 2 + 1]] as [number, number]) : undefined)
+        for (let k = 0; k < 3; k++) { const i = I[t + k]; corner(k, q[i * 3], q[i * 3 + 1], -q[i * 3 + 2], U ? U[i * 2] : 0, U ? 1 - U[i * 2 + 1] : 0) }
+        if (gone()) continue
+        const i = I[t] * 3; draw(base, cloth ? (inside ? 1.25 : 0.3) : light(n.set(N[i], N[i + 1], N[i + 2]).applyMatrix3(turn)), cloth)
       }
     }
   }
-  const seen = (p: ArrayLike<number>, i: number, e = view.elements): V3 => [0, 1, 2].map(k => (k === 2 ? -1 : 1) * (e[k] * p[i * 3] + e[4 + k] * p[i * 3 + 1] + e[8 + k] * p[i * 3 + 2] + e[12 + k])) as V3
   for (const f of paint?.figures ?? []) {
     const e = view.clone().multiply(f.at).elements, turn = new THREE.Matrix3().getNormalMatrix(f.at), n = new THREE.Vector3()
-    for (let t = 0; t < f.idx.length; t += 3) { const v = [f.idx[t], f.idx[t + 1], f.idx[t + 2]], i = v[0] * 3; draw(v.map(i => seen(f.pos, i, e)), [f.rgb[i], f.rgb[i + 1], f.rgb[i + 2]], light(n.set(f.nor[i], f.nor[i + 1], f.nor[i + 2]).applyMatrix3(turn).normalize())) }
+    for (let t = 0; t < f.idx.length; t += 3) {
+      for (let k = 0; k < 3; k++) seen(k, f.pos, f.idx[t + k], e)
+      if (gone()) continue
+      const i = f.idx[t] * 3; draw([f.rgb[i], f.rgb[i + 1], f.rgb[i + 2]], light(n.set(f.nor[i], f.nor[i + 1], f.nor[i + 2]).applyMatrix3(turn).normalize()))
+    }
   }
-  for (const f of paint?.walls ?? []) for (let t = 0; t < f.idx.length; t += 3) { const v = [f.idx[t], f.idx[t + 1], f.idx[t + 2]], i = v[0] * 3; draw(v.map(i => seen(f.pos, i)), [255, 255, 255], light(new THREE.Vector3(f.nor[i], f.nor[i + 1], f.nor[i + 2])) + 0.15, f.cloth, v.map(i => [f.uv[i * 2], f.uv[i * 2 + 1]]), f.tiled) }
+  for (const f of paint?.walls ?? []) for (let t = 0; t < f.idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) { const i = f.idx[t + k]; seen(k, f.pos, i, eye, f.uv[i * 2], f.uv[i * 2 + 1]) }
+    if (gone()) continue
+    const i = f.idx[t] * 3; draw([255, 255, 255], light(way.set(f.nor[i], f.nor[i + 1], f.nor[i + 2])) + 0.15, f.cloth, f.tiled)
+  }
   function light(n: THREE.Vector3) { return inside ? 0.5 + 0.22 * n.y + 0.2 * Math.abs(n.x) + 0.14 * n.z : 0.42 + 0.5 * Math.max(0, n.dot(sun)) + 0.12 * n.y }
   /** What crosses the near plane is cut there, which is also how the section is made. */
-  function draw(a: V3[], base: V3, lit: number, cloth?: () => Cloth, uv?: [number, number][], tiled = false) {
-    if (a.every(v => v[2] <= cam.near)) return
-    const full = a.map((v, k) => [...v, ...(uv?.[k] ?? [0, 0])]), poly: number[][] = []
-    for (let k = 0; k < 3; k++) { const u = full[k], v = full[(k + 1) % 3]; if (u[2] > cam.near) poly.push(u); if (u[2] > cam.near !== v[2] > cam.near) { const c = (cam.near - u[2]) / (v[2] - u[2]); poly.push(u.map((x, i) => (i === 2 ? cam.near : x + (v[i] - x) * c))) } }
+  function draw(base: V3, lit: number, cloth?: () => Cloth, tiled = false) {
+    let poly = [0, 5, 10].map(o => [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4]])
+    if (!poly.every(v => v[2] > near)) {
+      const cut: number[][] = []
+      for (let k = 0; k < 3; k++) { const u = poly[k], v = poly[(k + 1) % 3]; if (u[2] > near) cut.push(u); if (u[2] > near !== v[2] > near) { const c = (near - u[2]) / (v[2] - u[2]); cut.push(u.map((x, i) => (i === 2 ? near : x + (v[i] - x) * c))) } }
+      poly = cut
+    }
     const S = poly.map(v => [w / 2 + (v[0] / v[2]) * f, h / 2 - (v[1] / v[2]) * f, 1 / v[2], v[3] / v[2], v[4] / v[2]])
     for (let k = 1; k + 1 < S.length; k++) fill(S[0], S[k], S[k + 1], base, lit, cloth, tiled)
   }

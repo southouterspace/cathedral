@@ -76,7 +76,7 @@ export function readChapels(x: unknown): ChapelsDesign {
 
 /** What one chapel holds, whether shaped with the others or by itself. */
 export const fitOf = (c: ChapelsDesign, n: number | string): Fit => ({ ...commonOf(c), ...c.alone[n] })
-export const commonOf = ({ alone: _, side: _s, lady: _l, crypt: _c, heads: _h, gallery: _g, column: _r, footings: _f, ...fit }: ChapelsDesign): Fit => fit
+export const commonOf = ({ alone: _a, side: _s, lady: _l, crypt: _c, heads: _h, gallery: _g, column: _r, footings: _f, ...fit }: ChapelsDesign): Fit => fit
 /** The name of a chapel between the buttresses, by its arm, its side and its bay. */
 export const keyOf = (arm: 'nave' | 'choir', side: 'south' | 'north', i: number) => `${arm[0]}${side[0]}${i}`
 /** The number of the chapel on each side of the apse: the one on the axis first, then outwards, south before north. */

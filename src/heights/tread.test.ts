@@ -35,5 +35,4 @@ it('the guided climb never jumps, and stops where it says', () => {
   expect(worst).toBeLessThan(0.15); expect(spin).toBeLessThan(0.16)
   a.climb.stops.forEach((q, i) => { const p = ascend(a, arrives(a, i) + 0.1), at = a.climb.points[q.at]; expect(Math.hypot(p.x - at[0], p.y - at[1], p.z - at[2])).toBeLessThan(0.02); expect(p.stop).toBe(i) })
   expect(a.long).toBeLessThan(600)
-  console.log('climb', a.long.toFixed(0), a.climb.stops.map(x => x.id).join(' '))
 }, 60000)

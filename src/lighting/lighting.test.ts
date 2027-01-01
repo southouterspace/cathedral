@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { writeFileSync } from 'fs'
+import { writeFileSync } from 'node:fs'
 import { build } from '../build/church'
 import { DEFAULT } from '../model/params'
 import { LIGHTING_DEFAULT, readLighting, SCHEMES, STATIONS, isOutside } from './design'

@@ -23,13 +23,13 @@ export function bake(m: Laid, hand: Hand, w: number, h = Math.round((w * m.rows)
   const half = 0.5 / CELL, sx = m.cols / w, sy = m.rows / h, sin = Math.sin((hand.tilt * Math.PI) / 180), px = sx / half
   for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
     const gx = (x + 0.5) * sx, gy = (y + 0.5) * sy, cx = Math.floor(gx), cy = Math.floor(gy)
-    let f1 = 9, f2 = 9, q1 = -1, q2 = -1, ux = 0, uy = 0, ax = 1, ay = 0
+    let f1 = 9, f2 = 9, q1 = -1, ux = 0, uy = 0, ax = 1, ay = 0
     for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
       const u = cx + a, v = cy + b; if (u < 0 || v < 0 || u >= m.cols || v >= m.rows) continue
       const q = (v * m.cols + u) * 4, l = m.place[q + 3]; if (!l) continue
       const dx = gx - (u + (m.place[q] / 255) * 2 - 0.5), dy = gy - (v + (m.place[q + 1] / 255) * 2 - 0.5), t = (m.place[q + 2] / 255) * Math.PI, co = Math.cos(t), si = Math.sin(t)
       const e = (dx * co + dy * si) / (half * (0.25 + (l / 255) * 1.5)), f = (dy * co - dx * si) / half, d = Math.max(Math.abs(e), Math.abs(f))
-      if (d < f1) { f2 = f1; q2 = q1; f1 = d; q1 = q; ux = e; uy = f; ax = co; ay = si } else if (d < f2) { f2 = d; q2 = q }
+      if (d < f1) { f2 = f1; f1 = d; q1 = q; ux = e; uy = f; ax = co; ay = si } else if (d < f2) f2 = d
     }
     // 0 at the joint, growing inwards.
     const inner = Math.min((f2 - f1) * 0.5, REACH - f1) - hand.joint, k = Math.max(0, Math.min(1, inner / Math.max(0.08, px) + 0.5))

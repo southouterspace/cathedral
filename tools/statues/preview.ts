@@ -29,4 +29,4 @@ const cam = new THREE.PerspectiveCamera(+get('fov', '30'), 1, 0.05, 60); cam.pos
 const size = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix() }
 size(); addEventListener('resize', size)
 let k = 0
-r.setAnimationLoop(() => { r.render(scene, cam); if (++k === 4) document.title = `ready ${triangles}` })
+void r.setAnimationLoop(() => { r.render(scene, cam); if (++k === 4) document.title = `ready ${triangles}` })

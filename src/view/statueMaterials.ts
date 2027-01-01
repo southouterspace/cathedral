@@ -38,7 +38,7 @@ const painted = (f: StatueFinish) => f === 'paintedStone' || f === 'paintedWood'
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { abs, attribute, float, floor, max, mix, normalGeometry, positionGeometry, round, sin, smoothstep, texture3D, transformNormalToView, uniform, uniformArray, varying, vec3 } = TSL as unknown as Record<string, N>
+const { attribute, float, max, mix, normalGeometry, positionGeometry, round, sin, smoothstep, texture3D, transformNormalToView, uniform, uniformArray, varying, vec3 } = TSL as unknown as Record<string, N>
 const colour = (c: string): N => { const k = new THREE.Color(c); return vec3(k.r, k.g, k.b) }
 
 let volume: THREE.Data3DTexture | null = null

@@ -6,7 +6,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "bun test --parallel",
+    "check": "bun check -i",
+    "lint": "bun lint --max-warnings=0",
+    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then git config core.hooksPath .githooks; fi"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
@@ -27,11 +30,12 @@
     "@types/react-dom": "19.3.0",
     "@types/three": "0.188.0",
     "@vitejs/plugin-react": "6.4.0",
+    "bun-types": "1.5.0",
     "jsdom": "31.3.0",
     "typescript": "7.1.2",
-    "vite": "8.4.6",
-    "vitest": "5.1.2"
+    "vite": "8.4.6"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "packageManager": "bun@1.5.0"
 }

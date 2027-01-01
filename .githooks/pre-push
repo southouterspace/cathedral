@@ -1,0 +1,7 @@
+#!/bin/sh
+# Types, then the tests that what is being pushed can reach. CI runs the same and more.
+set -e
+git diff --quiet HEAD || echo 'note: this checks the files on your disk, and some of them are not committed. CI checks only what is committed.'
+bun check -i --no-script --no-pretty
+base=$(git merge-base origin/main HEAD 2>/dev/null) || { echo 'error: run `git fetch origin main` so that the change can be told from main'; exit 1; }
+exec bun tools/ci/test.ts --base "$base" --quick

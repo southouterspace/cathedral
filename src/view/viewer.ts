@@ -201,7 +201,7 @@ export class Viewer {
     this.resize()
     this.setTime(this.time)
     void paintSurfaces().then(() => { this.ready = true; this.invalidate(3) }, e => console.error(e))
-    r.setAnimationLoop(t => this.frame(t))
+    void r.setAnimationLoop(t => this.frame(t))
   }
 
   private facing = ''
@@ -211,7 +211,7 @@ export class Viewer {
 
   dispose() {
     this.gone = true; this.rig?.end(); this.tiles?.dispose(); this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
-    this.observer?.disconnect(); this.renderer?.setAnimationLoop(null); this.renderer?.dispose(); this.renderer?.domElement.remove()
+    this.observer?.disconnect(); void this.renderer?.setAnimationLoop(null); void this.renderer?.dispose(); this.renderer?.domElement.remove()
   }
   /** Asks for more frames. Large changes keep drawing for a while, because new materials arrive when they have compiled. */
   invalidate(n = 2) { this.dirty = Math.max(this.dirty, n); if (n > 2) this.busy = performance.now() + 2500 }
