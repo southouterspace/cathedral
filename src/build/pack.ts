@@ -11,6 +11,7 @@ import type { Part } from './pieces'
 import type { StoryWindow } from '../model/windows'
 import type { TraceryPlan } from './shapes'
 import type { Site } from '../land/site'
+import { wavedBays, type Wave } from '../wave/wave'
 import { baseOf } from './names'
 import { kindOf, partOfKind } from './stone'
 
@@ -31,6 +32,9 @@ export interface Shape {
   windows: Record<string, TraceryPlan>
   sheets: Record<string, Sheet>
   traces: Traces
+  wave: Wave | null
+  /** Bays with waved walls in each arm. */
+  waved: { nave: number; choir: number; transept: number }
   niches: Niche[]
   /** Where each bell lies within the belfry's one mesh, and how it swings. */
   bells?: SwungBell[]
@@ -97,7 +101,7 @@ export function packShape(d: BayDesign, scope: Scope, bays: number, hung = false
     if (panes.length) glass[name] = merge(panes.map(p => ({ g: p.geometry, kind: paneCode(sheets[p.pane!], p.turn ?? 0) })))
     if (fire.length) flame[name] = merge(fire.map(p => ({ g: p.geometry, kind: 0 })))
   }
-  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: scope === 'church' ? allWays(d, b.plan) : undefined }
+  return { scope, dims: b.dims, plan: b.plan, stone, glass, flame, places, windows: b.windows, sheets, traces: b.traces, wave: b.wave, waved: wavedBays(d, b.plan), niches: b.niches, fitted: b.fitted, story: b.story, alone: b.alone, box: b.box, upper: scope === 'church' ? allWays(d, b.plan) : undefined }
 }
 
 export const placeMatrix = (p: { x: number; z: number; turn: number }) => new THREE.Matrix4().makeRotationY(p.turn).setPosition(p.x, 0, p.z)

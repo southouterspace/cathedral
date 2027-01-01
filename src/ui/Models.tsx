@@ -30,6 +30,11 @@ function Picture({ section, d }: { section: Section; d: BayDesign }) {
     return <g><rect className="stone" x={-20} y={-19} width={5} height={39} /><path className="stone" d={`M10 20V${c ? n(-at[c - 1] + 5) : 0}L13.5 ${c ? n(-at[c - 1] - 3) : -8}L17 ${c ? n(-at[c - 1] + 5) : 0}V20Z`} />
       {at.map((y, i) => <path key={i} className="stone" d={`M-15 ${n(-y - 4)}L10 ${n(-y + 6)}V${n(-y + 13)}Q-1 ${n(-y - 1)} -15 ${n(-y - 0.5)}Z`} />)}</g>
   }
+  if (section === 'waves') {
+    // Seen from above and a little in front, with the head of the wall behind its foot.
+    const run = (size: number, y: number) => Array.from({ length: 41 }, (_, i): P2 => [-20 + i, y - size * 2.6 * (1 - Math.cos((i / 40) * 4 * Math.PI * d.waveCount)) / 2]), foot = run(d.waveFoot, -10), top = run(d.waveTop, 14)
+    return <g><path className="stone" d={line([...foot, ...[...top].reverse()])} />{[0, 5, 10, 15, 20, 25, 30, 35, 40].map(i => <path key={i} className="rib" d={line([foot[i], top[i]], false)} />)}</g>
+  }
   const ratio = section === 'vault' ? d.vaultRise : d.arcadeRise, half = Math.min(15, 32 / Math.max(1.4, ratio)), foot = -17, spring = 17 - half * ratio
   return <g><path className="stone" d={arch(half + 3, foot, spring, ratio)} /><path className="dark" d={arch(half, foot, spring, ratio)} />{section === 'vault' && <path className="rib" d={line(foil(0, spring + half * ratio, 1.6, 4))} />}</g>
 }

@@ -9,6 +9,7 @@ import { labyrinthAt } from './surfaces'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { shaft } from './pieces'
 import { archPoints, ccw, foil, opening, poly, rollProfile } from './shapes'
+import { keepsStraight, leastSwell, waveOf } from '../wave/wave'
 
 const at = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)
 /** A raised floor, for whoever walks there. */
@@ -169,11 +170,12 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
   // ---- Twelve crosses on the walls, anointed when the church was consecrated, each with its light
   if (d.crosses === 'yes' && !coarse) {
     // They stand under the aisle windows, six to a side, spread evenly from the doors to the choir.
-    const x = g.outer - g.outerWall / 2, r = 0.3, cy = Math.min(1.75, Math.min(2.6, g.arcadeTop * 0.22) - r - 0.3), mouth = l.beside ? l.beside.half : 0
+    const x = g.outer - g.outerWall / 2, r = 0.3, cy = Math.min(1.75, Math.min(2.6, g.arcadeTop * 0.22) - r - 0.3), mouth = l.beside ? l.beside.half : 0, waves = waveOf(d, g)
     for (const k of [1, -1]) for (const mid of crossBays(l)) {
       // Where a chapel opens, the cross is on the stone between its mouth and the shafts of the pier.
       const z = opensAt(l, mid) ? mid + (mouth + g.L / 2 - 0.46) / 2 : mid
-      p.from(at(k * x, cy, z, k > 0 ? 0 : Math.PI), () => {
+      const out = waves && !opensAt(l, mid) && !keepsStraight(d, l, 0, mid) ? leastSwell(waves, r, cy - r, cy + r) : 0
+      p.from(at(k * (x + out), cy, z, k > 0 ? 0 : Math.PI), () => {
         const face = (f: 'marble' | 'dark' | 'gold', pts: P2[], out: number) => p.get('fitting', f).slab(poly(new THREE.Shape(), ccw(pts)), -out, 0.02, 0, 1), ring = (q: number): P2[] => circle(q, 32).map(c => [c[0], c[2]])
         face('gold', ring(r), 0.03); face('dark', ring(r * 0.9), 0.036)
         // Four arms that widen outwards.

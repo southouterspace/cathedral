@@ -7,6 +7,7 @@ import type { Lamp, Step } from './fittings'
 import { nicheAt, type Yard } from './front'
 import type { P2, Vec3 } from './mesh'
 import { archPoints, ccw, poly, rollProfile } from './shapes'
+import { keepsStraight, leastSwell, waveOf } from '../wave/wave'
 
 /** A place on an inner wall of the aisles made for a great statue. Its own x runs out of the wall, and its z along it. */
 export interface Spot { id: string; where: string; usual: string; form: 'altar' | 'plinth' | 'wall' | 'pillar'; /** Shares the candles of the one beside it. */ beside?: true; x: number; z: number; turn: number }
@@ -26,8 +27,20 @@ export function crossBays(l: Plan) {
   return Array.from({ length: many }, (_, i) => mids[many > 1 ? Math.round((i * (mids.length - 1)) / (many - 1)) : 0])
 }
 
+/** Half the width and the height of wall that each kind of place needs. */
+const AGAINST: Record<Spot['form'], [half: number, high: number]> = { altar: [1.3, 3.4], wall: [0.55, 2.2], plinth: [0.5, 2.6], pillar: [0.3, 1.9] }
 /** Where great statues stand in this church. A place that has no room is left out. */
 export function greatSpots(d: BayDesign, l: Plan): Spot[] {
+  const w = waveOf(d, l.g), L = l.g.L, all = spotsOn(d, l); if (!w) return all
+  // On a waved wall they move out or in with it.
+  return all.map(s => {
+    const across = Math.abs(Math.abs(s.turn) - Math.PI / 2) < 0.01, along = across ? s.x : s.z, i = Math.floor((Math.abs(along) - l.corner) / L), mid = Math.sign(along) * (l.corner + (i + 0.5) * L)
+    if (across ? keepsStraight(d, l, mid, 0) : keepsStraight(d, l, 0, mid)) return s
+    const by = leastSwell(w, AGAINST[s.form][0], 0, AGAINST[s.form][1], along - mid)
+    return across ? { ...s, z: s.z + Math.sign(s.z) * by } : { ...s, x: s.x + Math.sign(s.x) * by }
+  })
+}
+function spotsOn(d: BayDesign, l: Plan): Spot[] {
   if (d.great !== 'yes') return []
   const g = l.g, face = g.outer - g.outerWall / 2, out: Spot[] = [], bay = (i: number) => l.corner + (i + 0.5) * g.L, south = Math.PI, room = g.L > 4.4 && g.A > 4
   // As at Saint Peter's, the Pietà is the first thing on the right when one comes in.

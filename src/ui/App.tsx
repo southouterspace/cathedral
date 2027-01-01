@@ -21,6 +21,7 @@ import { SIZE, type Hold } from '../land/tools'
 import { facing, MASONRY_DEFAULT, shaping as shapingOf, type MasonryDesign } from '../masonry/design'
 import { MasonryPanel } from '../masonry/MasonryPanel'
 import { HEIGHTS_DEFAULT } from '../heights/design'
+import { WaveFacts } from '../wave/WavePanel'
 import { HeightsPanel } from '../heights/HeightsPanel'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
@@ -56,7 +57,7 @@ const FACES: Partial<Record<View, { id: Face; name: string }[]>> = {
   elevation: [{ id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }, { id: 'nave', name: 'Nave wall, inside' }],
   wire: [{ id: 'free', name: 'In the round' }, { id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }],
 }
-const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground', crossing: 'crossing', fleche: 'crossing', tower: 'towers', spire: 'towers', crypt: 'chapels', footing: 'chapels', niche: 'chapels' }
+const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground', crossing: 'crossing', fleche: 'crossing', tower: 'towers', spire: 'towers', crypt: 'chapels', footing: 'chapels', niche: 'chapels', aisle: 'waves' }
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
 /** What was mended in a crypt or a niche, in words. */
 const mendedChapels = (a: ChapelsDesign, b: ChapelsDesign) => [a.footings !== b.footings && 'Footings beside the crypt: taken down to its floor', a.column !== b.column && `Columns of the crypt: ${Math.round(a.column * 100)} to ${Math.round(b.column * 100)} cm`, a.depth !== b.depth && `Niches: depth ${a.depth.toFixed(2)} to ${b.depth.toFixed(2)} m`].filter(Boolean).join('. ')
@@ -124,7 +125,7 @@ export default function App() {
   }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : (p === 'chapel' || p === 'crypt') && flag('chapels') ? 'chapels' : place === 'podium' ? 'land' : sectionOf[p])) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : (p === 'chapel' || p === 'crypt') && flag('chapels') ? 'chapels' : p === 'aisle' && flag('waves') ? 'waves' : place === 'podium' ? 'land' : sectionOf[p])) } }
     v.onLand = moved => dig({ moved })
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
@@ -295,7 +296,7 @@ export default function App() {
       <aside className="panel left">
         {!quiet && <>{scopes}<div><span className="k-label">Start from</span>{starts}</div></>}
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'heights' || high) && (s.id !== 'chapels' || fitted) && (s.id !== 'land' || shaping) && (s.id !== 'masonry' || jointed) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'heights' || high) && (s.id !== 'chapels' || fitted) && (s.id !== 'land' || shaping) && (s.id !== 'masonry' || jointed) && (s.id !== 'waves' || flag('waves')) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -314,6 +315,7 @@ export default function App() {
         {section === 'light' && real && <p className="fact">{real.lat === undefined ? 'The sun follows the way the church is turned on its site.' : `The sun follows the site: latitude ${real.lat.toFixed(2)}°, with the altar at ${real.turn.toFixed(0)}° from north. The place above is not used.`}</p>}
         {section === 'bay' && <><Facts items={[['Vault height', `${(dims.H / PIED).toFixed(0)} pieds, ${dims.H.toFixed(1)} m`]]} />
           <div className="fact">{quiet ? <>Drag any gold line to reshape it.<Hint about="the gold lines">{design.scheme === 'free' ? '' : `The vault is ${RULE[design.scheme]}. `}The storeys follow the lines. Hold Option to move freely, and press Esc to put a line back.</Hint></> : <>{design.scheme === 'free' ? '' : `The vault is ${RULE[design.scheme]}. `}Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.</>}{bent && <> <Button onClick={straighten}>Even out the lines</Button></>}</div></>}
+        {section === 'waves' && <WaveFacts design={design} />}
         {section === 'within' && <Within design={design} scope={scope} belfry={flag('belfry') ? belfry : null} onChange={replace} onShow={() => setView('section')} />}
         {section === 'saints' && viewer.current && <SaintsPanel viewer={viewer.current} chosen={saint} onChoose={setSaint} design={design} onChange={change} />}
         <Exact def={def} design={shaped} onChange={one ? reshape : type} />
@@ -363,7 +365,7 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
     <Disclosure className="exact" label="Exact values" hint="Type any value, past what the period built if you like.">
       {rows.map(c => {
         const v = design[c.key] as number, [least, most] = periodOf(c.key) ?? c.range
-        return <NumberField key={c.key} label={c.label} value={v} step={c.kind === 'count' ? 1 : 0.01} unit={c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit : ''} beyond={v < least || v > most ? `High Gothic work runs from ${least} to ${most}` : undefined} onCommit={n => onChange({ [c.key]: clamp(c.key, n) })} />
+        return <NumberField key={c.key} label={c.label} value={v} step={c.kind === 'count' ? 1 : 0.01} unit={c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit : ''} beyond={'later' in c && c.later ? (c.kind === 'length' && v ? 'Later than High Gothic work' : undefined) : v < least || v > most ? `High Gothic work runs from ${least} to ${most}` : undefined} onCommit={n => onChange({ [c.key]: clamp(c.key, n) })} />
       })}
     </Disclosure>
   )

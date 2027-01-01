@@ -34,6 +34,12 @@ export const MODELS: Partial<Record<Section, Model[]>> = {
     { name: 'Four lights', note: 'The pair halved once more, with a small rose over each half and a great one above.', patch: { lights: 4, foils: 6, tracery: 0.5 } },
   ],
   vault: arches('vaultRise', 1.8),
+  waves: [
+    { name: 'Straight', note: 'A flat wall, as the period built.', patch: { waveFoot: 0, waveTop: 0, waveCount: 1 } },
+    { name: 'Serpentine', note: 'The same wave from foot to top, as in the crinkle-crankle garden walls of Suffolk. Later than High Gothic.', patch: { waveFoot: 2, waveTop: 2, waveCount: 1 } },
+    { name: 'Waved head', note: 'Straight on the ground and waved at the top, as at Atlántida in Uruguay, 1960. Each swell is a conoid.', patch: { waveFoot: 0, waveTop: 2, waveCount: 1 } },
+    { name: 'Waved foot', note: 'Waved on the ground and straight under the eaves.', patch: { waveFoot: 2, waveTop: 0, waveCount: 1 } },
+  ],
   flyer: [
     { name: 'None', note: 'The wall and its buttress must hold the vault by themselves.', patch: { flyerTiers: 0 } },
     { name: 'One', note: 'A single arch, set where the vault pushes.', patch: { flyerTiers: 1 } },

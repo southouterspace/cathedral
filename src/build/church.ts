@@ -17,6 +17,7 @@ import { undercroft } from '../chapels/undercroft'
 import { baseOf } from './names'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
+import { keepsStraight, waveOf, type Wave } from '../wave/wave'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
 import { sweepRib } from '../masonry/stones'
@@ -35,6 +36,8 @@ export interface Building {
   groups: Record<string, Group>
   windows: Record<string, TraceryPlan>
   traces: Traces
+  /** How the walls of the aisles run in waves, if they do. */
+  wave: Wave | null
   niches: Niche[]
   fitted: Fitted
   story: StoryWindow[]
@@ -55,7 +58,7 @@ function study(whole: BayDesign, n: number, coarse: boolean): Building {
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const half = (n * g.L) / 2, far = g.outer + g.bd
   return {
-    scope: 'bay', dims: g, plan: l, traces: b.traces, niches: [], story: [], shows: {}, alone: {}, fitted: { steps: [], lamps: [] },
+    scope: 'bay', dims: g, plan: l, wave: waveOf(d, g), traces: b.traces, niches: [], story: [], shows: {}, alone: {}, fitted: { steps: [], lamps: [] },
     windows: { window: b.window, aisle: b.aisleWindow, wall: b.endWindow },
     groups: {
       frame: { pieces: b.frame, at: lines }, flyer: { pieces: b.flyer, at: lines }, buttress: { pieces: b.buttress, at: lines }, panel: { pieces: b.panel, at: sides }, aisle: { pieces: b.aisle, at: sides }, floor: { pieces: b.floor, at: sides },
@@ -117,7 +120,8 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     const south = p.turn < 1, fit = fitOf(d.chapels!, keyOf(p.z > 0 ? 'nave' : 'choir', south ? 'south' : 'north', Math.round((Math.abs(p.z) - l.corner) / g.L - 0.5))), k = `${south} ${JSON.stringify(fit)}`;
     (rooms.get(k) ?? rooms.set(k, { fit, south, at: [] }).get(k)!).at.push({ ...p, pane: i })
   })
-  add('aisle', common.aisle, aisle.filter(p => !open.includes(p)))
+  const stiff = (p: Place) => !!waveOf(d, g) && keepsStraight(d, l, p.x, p.z), shut = aisle.filter(p => !open.includes(p))
+  add('aisle', common.aisle, shut.filter(p => !stiff(p))); add('aisle 0', blind.aisle, shut.filter(stiff))
   const opened = (from: Bay, south: boolean) => (y: Yard) => { from.cover(y.p); sideChapel(y, south ? -1 : 1) };
   [...rooms.values()].forEach(({ fit, south, at }, i) => make(`aisle ${i + 2}`, at, opened(common, south), false, fit))
   // Chapels fitted out alike are one set; each that differs is a set of its own.
@@ -169,7 +173,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   Object.entries(readOwn(d.own)).forEach(([key, patch], i) => {
     const [set, id] = key.split('|') as [OwnSet, string], home = Object.keys(groups).find(k => baseOf(k) === set && !k.startsWith('own ') && groups[k].at.some(p => p.id === id)); if (!home) return
     const from = groups[home], n = from.at.findIndex(p => p.id === id), chapel = [...rooms.values()].find(r => r.at === from.at)
-    const mine: BayDesign = { ...d, ...patch, ...(patch.pierStone && d.masonry ? { masonry: { ...d.masonry, stonePier: '' } } : {}) }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) } }), [place] = from.at.splice(n, 1), pane = `own ${i}`
+    const mine: BayDesign = { ...d, ...patch, ...(patch.pierStone && d.masonry ? { masonry: { ...d.masonry, stonePier: '' } } : {}) }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) }, straight: stiff(from.at[n]) }), [place] = from.at.splice(n, 1), pane = `own ${i}`
     const y = yard(); if (chapel) opened(bay, chapel.south)({ ...y, d: mine, fit: chapel.fit })
     const pieces = (chapel ? y.p.build() : bay[set]).map(p => (p.finish === 'glass' ? { ...p, pane } : p))
     if (pieces.some(p => p.pane === pane)) { windows[pane] = chapel ? shapeBeside(mine, g, l.beside!).window : set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: chapel ? turns[place.pane!] : place.pane ?? n } }
@@ -177,7 +181,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     if (!from.at.length) delete groups[home]
   })
   const wide = Math.max(l.south + l.front + 7, g.outer + g.bd)
-  return { scope: 'church', dims: g, plan: l, groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, ...(open.length ? { beside: open.length } : {}), apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
+  return { scope: 'church', dims: g, plan: l, wave: waveOf(d, g), groups, windows, traces: { ...common.traces, ...armTraces(d, l) }, niches, fitted, story, shows: { aisle: story.length + others, ...(open.length ? { beside: open.length } : {}), apse: l.sides }, alone, box: { min: [-wide, 0, -l.east - Math.max(l.ring + 0.6 + g.bd, l.far - l.east)], max: [wide, top + 3.5, l.west + l.front + l.portal + 1] } }
 }
 
 /** Outlines of the arms, at the foot of the walls and at their head. */

@@ -14,7 +14,7 @@ export interface Core { cut: Cut; mat: Material }
 
 const cased = (v: string) => v === 'concrete' || v === 'steel' || v === 'tendons'
 /** True when anything at all is hidden in the design. */
-export const isHidden = (d: BayDesign) => d.pierCore !== 'solid' || d.vaultCore !== 'solid' || d.flyerCore !== 'solid' || d.buttressCore !== 'solid' || d.towerCore !== 'solid' || d.roofFrame !== 'oak' || d.foundation !== 'footings'
+export const isHidden = (d: BayDesign) => d.pierCore !== 'solid' || d.vaultCore !== 'solid' || d.flyerCore !== 'solid' || d.buttressCore !== 'solid' || d.towerCore !== 'solid' || d.waveCore !== 'solid' || d.roofFrame !== 'oak' || d.foundation !== 'footings'
 
 /** Stone that carries itself, pressed together by tendons in ducts bored through it. Nothing stands round it. */
 /** A stone of the library is as strong beside its kind when it is pressed as when it is not. */

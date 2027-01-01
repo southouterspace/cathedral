@@ -35,12 +35,14 @@ fields.naveSpan.about = 'From the middle of one pier to the middle of the other.
 fields.kings.about = 'Also sets how close the small blind arches stand lower down.'
 fields.vaultHeight.idle = d => (d.scheme === 'free' ? undefined : 'No effect while the square or the triangle rules the height. Set scheme to "free" first.')
 fields.rebar.idle = d => ([d.pierCore, d.vaultCore, d.buttressCore, d.towerCore, d.flyerCore].some(c => c === 'concrete') ? undefined : 'No effect while nothing has a concrete core.')
-fields.squeeze.idle = d => ([d.pierCore, d.vaultCore, d.buttressCore, d.towerCore, d.flyerCore].includes('tendons') ? undefined : 'No effect while nothing is held by tendons.')
+fields.squeeze.idle = d => ([d.pierCore, d.vaultCore, d.buttressCore, d.towerCore, d.flyerCore, d.waveCore].includes('tendons') ? undefined : 'No effect while nothing is held by tendons.')
 fields.hiddenSteel.idle = d => (isHidden(d) ? undefined : 'No effect while nothing is hidden in the stone.')
 fields.quake.about = 'How hard the rock below may shake, in hundredths of gravity. 0 asks nothing. Look up the place: a quiet land is under 5, and a shaken one 25 or more.'
 fields.fireFor.about = 'Minutes that a fire may burn before anything falls. 0 asks nothing.'
 fields.lasts.about = 'Years before what is hidden must be opened up. 0 asks nothing.'
 for (const k of ['pierCore', 'vaultCore', 'flyerCore', 'buttressCore', 'towerCore']) fields[k].about = 'Unseen. The face is the same stone whatever is chosen. Tendons let the stone itself carry, with nothing cast or clad.'
+fields.waveFoot.about = fields.waveTop.about = 'How far the outer wall of each aisle swells outwards between its buttresses. 0 is straight, and below 0 it swells inwards. Any wave is later than High Gothic: serpentine garden walls are of the 1600s, and a wave that differs from foot to top is of the 1900s.'
+fields.waveCount.idle = fields.waveCore.idle = d => (d.waveFoot || d.waveTop ? undefined : 'No effect while both waves are 0.')
 fields.shaftDiameter.idle = d => (d.pierShafts ? undefined : 'No effect on a pier without shafts.')
 
 const places = (d: BayDesign, group: string) => {

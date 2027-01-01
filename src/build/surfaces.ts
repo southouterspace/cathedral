@@ -5,6 +5,7 @@ import type { Place, Scope } from './church'
 import { opensAt } from '../chapels/beside'
 import { shapeBeside } from '../chapels/side'
 import { baseOf } from './names'
+import { bentX, keepsStraight, swell, waveOf } from '../wave/wave'
 import { archPoints } from './shapes'
 
 type P3 = [number, number, number]
@@ -80,7 +81,9 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   const aisles = { group: 'vault aisles', groupName: 'All vaults of the aisles' }, ax = xo + g.aisleHalf + 0.05
   // A bay that opens into a chapel has the same vault, and one more beyond it.
   const all = Object.entries(places).filter(([k]) => baseOf(k) === 'aisle').flatMap(([, at]) => at), open = all.filter(p => p.x === 0 && church && opensAt(l, p.z))
-  for (const p of all) out.push(...severies(p, g.aisleHalf, g.vb, ax, (x, z) => spr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z), aisles, `aisle vault, ${p.id}`))
+  // A waved wall carries the vault and whatever is laid on it out with it.
+  const waves = waveOf(d, g), waveAt = (p: Place) => (waves && !open.includes(p) && !(church && keepsStraight(d, l, p.x, p.z)) ? waves : null)
+  for (const p of all) { const w = waveAt(p), Y = (x: number, z: number) => spr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z); out.push(...severies(p, g.aisleHalf, g.vb, ax, Y, aisles, `aisle vault, ${p.id}`, w ? (x, z) => [bentX(w, ax + x, Y(x, z), z) - ax, z] : undefined)) }
   if (open.length) {
     const b = l.beside!, s = shapeBeside(d, g, b), dh = (b.x1 - b.x0) / 2
     for (const p of open) out.push(...severies(p, dh, b.half, (b.x0 + b.x1) / 2, (x, z) => s.spring + vaultY(dh, b.half, s.rise, x, z), { group: 'vault beside', groupName: 'All vaults of the side chapels' }, `chapel vault, ${p.id}`))
@@ -103,7 +106,11 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
     flat(p, { id: `triforium, ${p.id}`, name: `Wall behind the triforium, ${p.id}`, kind: 'wall', group: `triforium ${arm}`, groupName: `All walls behind the triforium, ${ARM[arm]}` }, xi + Math.min(g.tw * 0.62, 1), hb - 0.5, g.arcadeTop + 0.16, g.triTop - 0.35)
   }
   const sill = Math.min(2.6, g.arcadeTop * 0.22) - 0.5
-  for (const p of all) if (!open.includes(p)) flat(p, { id: `dado, ${p.id}`, name: `Wall under the window, ${p.id}`, kind: 'wall', group: 'dado', groupName: 'All walls under the aisle windows' }, g.outer - g.outerWall / 2, g.L / 2 - 0.55, 0.35, sill)
+  for (const p of all) if (!open.includes(p)) {
+    const w = waveAt(p), s = { id: `dado, ${p.id}`, name: `Wall under the window, ${p.id}`, kind: 'wall', group: 'dado', groupName: 'All walls under the aisle windows' } as const, x = g.outer - g.outerWall / 2, hb = g.L / 2 - 0.55
+    if (!w) flat(p, s, x, hb, 0.35, sill)
+    else if (sill > 0.65 && hb > 0.2) out.push({ ...s, ...grid(p, 24 * w.count, 4, (u, v) => { const y = 0.35 + (sill - 0.35) * v, z = (u * 2 - 1) * hb; return [x + swell(w, y, z), y, z] }, 0.01) })
+  }
 
   // ---- Floors, seen by someone who comes in at the west door
   const w = g.a - g.D * 0.75, floor = (id: string, name: string, x0: number, x1: number, z0: number, z1: number, more: Partial<Surface> = {}, y = 0) => { if (x1 - x0 > 0.3 && z1 - z0 > 0.3) out.push({ id, name, kind: 'floor', ...more, ...grid({ x: 0, z: 0, turn: 0, id }, 1, 1, (u, v) => [x0 + (x1 - x0) * u, y + 0.008, z1 + (z0 - z1) * v]) }) }

@@ -3,6 +3,8 @@ import { barred, caseWeight, flyerCore, holds, massCore, onPiles, pierCore, PILE
 import { rockAt } from '../masonry/quarries'
 import { graded } from '../masonry/strength'
 import { MATERIALS, SOILS } from './materials'
+import { standing } from '../wave/stand'
+import { waveOf } from '../wave/wave'
 import { crownFit, geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
 
 const G = 9.81
@@ -14,7 +16,7 @@ const LEE_SHARE = 0.45
 /** The most that the beam hidden above each aisle vault may push or pull, N. */
 const LINK = 2e6
 
-export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche' | 'crypt' | 'footing' | 'niche'
+export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche' | 'crypt' | 'footing' | 'niche' | 'aisle'
 export type Status = 'stands' | 'risk' | 'fails'
 export interface Check { part: PartId; label: string; safety: number; status: Status; why: string; fix: string }
 export interface Line { part: PartId; points: [number, number][]; status: Status }
@@ -311,6 +313,16 @@ export function analyse(d: BayDesign, shake = 0): Analysis {
     soil.bearing < press ? `${soil.name} cannot carry this. The foundations sink unevenly and the building tears.` : `${soil.name} carries the foundations.`,
     `The foundations press on it with ${used(soil.bearing / press)} of what ${soil.name.toLowerCase()} can carry, so some sinking is likely.`,
     'Spread the footings wider, or build on firmer ground.')
+
+  // 6. Waved walls of the aisles, which lean wherever the wave at the top is not the wave at the foot.
+  const wave = waveOf(d, g)
+  if (wave) {
+    const { safety: s, by, lean } = standing(d, g, wave, aisleRoof / 2 / g.L), cm = Math.round(lean * 100)
+    add('aisle', 'Waved walls', s,
+      s < 1 ? (by === 'tendons' ? 'The crests lean so far that the tendons in them give way.' : by === 'crush' ? 'The crests lean, and the stone at their foot crushes.' : `The crests lean ${cm} cm, and their weight falls outside their foot.`) : lean < 0.005 ? 'They stand plumb, and the wave stiffens them.' : by === 'tendons' ? 'Tendons run up the straight lines of the wall and hold its crests.' : `The crests lean ${cm} cm, and their weight stays within their foot.`,
+      by === 'lean' ? `The crests lean ${cm} cm. Their weight has come ${used(s)} of the way to the edge of their foot, and at the edge they tip.` : `The crests lean ${cm} cm, and ${by === 'tendons' ? 'their pressed stone' : 'the stone at their foot'} is worked to ${used(s)} of what it can bear.`,
+      by === 'tendons' ? 'Bring the two waves nearer in size, or press the stones harder.' : 'Bring the wave at the top nearer in size to the wave at the foot.')
+  }
 
   // Lines for the drawing.
   const find = (p: PartId) => checks.find(c => c.part === p)?.status ?? 'fails'

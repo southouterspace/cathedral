@@ -567,7 +567,7 @@ export class Viewer {
   setOverlays(o: { forces: boolean; geometry: boolean; within: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.showWithin = o.within; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
-    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire', crypt: 'crypt', footing: 'crypt', niche: 'chapel' }
+    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire', crypt: 'crypt', footing: 'crypt', niche: 'chapel', aisle: 'aisle' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
       const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)

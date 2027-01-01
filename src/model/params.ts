@@ -75,6 +75,13 @@ export interface BayDesign {
   pinnacleHeight: number
   buttressStone: Stone
 
+  // ---- Waves in the outer walls of the aisles; see wave/wave.ts. 0 is a straight wall.
+  /** How far the wall swells outwards between its buttresses, at the ground and at its head. Below 0 it swells inwards. */
+  waveFoot: number
+  waveTop: number
+  /** Swells in a bay. */
+  waveCount: number
+
   // ---- What stands unseen inside. The faces are stone and wood whatever is chosen here; see structure/core.ts.
   /** The heart of the piers and of the wall above them. */
   pierCore: 'solid' | 'concrete' | 'steel' | 'tendons'
@@ -84,6 +91,8 @@ export interface BayDesign {
   buttressCore: 'solid' | 'concrete' | 'tendons'
   /** West towers and their spires. */
   towerCore: 'solid' | 'concrete' | 'steel' | 'tendons'
+  /** Waved walls. Their uprights are straight lines, so a tendon can run inside them. */
+  waveCore: 'solid' | 'tendons'
   /** The frame of the roof, above the vaults and under the lead. */
   roofFrame: 'oak' | 'glulam' | 'steel'
   foundation: 'footings' | 'piles' | 'isolated'
@@ -189,6 +198,7 @@ export const DEFAULT: BayDesign = {
   vaultRise: 1.25, webThickness: 0.8, ribDepth: 1.1, vaultStone: 'limestone',
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
+  waveFoot: 0, waveTop: 0, waveCount: 1, waveCore: 'solid',
   pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2, squeeze: 2, hiddenSteel: 'ordinary', roofGuard: 'none', moveJoints: 'none', quake: 0, fireFor: 0, lasts: 0,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
@@ -199,9 +209,9 @@ export const DEFAULT: BayDesign = {
 }
 
 /** The whole church carried from within, its flyers left as ornament. */
-export const WITHIN = { pierCore: 'concrete', vaultCore: 'concrete', flyerCore: 'ornament', buttressCore: 'concrete', towerCore: 'concrete', roofFrame: 'steel', foundation: 'piles' } as const satisfies Partial<BayDesign>
+export const WITHIN = { pierCore: 'concrete', vaultCore: 'concrete', flyerCore: 'ornament', buttressCore: 'concrete', towerCore: 'concrete', waveCore: 'tendons', roofFrame: 'steel', foundation: 'piles' } as const satisfies Partial<BayDesign>
 /** Stone on stone, oak under lead, as the period built. */
-export const SOLID = { pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings' } as const satisfies Partial<BayDesign>
+export const SOLID = { pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', waveCore: 'solid', roofFrame: 'oak', foundation: 'footings' } as const satisfies Partial<BayDesign>
 
 /** Approximate bays, read from published sections. They calibrate the model; they are not surveys. */
 export const PRESETS: { id: string; name: string; note: string; design: BayDesign }[] = [

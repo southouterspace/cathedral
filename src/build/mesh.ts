@@ -168,6 +168,32 @@ export class MeshBuilder {
     geo.dispose()
   }
 
+  /** Cuts every triangle until none of its edges is too long. An edge is cut in the same place from either side, so no gap opens. */
+  refine(long: (a: Vec3, b: Vec3) => boolean) {
+    const at = (i: number): Vec3 => [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]], cut = new Map<number, number>(), half = (i: number, j: number): number => {
+      const k = Math.min(i, j) * 0x2000000 + Math.max(i, j), was = cut.get(k); if (was !== undefined) return was
+      const { pos: P, nor: N, uv: U } = this, mean = (a: ArrayLike<number>, n: number, q: number) => (a[i * n + q] + a[j * n + q]) / 2
+      const v = long(at(i), at(j)) ? this.put(mean(P, 3, 0), mean(P, 3, 1), mean(P, 3, 2), mean(N, 3, 0), mean(N, 3, 1), mean(N, 3, 2), mean(U, 2, 0), mean(U, 2, 1)) : -1
+      cut.set(k, v); return v
+    }
+    const was = this.at, todo = this.idx, out: number[] = []; this.at = null
+    while (todo.length) {
+      const c = todo.pop()!, b = todo.pop()!, a = todo.pop()!, p = half(a, b), q = half(b, c), r = half(c, a), n = Number(p >= 0) + Number(q >= 0) + Number(r >= 0)
+      if (!n) out.push(a, b, c)
+      else if (n === 3) todo.push(a, p, r, p, b, q, r, q, c, p, q, r)
+      else if (n === 1) { if (p >= 0) todo.push(a, p, c, p, b, c); else if (q >= 0) todo.push(b, q, a, q, c, a); else todo.push(c, r, b, r, a, b) }
+      else if (p < 0) todo.push(c, r, q, r, a, b, r, b, q)
+      else if (q < 0) todo.push(a, p, r, p, b, c, p, c, r)
+      else todo.push(b, q, p, q, c, a, q, a, p)
+    }
+    this.idx = out; this.at = was
+  }
+  /** Moves every corner along x, and turns the way it faces to match. */
+  shift(to: (x: number, y: number, z: number, n: Vec3) => number) {
+    const { pos, nor } = this, n: Vec3 = [0, 0, 0]
+    for (let k = 0; k < this.count * 3; k += 3) { n[0] = nor[k]; n[1] = nor[k + 1]; n[2] = nor[k + 2]; pos[k] = to(pos[k], pos[k + 1], pos[k + 2], n); nor[k] = n[0]; nor[k + 1] = n[1]; nor[k + 2] = n[2] }
+  }
+
   /** Every corner must face some way, or the light on all that touches it is lost. One that does not is given the way of its largest face. */
   private mend() {
     const { pos, nor } = this, at = (i: number): Vec3 => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], lost = new Map<number, number>()

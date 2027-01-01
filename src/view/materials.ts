@@ -65,7 +65,13 @@ export class Indoors {
   private beside: N = uniform(new THREE.Vector4(0, 0, 0, 0))
   /** How far those chapels reach from the middle, half the width of the Lady chapel, where it begins, and the middle of its round end. */
   private rooms: N = uniform(new THREE.Vector4(0, 0, 0, 0))
+  /** Waved walls of the aisles: size at the foot and the top, swells in a bay and height; then length of a bay, its straight ends, and where the first begins; then how many bays have them, west, east and in the arms. */
+  private wave: N = uniform(new THREE.Vector4(0, 0, 1, 1))
+  private swells: N = uniform(new THREE.Vector3(1, 0, 0))
+  private waved: N = uniform(new THREE.Vector3(0, 0, 0))
   set(s: Shape) {
+    const v = s.wave; this.wave.value.set(v?.foot ?? 0, v?.top ?? 0, v?.count ?? 1, v?.high ?? 1)
+    if (v) { const n = s.places.centre?.length ?? 0; this.swells.value.set(v.bay, v.rest, s.scope === 'bay' ? (-v.bay / 2) * (n % 2) : s.plan.corner); if (s.scope === 'bay') this.waved.value.set(99, 99, 0); else this.waved.value.set(s.waved.nave, s.waved.choir, s.waved.transept) }
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
     this.glass.value.set(g.a + 0.02, s.upper && s.upper.high !== false ? g.triTop : 1e6)
@@ -74,9 +80,11 @@ export class Indoors {
     const b = s.scope !== 'bay' ? l.beside : null, at = (i: number) => l.corner + i * g.L, long = s.scope !== 'bay' && l.lady.n > 0
     this.beside.value.set(...(b ? [at(b.nave[0]), at(b.nave[1]), at(b.choir[0]), at(b.choir[1])] as const : [0, 0, 0, 0] as const)); this.rooms.value.set(b ? b.x1 + 0.35 : 0, long ? l.chapelR + 0.35 : 0, l.east + l.ring, l.far - l.chapelR - 0.9)
   }
+  /** How far the wall of an aisle has moved, `t` metres along its arm. view/ground.ts says the same. */
+  private edge = (t: N, y: N, bays: N): N => { const w = this.wave, q = this.swells, u = t.sub(q.z).div(q.x), k = u.fract().mul(q.x).sub(q.y).div(q.x.sub(q.y.mul(2))).clamp(0, 1); return u.greaterThan(0).and(u.lessThan(bays)).select(mix(w.x, w.y, y.div(w.w).clamp(0, 1)).mul(float(1).sub(k.mul(w.z).mul(Math.PI * 2).cos())).mul(0.5), float(0)) }
   at = (p: N): N => Fn(() => {
     const s = this.size, r = this.reach, w = p.y.greaterThan(this.glass.y).select(this.glass.x, s.x).toConst(), x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
-    const high = p.y.lessThan(s.z).and(x.lessThan(w).and(along).or(z.lessThan(w).and(across))), low = p.y.lessThan(s.w).and(x.lessThan(s.y).and(along).or(z.lessThan(s.y).and(across)))
+    const high = p.y.lessThan(s.z).and(x.lessThan(w).and(along).or(z.lessThan(w).and(across))), n = this.waved, low = p.y.lessThan(s.w).and(x.lessThan(s.y.add(this.edge(z, p.y, p.z.greaterThan(0).select(n.x, n.y)))).and(along).or(z.lessThan(s.y.add(this.edge(x, p.y, n.z))).and(across)))
     const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
     const round = behind.and(d.lessThan(w).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
     // Chapels open one to each side of the apse.
