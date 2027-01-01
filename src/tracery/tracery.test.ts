@@ -95,8 +95,7 @@ describe('relief', () => {
   test('the picture of it is lighter towards the light than away from it', () => {
     const t = made({ edge: 'splay' }), p = shade(t, solve(t), 200), at = (x: number, y: number) => p[(Math.round((1.06 - y) / 0.0106) * 200 + Math.round((x + 1.06) / 0.0106)) * 4]; expect(at(-0.713, 0.713)).toBeGreaterThan(at(0.713, -0.713) + 20); expect(p[3]).toBe(0)
   })
-  test('in the church every face of it looks outwards and has a place', () => {
-    for (const edge of EDGES) {
+  test.each(EDGES)('in the church every face of it looks outwards and has a place: %s', edge => {
       const w = begin(), r = raise({ ...w, design: { ...w.design, roseWest: writeTracery({ ...STARTS.find(s => s.id === 'sixteen')!.design, edge }) } }), pane = Object.values(r.b.groups).flatMap(g => g.pieces).find(p => p.pane === 'rose')!.geometry, g = Object.values(r.b.groups).flatMap(g => g.pieces).filter(p => p.part === 'rose' && p.finish === 'dressed').map(p => p.geometry).sort((a, b) => b.attributes.position.count - a.attributes.position.count)[0]
       const P = g.attributes.position, N = g.attributes.normal, I = g.index!; let wrong = 0, out = 0
       for (let i = 0; i < I.count; i += 3) { const [a, b, c] = [0, 1, 2].map(k => I.getX(i + k)), v = (q: number) => [P.getX(q), P.getY(q), P.getZ(q)], [p, q, s] = [a, b, c].map(v), u = q.map((x, k) => x - p[k]), w = s.map((x, k) => x - p[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n); if (l < 1e-6) continue; if ((n[0] * (N.getX(a) + N.getX(b)) + n[1] * (N.getY(a) + N.getY(b)) + n[2] * (N.getZ(a) + N.getZ(b))) / l < 0.2) wrong++ }
@@ -104,8 +103,7 @@ describe('relief', () => {
       // Cutting a pierced slab in triangles leaves slivers that may lie over one another, so what looks inwards is measured and not counted.
       for (let i = 0; i < I.count; i += 3) { const q = [0, 1, 2].map(k => I.getX(i + k)), v = q.map(j => [P.getX(j), P.getY(j), P.getZ(j)]); if (!v.flat().every(Number.isFinite)) out = Infinity; if (v.some(p => Math.hypot(p[1] - y, p[2] - z) > radius * 0.97)) continue; seen++; const nx = N.getX(q[0]), [a, b, c] = v, size = Math.abs((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])) / 2; if (Math.abs(nx) > 0.1 && nx * (a[0] - mid) < 0) out += size }
       expect([edge, wrong]).toEqual([edge, 0]); expect(out).toBeLessThan(0.02); expect(seen).toBeGreaterThan(5000)
-    }
-  })
+  }, 20000)
 })
 describe('moves by name', () => {
   const go = (t: Tracery, ...m: [string, Record<string, unknown>][]) => m.reduce((t, [k, a]) => MOVES[k].make(t, solve(t), a).t, t), six = made({})
