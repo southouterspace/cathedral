@@ -29,6 +29,8 @@ npx vite-node tools/craft.ts -- church.json see '{"from":[0,1.7,40],"to":[0,20,0
 npx vite-node tools/craft.ts -- church.json look '{"tool":"glass"}'                # every window and what it tells, and the library. Also "saints" and "mosaic"
 npx vite-node tools/craft.ts -- church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
 npx vite-node tools/craft.ts -- church.json act '[{"tool":"tracery","action":"place","at":"west rose","what":"xi","with":{"repeats":8,"variation":3}}]'   # the stone of a rose. "look" at "tracery" lists the designs, and "see" shows one from inside
+npx vite-node tools/craft.ts -- church.json look '{"tool":"tracery","on":"west rose"}'   # what is drawn there: lines, named places, crossings, pieces, openings, and what hangs loose
+npx vite-node tools/craft.ts -- church.json trace 'west rose' rose.png             # the same as a picture: the carved stone, and beside it every line and crossing by name
 npx vite-node tools/craft.ts -- church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
 npx vite-node tools/craft.ts -- church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
 npx vite-node tools/craft.ts -- church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
@@ -45,6 +47,7 @@ npx vite-node tools/craft.ts -- church.json walk 'nave 9'                       
 | `{"tool","action":"place","at","what","with"}` | Puts subjects in a window, a saint in a niche, or mosaic on a surface. `what` may be a list for a window, from the ground up |
 | `{"tool":"story","action":"lay","course","with"}` | Lays a whole course: `nave`, `choir`, `walls`, `altar`, or `whole` for all four |
 | `{"tool","action":"clear","at"}` | Gives the place back what it holds by custom |
+| `{"tool","action":"trace","on","move","with"}` | Makes one move on something drawn line by line, such as a rose: `circle`, `curve`, `change`, `rub`, `cusp`. `look` at the tool lists every move and what it takes |
 | `{"tool","action":"mend","keep":[…]}` | Finds the least thickening that makes everything stand, and leaves `keep` alone |
 
 Work in this order.
@@ -81,6 +84,15 @@ Settle the stone first: bays decide how many windows there are.
 
 A meaning is given only with its source. Where `meaning` finds nothing, say that the sources are silent.
 
+## Draw a rose
+
+1. Settle how the rose will be read: how many repeats, and what that number means (`meaning`). Begin from `blank`, or `place` a design from the library and change it.
+2. Draw by what things touch, never by numbers worked out by hand: `{"move":"circle","with":{"middle":"nook","touching":"rim"}}`. Places have names (`ring`, `touch`, `nook`), and every crossing that `look` lists can be named as it is written.
+3. Draw whole lines first and rub parts out afterwards. A line that ends on nothing is left out of the stone, and the findings say where it could go.
+4. Give it relief last. `{"move":"wheel","with":{"relief":0.8,"edge":"roll"}}` shapes the whole, and `forward` on a line sets its bar before or behind the others. Let what frames stand before what it frames: the rim, then the great circles, then the rays, with the cusps at the back.
+5. Look at it with `trace` after each few moves, and with `see 'rose 1'` in its place. To see the relief, stand to one side with an eye of your own.
+6. Settle the stone before its glass: new openings change how many pictures there is room for.
+
 ## Teach the whole story
 
 For a church that leads someone from Genesis to Jesus as they walk from the west door to the altar.
@@ -110,6 +122,7 @@ Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix sear
 | What it may be made of, with sources | `matter` on the tool |
 | Choices side by side | `weigh`, which every tool has once it has `judge` and `facts` |
 | Places that hold things from a library | `places` on the tool: spots, shelf, put, clear. `furnish.ts` has three |
+| Something drawn line by line, by moves that have names | `board` on the tool: sheets, moves, read, make, and the step `trace`. `tracery.ts` has one |
 | A whole course of things laid by one rule | `courses` on the tool, and the step `lay`. `journey.ts` has five |
 | All of it, for people and agents alike | `defineTool`, then `createWorkshop({ tools, start })` |
 
