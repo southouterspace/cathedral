@@ -127,7 +127,6 @@ export function lay(c: Cartoon, o: LayOptions): Laid {
   const cap = Math.ceil((n / (S * S)) * 2.2), X = new Float32Array(cap), Y = new Float32Array(cap), A = new Float32Array(cap), L = new Float32Array(cap)
   let count = 0
   const bins = new Int32Array(cols * rows).fill(-1), next = new Int32Array(cap)
-  const wrapX = (v: number) => (o.repeat ? ((v % W) + W) % W : v), wrapY = (v: number) => (o.repeat ? ((v % H) + H) % H : v)
   /** How near (1 is touching the edge) the closest stone is, in its own square measure. */
   const nearest = (x: number, y: number, reach = 2) => {
     const cx = Math.floor(x / cell), cy = Math.floor(y / cell); let best = 9

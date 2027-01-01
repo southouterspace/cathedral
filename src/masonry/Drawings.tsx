@@ -19,7 +19,7 @@ const Man = ({ x, y }: { x: number; y: number }) => <path className="man" d={`M$
 
 /** A wall from the front, with a cut through it at the right that shows what it is made of. */
 export function WallDrawing({ m, d }: { m: MasonryDesign; d: BayDesign }) {
-  const c = useMemo(() => courses(m), [m.course, m.vary, m.long, m.bond]), W = 5, H = 3, g = derive(d), T = g.tw, j = Math.max(0.006, m.joint / 1000), x0 = W + 0.35, stones: ReactNode[] = [], cutting: ReactNode[] = [], bed = Math.min(m.bed, T / 2)
+  const { course, vary, long, bond } = m, c = useMemo(() => courses({ course, vary, long, bond }), [course, vary, long, bond]), W = 5, H = 3, g = derive(d), T = g.tw, j = Math.max(0.006, m.joint / 1000), x0 = W + 0.35, stones: ReactNode[] = [], cutting: ReactNode[] = [], bed = Math.min(m.bed, T / 2)
   for (let up = 0; up < H; up += c.tile) c.rows.forEach((r, i) => {
     const y0 = up + r.y0, y1 = Math.min(H, up + r.y1); if (y0 >= H) return
     for (let side = 0; side < W; side += c.tile) r.joints.forEach((x, k) => { const a = side + x - (side ? 0 : 0), b = k + 1 < r.joints.length ? side + r.joints[k + 1] : side + c.tile + r.joints[0]; for (const off of side ? [0] : [0, -c.tile]) { const l = Math.max(0, a + off), q = Math.min(W, b + off); if (q - l > 0.005) stones.push(<rect key={`${up}${side}${i}-${k}-${off}`} x={l + j / 2} y={H - y1 + j / 2} width={Math.max(0.001, q - l - j)} height={Math.max(0.001, y1 - y0 - j)} fill={shade(i * 31 + k)} />) } })

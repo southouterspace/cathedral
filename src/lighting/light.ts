@@ -9,7 +9,7 @@ import { MAP, type Air, type Lit } from './trace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, If, Loop, Break, acos, atan, dot, float, int, max, min, mix, positionWorld, normalWorldGeometry, cameraPosition, smoothstep, storage, uniform, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, If, Loop, Break, acos, atan, dot, float, int, max, mix, positionWorld, normalWorldGeometry, cameraPosition, smoothstep, storage, uniform, vec3 } = TSL as unknown as Record<string, N>
 
 const WEBS = 48, WEB = ROWS * STEPS, AIR = 34000, BOXES = 24000
 const hold = (array: Float32Array | Uint32Array, size: number, type: string) => { const at = new THREE.StorageBufferAttribute(array as Float32Array, size); return { at, array, node: (storage as N)(at, type, array.length / size).toReadOnly() } }

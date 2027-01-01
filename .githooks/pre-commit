@@ -1,0 +1,3 @@
+#!/bin/sh
+# Lints what is about to be committed. Under a second.
+exec bun lint --no-script --staged --max-warnings=0 -f agent

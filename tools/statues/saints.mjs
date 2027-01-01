@@ -44,8 +44,6 @@ const bookL = bookIn('mantle')
 const gripR = (items, { pitch = -24, yaw = 28, W = [-0.170, -0.215, 1.225], P = [-0.155, -0.250, 1.245] } = {}) => right(RE, W) + place('RH', `0, ${pitch}, ${yaw}, ${v(P)}`, [['skin_rhand', 'hand(GRIP, 1, 0.0, 1.0)'], ...items])
 /** A long thing stood on the ground beside the right foot. */
 const pole = items => gripR(items, { pitch: 0, yaw: 6, W: [-0.250, -0.215, 1.150], P: [-0.250, -0.250, 1.150] })
-/** Left hand closed on something upright. */
-const gripL = (items, { pitch = -14, yaw = -22, W = [0.180, -0.225, 1.165], P = [0.168, -0.258, 1.175], cloth = 'mantle' } = {}) => left(LE, W, cloth) + (cloth === 'mantle' ? drop : '') + place('LH', `0, ${pitch}, ${yaw}, ${v(P)}`, [['skin_lhand', 'hand(GRIP, 1, 0.0, 1.0)'], ...items])
 const blessR = (cloth = 'tunic', r) => right([-0.262, 0.00, 1.13], [-0.215, -0.190, 1.290], cloth, r) + place('RUP', '-8, 10, (-0.212, -0.205, 1.335)', [['skin_rhand', 'hand(BLESS, 2, 0.0, 1.0)']])
 const praying = cloth => right([-0.225, -0.01, 1.12], [-0.055, -0.205, 1.215], cloth) + left([0.225, -0.01, 1.12], [0.055, -0.205, 1.215], cloth) + place('RH', '0, -68, 6, (-0.030, -0.232, 1.255)', [['skin_rhand', 'hand((0.02, 0.02, 0.02, 0.03), 1, 0.0, 0.2)']]) + place('LH', '0, -68, -6, (0.030, -0.232, 1.255)', [['skin_lhand', 'hand((0.02, 0.02, 0.02, 0.03), 1, 0.0, 0.2)']])
 const woman = `${robe}mantle_main = mantle() | st()

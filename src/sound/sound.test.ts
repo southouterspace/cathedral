@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { beat, FOUR, OCCASIONS, sample, strokes, type Bell, type Occasion, type Stroke } from './bells'
-import { CHANTS, interval, pitch, read, sing } from './chants'
+import { CHANTS, pitch, read, sing } from './chants'
 import { chance, rms, stereo } from './dsp'
 import { echo, echoTimes, minster, type Space } from './echo'
 import { discant, droneFor, mannerFor, organLine, pure, setting, stock } from './organ'

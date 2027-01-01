@@ -23,7 +23,6 @@ export function cutFloor(id: FloorId, scale: number, px = 2048): Slabs {
     c.fillStyle = `rgb(${STONES.indexOf(s) * 40 + 20},0,0)`; c.fill(p); n.fillStyle = `rgb(${rnd() * 255 | 0},${rnd() * 255 | 0},${rnd() * 255 | 0})`; n.fill(p)
     if (j) { c.strokeStyle = 'rgb(255,0,0)'; c.lineWidth = j * 1.6; c.stroke(p) }
   }
-  const pick = (a: readonly Stone[]) => a[Math.floor(rnd() * a.length) % a.length]
   const inside = (p: Path2D, f: () => void) => { for (const g of [c, n]) { g.save(); g.clip(p, 'evenodd') } f(); for (const g of [c, n]) g.restore() }
   const box = (x0: number, y0: number, x1: number, y1: number) => poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
 
