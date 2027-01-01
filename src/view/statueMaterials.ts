@@ -3,6 +3,7 @@ import { type StatueFinish } from '../model/finishes'
 import * as TSL from 'three/tsl'
 import { MATERIALS } from '../structure/materials'
 import { noiseVolume } from './textures'
+import { electric } from '../lighting/light'
 
 /** Finishes a statue can wear. Painted stone is what the portals wore when they were new; time has since taken the colour. */
 export { FINISHES, FINISH_NAMES, type StatueFinish } from '../model/finishes'
@@ -109,6 +110,7 @@ export function statueMaterial(finish: StatueFinish, { age = 0.45, paint = {} }:
   const slope = vec3(tooth(p.add(vec3(e, 0, 0))).sub(here), tooth(p.add(vec3(0, e, 0))).sub(here), tooth(p.add(vec3(0, 0, e))).sub(here))
   mat.normalNode = transformNormalToView(normalGeometry.sub(slope.mul(old.mul(0.35).add(0.12).mul(B.grain))).normalize())
   mat.aoNode = mix(0.35, 1, sky).mul(mix(0.55, 1, near))
+  if (electric) mat.emissiveNode = electric.glow(mat.colorNode, (TSL as unknown as Record<string, N>).positionWorld, (TSL as unknown as Record<string, N>).normalWorld).mul(mat.aoNode)
   mat.setAge = (a: number) => { old.value = a }
   made.set(key, mat)
   return mat

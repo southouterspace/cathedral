@@ -26,6 +26,7 @@
   "rules": {
     "prefer-arrow-callback": ["error", { "allowNamedFunctions": true }],
     "accessor-pairs": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
     "capitalized-comments": "off",
     "class-methods-use-this": "off",
     "complexity": "off",
