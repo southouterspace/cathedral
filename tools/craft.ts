@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'
 import { begin, openChurch } from '../src/craft/church'
 import { paintFor } from '../src/craft/paint'
+import { sheet } from '../src/craft/sheet'
 import { see, SIGHTS, type Eye, type Picture, type Sight } from '../src/craft/sight'
 import { fromFile } from '../src/model/store'
 
@@ -17,7 +18,7 @@ const png = ({ w, h, rgb }: Picture) => {
 }
 const [file, verb = 'look', text = '', to] = process.argv.slice(2).filter(a => a !== '--')
 const say = (x: unknown) => console.log(JSON.stringify(x))
-if (!file) { say({ error: 'Name a file, then look, try, act, weigh, reach, matter, meaning, teaches, walk or see.' }); process.exit(1) }
+if (!file) { say({ error: 'Name a file, then look, try, act, weigh, reach, matter, meaning, teaches, walk, see or trace.' }); process.exit(1) }
 const saved = existsSync(file) ? fromFile(readFileSync(file, 'utf8')) : null, fresh = begin(saved?.design), shop = openChurch(saved ? { design: saved.design, belfry: saved.belfry ?? fresh.belfry, chapels: saved.chapels ?? fresh.chapels, seating: saved.seating ?? fresh.seating, mosaic: saved.mosaic ?? [] } : fresh)
 // What no tool here shapes, such as the organ and the land, is handed on untouched.
 const { name: _name, design: _design, ...rest } = saved ?? { name: '', design: null }
@@ -38,5 +39,6 @@ switch (verb) {
     if (!stand || (typeof stand === 'object' && ![stand.from, stand.to].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)))) { say({ error: 'Name a way to look, the id of a window, a statue or a surface, or give {"from":[x,y,z],"to":[x,y,z],"wide":55}.', ways: SIGHTS }); break }
     const out = to ?? `${text.replace(/[^\w]+/g, '-').slice(0, 40)}.png`; writeFileSync(out, png(see(shop.now(), stand, 900, 900, await paintFor(shop.now())))); say({ picture: out, ...(typeof stand === 'object' ? { eye: stand } : {}) }); break
   }
-  default: say({ error: 'The calls are look, try, act, weigh, reach, matter, meaning, teaches, walk and see.' })
+  case 'trace': { const on = text || 'west rose', p = sheet(shop.now(), on), out = to ?? `${on.replace(/[^\w]+/g, '-')}.png`; if (!p) { say({ error: `Nothing is drawn in "${on}".`, places: ['west rose', 'transept roses'] }); break } writeFileSync(out, p); say({ picture: out, left: 'the carved stone', right: 'its lines and crossings by name; what reaches nothing is dashed in red' }); break }
+  default: say({ error: 'The calls are look, try, act, weigh, reach, matter, meaning, teaches, walk, see and trace.' })
 }

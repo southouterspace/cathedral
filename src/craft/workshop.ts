@@ -17,6 +17,9 @@ export interface Item { id: string; name: string; shelf: string; text: string; s
 /** Places, and the library of what may go in them. */
 export interface Places<W> { how: string; spots: (w: W) => Spot[]; shelf: () => Item[]; /** What may be said of the manner of it. */ with?: Measures<object>; put: (w: W, at: string[], what: string[], more: Record<string, unknown>) => W; clear: (w: W, at: string[]) => W }
 
+/** Something drawn line by line, by moves that have names. Each move is told what things it meets, and works out the numbers itself. */
+export interface Board<W> { how: string; /** What can be drawn on. */ sheets: (w: W) => { id: string; where: string }[]; /** Every move, and what may be said with it. */ moves: Record<string, { about: string; with: Record<string, string> }>; /** What is on a sheet now, with names for all that a move can point at. */ read: (w: W, on: string) => unknown; make: (w: W, on: string, move: string, how: Record<string, unknown>) => { w: W; said: string[] } | { error: string } }
+
 /** What something is made of: what it weighs and bears, where a design may use it, who has built with it, and what Scripture says of it. */
 export interface Matter { id: string; name: string; seen: boolean; about: string; density?: number; /** MPa that may be relied on. */ bears?: number; source: string; uses: { tool: string; measure: string; value: string }[]; built?: { text: string; source: string }; meaning?: { text: string; source: string } }
 
@@ -34,7 +37,7 @@ export interface Tool<W, D extends object> {
   judge?: (w: W) => Finding[]
   /** What can be read off the design but not set. */
   facts?: (w: W) => Record<string, string | number>
-  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]; places?: Places<W>; courses?: Record<string, Course<W>>; matter?: Matter[]
+  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]; places?: Places<W>; board?: Board<W>; courses?: Record<string, Course<W>>; matter?: Matter[]
   /** Who stands behind its rules. */
   sources?: readonly { says: string; source: string; quote?: string }[]
   /** What it has meant, each with its source. Asked by a part, a number, or words. */
@@ -56,8 +59,10 @@ export type Step =
   | { tool: string; action: 'clear'; at: string | string[] }
   /** Lays a whole course at once. */
   | { tool: string; action: 'lay'; course: string; with?: Record<string, unknown> }
+  /** Makes one move on something that is drawn line by line. */
+  | { tool: string; action: 'trace'; on: string; move: string; with?: Record<string, unknown> }
   | { action: 'undo' | 'redo' }
-export interface Look { tool?: string; section?: string; find?: string; /** Lists every part or place by itself. */ apart?: boolean }
+export interface Look { tool?: string; /** What is drawn on this sheet, by name. */ on?: string; section?: string; find?: string; /** Lists every part or place by itself. */ apart?: boolean }
 export interface Done { ok: boolean; /** Why nothing was changed. */ error?: string; kept: boolean; said: string[]; findings: { grade: string; margin?: number; worst?: string; shifted: ReturnType<typeof compare>; trouble: Finding[] } }
 
 // Each tool shapes another part of the work, so the workshop holds them without their own types.
@@ -119,6 +124,14 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
         const c = t.courses && Object.hasOwn(t.courses, s.course) ? t.courses[s.course] : undefined; if (!c) throw new Refused(t.courses ? `Courses: ${Object.keys(t.courses).join(', ')}.` : `${t.name} has no courses. Tools that have: ${all.filter(t => t.courses).map(t => t.name).join(', ')}.`)
         const r = c.with.set({}, s.with ?? {}); if (r.refused.length) throw new Refused(r.refused.map(x => x.text).join(' ')); const done = c.lay(w, r.next as never); return { w: done.w, said: [...r.notes.map(n => `${n.label}: ${n.text}`), ...done.said] }
       }
+      case 'trace': {
+        const B = t.board; if (!B) throw new Refused(`Nothing is drawn with ${t.name}. Tools with a board: ${all.filter(t => t.board).map(t => t.name).join(', ')}.`)
+        const sheets = B.sheets(w).map(x => x.id); if (!sheets.includes(s.on)) throw new Refused(`There is nothing to draw on called "${s.on}". There are ${sheets.map(x => `"${x}"`).join(', ')}.`)
+        if (!Object.hasOwn(B.moves, s.move)) throw new Refused(`There is no move called "${s.move}". The moves are ${Object.keys(B.moves).join(', ')}.`)
+        const how = s.with ?? {}, may = Object.keys(B.moves[s.move].with); if (typeof how !== 'object' || Array.isArray(how)) throw new Refused('Give "with" as {"name": value}.')
+        const odd = Object.keys(how).find(k => !may.includes(k)); if (odd) throw new Refused(`"${s.move}" takes no "${odd}". It takes ${may.join(', ')}.`)
+        const r = B.make(w, s.on, s.move, how); if ('error' in r) throw new Refused(r.error); return r
+      }
       case 'mend': {
         if (!t.knobs) throw new Refused(`${t.name} cannot be mended for you. Each finding says what would help.`)
         const keep = (s.keep ?? []).map(k => { const f = t.measures.find(k); if (!f) throw new Refused(`There is no measure called ${k}. Nearest: ${nearest(k, Object.keys(t.measures.fields)).join(', ')}.`); return f })
@@ -175,7 +188,7 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
       for (const [i, s] of steps.entries()) {
         if (!allow(s)) throw new Refused(`Step ${i + 1} needs a person.`)
         if (!('tool' in s)) { if (steps.length > 1 || !keep) throw new Refused(`${s.action} goes by itself.`); if (!past[s.action]()) throw new Refused(`There is nothing to ${s.action}.`); return report(past.now(), [s.action === 'undo' ? 'Taken back.' : 'Done again.'], true) }
-        if (!['set', 'alike', 'begin', 'draw', 'mend', 'aim', 'place', 'clear', 'lay'].includes(s.action)) throw new Refused(`Step ${i + 1}: the actions are set, alike, begin, draw, mend, aim, place, clear, lay, undo and redo.`)
+        if (!['set', 'alike', 'begin', 'draw', 'mend', 'aim', 'place', 'clear', 'lay', 'trace'].includes(s.action)) throw new Refused(`Step ${i + 1}: the actions are set, alike, begin, draw, mend, aim, place, clear, lay, trace, undo and redo.`)
         try { const r = step(w, s); w = r.w; said.push(...r.said) } catch (e) { if (e instanceof Refused) throw new Refused(`Step ${i + 1}: ${e.message}`); throw e }
       }
     } catch (e) { if (!(e instanceof Refused)) throw e; return report(before, [], false, `${e.message} Nothing was changed.`) }
@@ -192,10 +205,12 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
       if (t.places) { const library = t.places.shelf().filter(has).slice(0, 12), places = spotsOf(t, q.apart).filter(has).slice(0, 30); return library.length || places.length ? [{ tool: t.name, ...(library.length ? { library } : {}), ...(places.length ? { places } : {}) }] : [] } const d = t.get(w), keys = Object.entries(t.measures.fields).filter(([k, f]) => `${k} ${f.label} ${f.section ?? ''} ${f.about ?? ''}`.toLowerCase().includes(p)).map(([k]) => k); return keys.length ? [{ tool: t.name, measures: t.measures.describe(d, keys) }] : [] }); return hits.length ? hits : { error: `Nothing here is called "${q.find}", neither a measure nor a thing in a library nor a place.` } }
     if (!q.tool) return { ...sum, tools: all.map(t => ({ tool: t.name, title: t.title, about: t.about, sections: [...new Set(Object.values(t.measures.fields).flatMap(f => f.section ?? []))], facts: t.facts?.(w), beyondPeriod: t.measures.beyond(t.get(w)), ...(t.places ? { places: t.places.spots(w).length, chosen: t.places.spots(w).filter(x => x.own).length } : {}) })), findings: found.map(f => ({ id: f.id, margin: round(f.margin), grade: f.grade })) }
     let t: Any<W>; try { t = toolOf(q.tool) } catch (e) { return { error: (e as Error).message } }
+    if (q.on !== undefined) { const B = t.board, sheets = B?.sheets(w).map(x => x.id) ?? []; return B && sheets.includes(q.on) ? { tool: t.name, on: q.on, drawing: B.read(w, q.on), findings: found.filter(f => f.id.startsWith(`${t.name}.${q.on!.replace(' ', '-')}`)) } : { error: B ? `There is nothing drawn called "${q.on}". There are ${sheets.map(x => `"${x}"`).join(', ')}.` : `Nothing is drawn with ${t.name}.` } }
     const d = t.get(w), keys = Object.keys(t.measures.fields).filter(k => !q.section || t.measures.fields[k].section === q.section)
     return {
       tool: t.name, about: t.about, facts: t.facts?.(w), measures: t.measures.describe(d, keys), findings: found.filter(f => f.id.startsWith(t.name + '.')).map(f => ({ ...f, margin: round(f.margin) })),
       ...(t.places ? { how: t.places.how, ...(t.places.with ? { with: t.places.with.describe({}) } : {}), places: spotsOf(t, q.apart), library: Object.fromEntries([...new Set(t.places.shelf().map(i => i.shelf))].map(s => [s, t.places!.shelf().filter(i => i.shelf === s).map(i => i.id)])) } : {}),
+      ...(t.board ? { board: { how: t.board.how, on: t.board.sheets(w), moves: t.board.moves } } : {}),
       ...(t.courses ? { courses: Object.entries(t.courses).map(([course, c]) => ({ course, about: c.about, ...(Object.keys(c.with.fields).length ? { with: c.with.describe({}) } : {}) })) } : {}), ...(t.sources ? { sources: t.sources } : {}),
       ...(t.models ? { models: t.models.map(m => ({ id: m.id, name: m.name, about: m.about })) } : {}),
       ...(t.lines ? { lines: t.lines(w).map(l => ({ id: l.id, label: l.label, at: round(l.at), unit: l.unit, rests: l.rests.map(r => r.label) })) } : {}),
