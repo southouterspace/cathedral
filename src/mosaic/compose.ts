@@ -1,6 +1,6 @@
 import { border, Brush, cross, frame, garden, INK, poly, scrolls, stars, type P2 } from './draw'
 import { cutFloor, type Slabs } from './floors'
-import { lay, type Laid } from './lay'
+import { lay, type Cartoon, type Laid } from './lay'
 import { scene } from './scenes'
 import type { Art, GroundId, Placement } from './library'
 
@@ -14,9 +14,9 @@ export const stoneSize = (w: number, h: number, mm: number) => Math.max(mm / 100
 
 export const GROUNDS: Record<GroundId, string> = { gold: INK.gold, night: INK.night, white: INK.white, green: INK.green }
 
-export async function make(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Made> {
+/** The picture before any stone is laid. */
+export async function cartoon(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Cartoon> {
   const { w, h, choice: c, art: d } = job
-  if (d.floor) return { kind: 'slabs', slabs: cutFloor(d.floor, c.scale) }
   const size = stoneSize(w, h, c.tessera), b = new Brush(w, h, Math.min(2.6 / size, 2600 / Math.max(w, h)))
   const edge = c.border === 'none' ? 0 : c.borderWidth, xs = job.outline.map(p => p[0]), ys = job.outline.map(p => p[1])
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2 + c.x, cy = (y0 + y1) / 2 - c.y
@@ -36,5 +36,10 @@ export async function make(job: Job, picture: (file: string) => Promise<ImageBit
   border(b, job.outline, c.border, edge)
   for (const hole of job.holes) border(b, [...hole].reverse(), c.border === 'none' ? 'none' : 'lines', edge * 0.6)
   const inside = poly(job.outline); for (const hole of job.holes) poly(hole, inside)
-  return { kind: 'tesserae', laid: lay(b.done(inside), { width: w, size, variety: c.variety, seed: c.design.length * 13 + Math.round(w * 100) }) }
+  return b.done(inside)
+}
+export async function make(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Made> {
+  const { w, h, choice: c, art: d } = job
+  if (d.floor) return { kind: 'slabs', slabs: cutFloor(d.floor, c.scale) }
+  return { kind: 'tesserae', laid: lay(await cartoon(job, picture), { width: w, size: stoneSize(w, h, c.tessera), variety: c.variety, seed: c.design.length * 13 + Math.round(w * 100) }) }
 }

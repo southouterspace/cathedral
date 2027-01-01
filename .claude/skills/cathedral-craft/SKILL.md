@@ -21,6 +21,11 @@ npx vite-node tools/craft.ts -- church.json act '[...]'                         
 npx vite-node tools/craft.ts -- church.json reach '{"tool":"church","measure":"vaultHeight"}'  # how far it can go and still stand
 npx vite-node tools/craft.ts -- church.json meaning '12'                           # what a number, part or word has meant, with sources
 npx vite-node tools/craft.ts -- church.json see nave nave.png                      # west, front, side, choir, east, porch, towers, nave, bay, altar, up, section, plan
+npx vite-node tools/craft.ts -- church.json see 'aisle nave 3 south' w.png         # stands before a window, a statue or a surface, by its id
+npx vite-node tools/craft.ts -- church.json see '{"from":[0,1.7,40],"to":[0,20,0],"wide":60}' e.png   # an eye of your own: metres, x south, y up, z west, from the crossing
+npx vite-node tools/craft.ts -- church.json look '{"tool":"glass"}'                # every window and what it tells, and the library. Also "saints" and "mosaic"
+npx vite-node tools/craft.ts -- church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
+npx vite-node tools/craft.ts -- church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
 ```
 
 | Step | What it does |
@@ -30,6 +35,8 @@ npx vite-node tools/craft.ts -- church.json see nave nave.png                   
 | `{"tool","action":"alike","only"}` | Makes that part like its neighbours again |
 | `{"tool","action":"draw","line","to"}` | Moves a line of the geometry to one of its `rests`, or to a number. What hangs from it follows |
 | `{"tool","action":"aim","measure","fact","to","times"}` | Changes one measure until a fact is that number, or that many times another: `"fact":"lengthMetres","to":6,"times":"insideWidthMetres"` |
+| `{"tool","action":"place","at","what","with"}` | Puts subjects in a window, a saint in a niche, or mosaic on a surface. `what` may be a list for a window, from the ground up |
+| `{"tool","action":"clear","at"}` | Gives the place back what it holds by custom |
 | `{"tool","action":"mend","keep":[…]}` | Finds the least thickening that makes everything stand, and leaves `keep` alone |
 
 Work in this order.
@@ -38,9 +45,20 @@ Work in this order.
 2. Begin from the nearest model, then set the plan and draw the proportions. Put many changes in one call.
 3. Judge. A margin of 1 is the edge of collapse and 1.5 is safe. `trouble` lists what does not stand, with why and what helps.
 4. Mend, then look again at what it changed.
-5. Put `meaning` beside each number you choose. The pictures show shape, without the light or the colour of the glass.
+5. Put `meaning` beside each number you choose. The pictures show shape and colour, without the fall of light.
 6. See it, from outside and from the nave, and look at the picture before you call it done. Proportion is judged by eye.
 7. Report the final numbers from `look`, and anything that is beyond the period or does not stand. Never claim more than it says.
+
+## Furnish it
+
+Settle the stone first: bays decide how many windows there are.
+
+1. Ask `teaches`. A church begins with a whole programme already in its glass, so change it for a reason, and say the reason.
+2. Choose one thread for the church, such as its patron or a mystery of the faith, and give it the places that matter most: the west door, the rose, and the axis window, which is the one whose place says "on the axis".
+3. Keep promise and fulfilment together, in one window or straight across the nave. After each round ask `teaches` again and mend what is half told.
+4. Windows have room for more than custom gives them. Repeat a subject only where the repeating says something. Subjects fill a window from the foot of its first light upwards; `leaf` leaves a space, so that a subject can be lifted to the height or the light where it belongs.
+5. Mosaic is out of period on northern walls. Use it where it carries the thread, and report the note that comes with it.
+6. Look at every place you changed with `see`, by its id, and then from the nave with your own eye: `{"from":[x,y,z],"to":[x,y,z],"wide":50}`.
 
 A meaning is given only with its source. Where `meaning` finds nothing, say that the sources are silent.
 
@@ -59,6 +77,7 @@ Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix sear
 | Lines that rest at simple ratios | `lines` on the tool |
 | Shapes to begin from, with sources | `models` on the tool |
 | What it has meant | `meanings` on the tool |
+| Places that hold things from a library | `places` on the tool: spots, shelf, put, clear. `furnish.ts` has three |
 | All of it, for people and agents alike | `defineTool`, then `createWorkshop({ tools, start })` |
 
 1. Write the measures first. `period` is what builders did and needs a source; `hard` is where the shape stops making sense; `idle` says when a measure has no effect.

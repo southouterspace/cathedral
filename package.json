@@ -21,6 +21,7 @@
     "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

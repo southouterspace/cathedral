@@ -56,7 +56,7 @@ type N = any
 const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV, screenCoordinate, screenSize, interleavedGradientNoise, getViewPosition, vec2, vec3, vec4, float, mix, dot, max, min, smoothstep, renderOutput, rtt } = TSL as unknown as Record<string, N>
 
 /** Choices that change who stands in the niches and nothing else. */
-const SAINTLY = new Set<keyof BayDesign>(['saints', 'statueStone', 'statueInside', 'statueAge', 'drawn', ...Object.keys(SOLID) as (keyof BayDesign)[], 'facing', 'rebar'])
+const SAINTLY = new Set<keyof BayDesign>(['saints', 'pictures', 'statueStone', 'statueInside', 'statueAge', 'drawn', ...Object.keys(SOLID) as (keyof BayDesign)[], 'facing', 'rebar'])
 const FAINT = 0.26
 /** Being led in by the great door, through the story in the windows, or up the stairs. */
 export type Led = 'way' | 'tale' | 'climb'
@@ -214,8 +214,8 @@ export class Viewer {
   private asked?: BayDesign
   setDesign(d: BayDesign, whole = false) {
     this.asked = d
-    // A change of saints needs no new stone.
-    if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { this.design = d; this.people(); this.lines(); this.invalidate(); return }
+    // A change of saints, or of what the windows tell, needs no new stone.
+    if (!whole && this.bay && this.design && this.bay.scope === this.scope && !this.crash && (Object.keys(d) as (keyof BayDesign)[]).every(k => d[k] === this.design[k] || SAINTLY.has(k))) { const glass = d.pictures !== this.design.pictures; this.design = d; this.people(); if (glass) this.paintGlass(this.bay); this.lines(); this.invalidate(); return }
     this.shape({ d, scope: this.scope, bays: this.bays, belfry: this.belfry, organ: this.organ })
   }
   private people() { this.saints.set(this.bay!.scope !== 'bay' ? standing(this.bay!.niches, this.design) : [], this.design.statueAge) }
@@ -487,7 +487,7 @@ export class Viewer {
     if (G.stack.image.depth !== total) this.painted = []
     G.room(total)
     const jobs = Object.entries(s.windows).flatMap(([pane, plan]) => Array.from({ length: s.sheets[pane].count }, (_, i) => {
-      const pictures = picturesFor(s, pane, i), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
+      const pictures = picturesFor(s, pane, i, this.design.pictures), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
       return { layer: s.sheets[pane].base + i, plan: plan as TraceryPlan, seed: s.sheets[pane].base + i * 3 + 3, pictures, key }
     })).filter(j => this.painted[j.layer] !== j.key)
     if (!jobs.length) return

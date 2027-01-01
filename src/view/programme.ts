@@ -1,4 +1,5 @@
 import type { Shape } from '../build/pack'
+import { LEAF, lightId, readPictures } from '../model/glazing'
 import { STORY } from '../model/story'
 import { CLIMAX } from '../model/windows'
 import { iconById, type IconId } from './icons'
@@ -25,11 +26,13 @@ const PROGRAMME: Record<string, IconId[][]> = {
 
 const pair = (id: string) => STORY.find(p => p.id === id)!
 /** The scenes a window shows, from the ground up. Scenes not yet drawn are left to the glazier's pattern. */
-export function picturesFor(s: Shape, pane: string, i: number): string[] {
+export function picturesFor(s: Shape, pane: string, i: number, chosen = ''): string[] {
   // A window that stands alone keeps the picture it had among the others.
-  const own = s.alone[pane]; if (own) return picturesFor(s, own.pane, (typeof own.turn === 'number' ? own.turn : own.turn[i % own.turn.length]) % s.sheets[own.pane].count)
-  const list = PROGRAMME[pane] ?? [], usual: string[] = list[i % Math.max(1, list.length)] ?? [], drawn = (l: string[]) => l.filter(x => iconById(x))
+  const own = s.alone[pane]; if (own) return picturesFor(s, own.pane, (typeof own.turn === 'number' ? own.turn : own.turn[i % own.turn.length]) % s.sheets[own.pane].count, chosen)
+  const list = PROGRAMME[pane] ?? [], usual: string[] = list[i % Math.max(1, list.length)] ?? [], drawn = (l: string[]) => l.filter(x => x === LEAF || iconById(x))
   if (s.scope !== 'church') return usual
+  // What someone chose for this window comes before what it usually tells.
+  const mine = chosen ? readPictures(chosen).get(lightId(s, pane, i)) : undefined; if (mine) return drawn(mine)
   const w = pane === 'aisle' ? s.story.find(w => w.layer === i) : undefined
   if (w) { const scenes = drawn(w.pairs.map(id => pair(id)[w.side].scene)); return scenes.length ? scenes : usual }
   if (pane === 'aisle') return PROGRAMME.aisle[1 + ((i - s.story.length) % 3)]

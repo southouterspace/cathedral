@@ -1,0 +1,64 @@
+import { describe, expect, test } from 'vitest'
+import { lightId, lights, readPictures, writePictures } from '../model/glazing'
+import { PRESETS } from '../model/params'
+import { fromFile, readDesign } from '../model/store'
+import { picturesFor } from '../view/programme'
+import type { Shape } from '../build/pack'
+import { begin, openChurch } from './church'
+import { raise } from './furnish'
+import { paintFor } from './paint'
+import { see } from './sight'
+
+const chartres = begin(PRESETS.find(p => p.id === 'chartres')!.design), r = raise(chartres)
+type Told = ReturnType<ReturnType<typeof openChurch>['teaches']>
+
+describe('what the windows tell', () => {
+  test('every picture has a name of its own, and keeps it when the nave grows', () => {
+    expect(new Set(r.lights.map(l => l.id)).size).toBe(Object.values(r.s.sheets).reduce((n, s) => n + s.count, 0)); expect(r.lights.every(l => l.room > 0)).toBe(true)
+    const long = raise({ ...chartres, design: { ...chartres.design, naveBays: chartres.design.naveBays + 2 } }); expect(long.lights.map(l => l.id)).toEqual(expect.arrayContaining(r.lights.map(l => l.id)))
+  })
+  test('a choice changes one window, in the app as in the workshop, and survives saving', () => {
+    const s = openChurch(chartres), id = 'aisle nave 3 south', done = s.act([{ tool: 'glass', action: 'place', at: id, what: ['Pentecost', 'mass'] }]); expect(done.error).toBeUndefined()
+    const d = readDesign(s.now().design)!; expect(d.pictures).toBe(`${id}=pentecost,mass`)
+    for (const l of lights(r.s)) expect(picturesFor(r.s as Shape, l.pane, l.turn, d.pictures)).toEqual(lightId(r.s, l.pane, l.turn) === id ? ['pentecost', 'mass'] : picturesFor(r.s as Shape, l.pane, l.turn))
+    s.act([{ tool: 'glass', action: 'clear', at: id }]); expect(s.now().design).toEqual(chartres.design)
+  })
+  test('refuses what is not there, and what there is no room for', () => {
+    const s = openChurch(chartres), put = (at: string, what: string[]) => s.act([{ tool: 'glass', action: 'place', at, what }])
+    expect(put('aisle nave 3 south', ['dragon']).error).toContain('nothing called'); expect(put('aisle nave 99 south', ['mass']).error).toContain('Nearest'); expect(put('aisle nave 3 south', Array(200).fill('mass')).error).toContain('room for'); expect(s.now()).toEqual(chartres)
+  })
+  test('a damaged file harms nothing', () => expect(writePictures(readPictures('a=x;<b>=mass;rose 1=majesty,<i>,mass;window 1=none,mass;window 2='))).toBe('a=x;rose 1=majesty,mass;window 1=none'))
+  test('the usual glass faces promise and answer, and a broken pair is told', () => {
+    const s = openChurch(chartres), was = s.teaches() as Told, sea = was.glass.told.find(p => p.promise === 'Through the Red Sea'); expect(was.glass.untold).toEqual([]); expect(sea?.stand).toBe('face to face')
+    s.act([{ tool: 'glass', action: 'place', at: sea!.at[1], what: 'none' }]); expect(s.teaches().glass.halfTold.map(h => h.missing)).toContain('font')
+  })
+})
+test('a saint is placed in a finish of its own', () => {
+  const s = openChurch(chartres); s.act([{ tool: 'saints', action: 'place', at: 'west front/trumeau/0', what: 'our-lady', with: { finish: 'marble' } }])
+  expect(s.now().design.saints).toBe('west front/trumeau/0=our-lady.marble'); expect(s.try([{ tool: 'saints', action: 'place', at: 'west front/trumeau/0', what: 'peter', with: { finish: 'gold' } }]).error).toContain('marble')
+})
+describe('mosaic', () => {
+  test('a group is laid together, one of it may be bare, and the file opens in the app', () => {
+    const s = openChurch(chartres), g = r.surfaces.filter(x => x.group === 'vault choir'), laid = () => (s.look({ tool: 'mosaic', apart: true }) as { places: { id: string; holds: string[] }[] }).places.filter(p => p.holds.length).map(p => p.id)
+    s.act([{ tool: 'mosaic', action: 'place', at: 'vault choir', what: 'stars', with: { tessera: 15 } }]); expect(laid().length).toBe(g.length)
+    s.act([{ tool: 'mosaic', action: 'place', at: g[0].id, what: 'none' }]); expect(laid()).toEqual(g.slice(1).map(x => x.id))
+    expect(fromFile(JSON.stringify({ name: 'x', ...s.now() }))?.mosaic).toEqual(s.now().mosaic)
+    expect(s.try([{ tool: 'mosaic', action: 'place', at: 'dado', what: 'quincunx' }]).said.join()).toContain('was made for a floor')
+  })
+})
+test('the pictures show the glass, the saints and the mosaic', async () => {
+  const w = { ...chartres, mosaic: [] }, s = openChurch(w); s.act([{ tool: 'mosaic', action: 'place', at: 'apse vault', what: 'stars' }])
+  const eye = s.before('apse vault')!, bare = see(w, eye, 60, 60, await paintFor(w)).rgb, blue = see(s.now(), eye, 60, 60, await paintFor(s.now())).rgb; expect(bare.reduce((n, v, i) => n + Number(Math.abs(v - blue[i]) > 30), 0)).toBeGreaterThan(300)
+  const win = s.before('aisle nave 5 north')!, plain = see(w, win, 60, 60).rgb, lit = see(w, win, 60, 60, await paintFor(w)).rgb; expect(plain.reduce((n, v, i) => n + Number(Math.abs(v - lit[i]) > 30), 0)).toBeGreaterThan(200)
+}, 60_000)
+test('a space may be left among the pictures, and a full window keeps every one', async () => {
+  const s = openChurch(chartres), rose = r.lights.find(l => l.id === 'rose 1')!, many = Array.from({ length: rose.room }, (_, i) => (i % 2 ? 'leaf' : 'mass')); s.act([{ tool: 'glass', action: 'place', at: 'rose 1', what: many }])
+  expect(picturesFor(r.s as Shape, 'rose', 0, readDesign(s.now().design)!.pictures)).toEqual(many); expect(s.teaches().glass.signs).not.toContain('leaf')
+  const two = (what: string[]) => { s.act([{ tool: 'glass', action: 'place', at: 'aisle nave 5 north', what }]); return paintFor(s.now()).then(p => p.glass('aisle', r.lights.find(l => l.id === 'aisle nave 5 north')!.turn).rgba) }
+  const a = await two(['mass']), b = await two(['leaf', 'mass']); let low = 0, high = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i]) { if (i > a.length * 0.75) low++; else high++ }
+  expect(low).toBeGreaterThan(500); expect(high).toBeGreaterThan(500)
+}, 60_000)
+test('asks in other words find the same meaning', () => { const s = openChurch(chartres); for (const ask of ['the twelve apostles', 'corner stone', 'Galatians', 'vine']) expect(s.meaning(ask)).not.toHaveProperty('error'); expect(s.meaning('gargoyle')).toHaveProperty('error') })
+test('each place at a door says which door and which side', () => {
+  const at = (openChurch(chartres).look({ tool: 'saints' }) as { places: { where: string }[] }).places.map(p => p.where).filter(w => /front|porch/.test(w)); expect(new Set(at).size).toBe(at.length); expect(at).toContainEqual(expect.stringMatching(/^West front, the great door, north side, 1 of \d from the door$/))
+})

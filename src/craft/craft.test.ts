@@ -53,7 +53,7 @@ describe('the church', () => {
     const s = openChurch(begin(PRESETS.find(p => p.id === 'chartres')!.design)), r = s.reach('church', 'vaultHeight') as { most: number }
     expect(s.try([{ tool: 'church', action: 'set', values: { vaultHeight: r.most } }]).findings.grade).toBe('stands'); expect(s.try([{ tool: 'church', action: 'set', values: { vaultHeight: r.most + 3 } }]).findings.grade).not.toBe('stands')
   })
-  test('meanings come from the sources or not at all', () => { const s = openChurch(); expect(JSON.stringify(s.meaning('12'))).toContain('source'); expect(s.meaning('dragon')).toHaveProperty('error') })
+  test('meanings come from the sources or not at all', () => { const s = openChurch(); expect(JSON.stringify(s.meaning('12'))).toContain('source'); expect(s.meaning('gargoyle')).toHaveProperty('error') })
   test('what it makes opens in the app', () => { const s = openChurch(), w = s.now(); expect(fromFile(JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, name: 'x', ...w }))?.design).toEqual(w.design) })
   test('trouble in the bells does not stop the mending of the stone, and is told', () => {
     const s = openChurch({ ...begin(beauvais), belfry: { ...begin(beauvais).belfry, timber: 0.15, largest: 2.7 } }); expect(s.judge().some(f => f.id.startsWith('belfry.') && f.grade !== 'stands')).toBe(true)

@@ -24,6 +24,11 @@ export interface Measures<D extends object> {
 }
 
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
+/** Whether a text speaks of what was asked: in the same words however they are written, or in all of its words. */
+export function speaks(ask: string, text: string) {
+  const t = plain(text), words = ask.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !['the', 'and', 'for', 'with'].includes(w)).map(w => plain(w).replace(/s$/, ''))
+  return (plain(ask).length > 1 && t.includes(plain(ask))) || (words.length > 0 && words.every(w => t.includes(w)))
+}
 /** Letters that must change to turn one word into the other. */
 function apart(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
