@@ -77,6 +77,24 @@ export interface Stop {
   every?: number
   /** Lowest key, when the stop does not go down to the end of the keyboard. */
   from?: number
+  /** Highest key, when the stop ends before the keyboard does. */
+  to?: number
+  /** Width of the mouth as a share of the way round, and the metal, where they differ from the kind's habit. */
+  mouth?: number; tin?: number | null
+  /** How each measure departs from the stop's own level at every C, from the lowest up. Between them it runs straight. */
+  curve?: Partial<Record<Bent, number[]>>
+  /** The ranks written out, from each key where they change. It stands in place of `ranks` and `every`. */
+  breaks?: Break[]
+}
+export const BENT = ['scale', 'mouth', 'voice', 'loud'] as const
+export type Bent = (typeof BENT)[number]
+/** The keys at which a builder writes down his scales. */
+export const AT_C = [36, 48, 60, 72, 84, 96]
+export interface Break { key: number; feet: number[] }
+/** What a curve adds at a key. */
+export function bend(c: number[] | undefined, key: number) {
+  if (!c?.length) return 0
+  const x = Math.min(c.length - 1, Math.max(0, (key - AT_C[0]) / 12)), i = Math.min(c.length - 2, Math.floor(x)); return i < 0 ? c[0] : c[i] + (c[i + 1] - c[i]) * (x - i)
 }
 
 /** One pipe's place in a stop: its length name in feet, and how many stand together there. */
@@ -84,10 +102,14 @@ export interface Rank { feet: number; count: number }
 /** Octaves and fifths, from the longest to the shortest. */
 const LADDER = Array.from({ length: 19 }, (_, i) => (i % 2 ? 32 / 1.5 / 2 ** ((i - 1) / 2) : 32 / 2 ** (i / 2)))
 /** No builder makes a pipe much shorter than this, sounding length in feet. */
-const SMALLEST = 0.115
+export const SMALLEST = 0.115
 
 /** Which pipes answer a key, `up` semitones above the lowest C. */
 export function ranksAt(s: Stop, up: number): Rank[] {
+  if (s.breaks?.length) {
+    const row = s.breaks.reduce((b, q) => (q.key <= up + AT_C[0] && q.key >= b.key ? q : b), s.breaks[0]), many = new Map<number, number>(); for (const f of row.feet) many.set(f, (many.get(f) ?? 0) + 1)
+    return [...many].map(([feet, count]) => ({ feet, count }))
+  }
   const n = s.ranks ?? 1
   if (s.kind === 'cornet') return [8, 4, 8 / 3, 2, 1.6].slice(0, n).map(f => ({ feet: (f * s.feet) / 8, count: 1 }))
   if (s.kind === 'sesquialtera') return [s.feet, (s.feet * 3) / 5, s.feet / 2].slice(0, n).map(feet => ({ feet, count: 1 }))
@@ -114,8 +136,10 @@ export function ranksAt(s: Stop, up: number): Rank[] {
 
 /** Feet as an organ builder writes them. */
 export function feetName(f: number) {
-  const whole = Math.floor(f + 0.01), r = f - whole, near = ([[1 / 3, '⅓'], [2 / 3, '⅔'], [0.2, '⅕'], [0.6, '⅗'], [0.5, '½']] as const).find(([v]) => Math.abs(r - v) < 0.02)
+  const whole = Math.floor(f + 0.01), r = f - whole, near = ([[1 / 3, '⅓'], [2 / 3, '⅔'], [0.2, '⅕'], [0.6, '⅗'], [0.5, '½'], [0.25, '¼'], [1 / 6, '⅙'], [1 / 8, '⅛']] as const).find(([v]) => Math.abs(r - v) < 0.012)
   return `${whole || !near ? whole : ''}${near ? near[1] : ''}′`
 }
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX']
-export const stopName = (s: Stop) => `${s.name} ${COMPOUND.includes(s.kind) ? ROMAN[s.ranks ?? 1] ?? s.ranks : feetName(s.feet)}`
+/** Ranks in Roman figures, with the fewest and the most where they vary. */
+export const ranksName = (s: Stop) => { const n = s.breaks?.length ? s.breaks.map(b => b.feet.length) : [s.ranks ?? 1], a = Math.min(...n), b = Math.max(...n), r = (v: number) => ROMAN[v] ?? String(v); return a === b ? r(a) : `${r(a)}–${r(b)}` }
+export const stopName = (s: Stop) => `${s.name} ${COMPOUND.includes(s.kind) ? ranksName(s) : feetName(s.feet)}`

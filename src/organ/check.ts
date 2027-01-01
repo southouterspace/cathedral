@@ -1,9 +1,11 @@
+import { touchOf } from './action'
+import { furnish } from './inside'
 import type { BayDesign } from '../model/params'
 import { lay, type Plan } from '../model/plan'
-import { clampOrgan, type OrganDesign } from './design'
+import { clampOrgan, temperOf, type OrganDesign } from './design'
 import { hidden, layoutOrgan, settle, weightOf, type OrganLayout } from './layout'
 import { demand, reckon, settings, supply, type Reckoning } from './pipes'
-import { KINDS } from './stops'
+import { KINDS, SMALLEST, stopName } from './stops'
 import { thirdOff } from './tuning'
 
 export type Grade = 'stands' | 'risk' | 'fails'
@@ -45,8 +47,19 @@ export function checkOrgan(o: OrganDesign, d: BayDesign, l: Plan = lay(d)): Orga
     if (mix && !(has(8) && has(4) && has(2))) add(`chorus-${q.id}`, `Chorus of the ${q.name}`, 'risk', `Its mixture has no ${[8, 4, 2].filter(f => !has(f)).join('- or ')}-foot stop beneath it to join to.`,
       [{ say: 'Add what is missing', organ: { ...o, divisions: o.divisions.map(x => (x === q ? { ...x, stops: [...[8, 4, 2].filter(f => !has(f)).map(f => ({ id: `principal-${q.id}${f}`, kind: 'principal' as const, name: f === 8 ? 'Principal' : 'Octave', feet: f })), ...x.stops] } : x)) } }])
   }
-  const third = Math.max(...[0, 5, 7, 2].map(k => thirdOff(o.temper, k)))
-  if (all.some(x => x.s.kind === 'cornet' || x.s.kind === 'tierce' || x.s.kind === 'sesquialtera')) add('thirds', 'Thirds in the pipes', third > 18 ? 'risk' : 'stands', third > 18 ? `The tierces are tuned pure, but on the keys the common thirds are ${third.toFixed(0)} cents wide, so full chords growl against them.` : `The tierces agree with the thirds on the keys, to ${third.toFixed(0)} cents in the common keys.`, [{ say: 'Tune in meantone', organ: { ...o, temper: 'meantone' } }, { say: 'Tune after Vallotti', organ: { ...o, temper: 'vallotti' } }])
+  const third = Math.max(...[0, 5, 7, 2].map(k => thirdOff(temperOf(o), k)))
+  if (all.some(x => x.s.kind === 'cornet' || x.s.kind === 'tierce' || x.s.kind === 'sesquialtera')) add('thirds', 'Thirds in the pipes', third > 18 ? 'risk' : 'stands', third > 18 ? `The tierces are tuned pure, but on the keys the common thirds are ${third.toFixed(0)} cents wide, so full chords growl against them.` : `The tierces agree with the thirds on the keys, to ${third.toFixed(0)} cents in the common keys.`, [{ say: 'Tune in meantone', organ: { ...o, temper: 'meantone', own: undefined } }, { say: 'Tune after Vallotti', organ: { ...o, temper: 'vallotti', own: undefined } }])
+
+  const stand = furnish(o, main, !!layout.back), lack = stand.deep - main.depth, tight = Math.max(lack, stand.over), could = Math.ceil(stand.deep * 10) / 10
+  add('inside', 'Room inside', lack > 0.9 || stand.over > 0.5 ? 'fails' : tight > 0.05 ? 'risk' : 'stands', `The chests, and the boards between them for the tuner, want a case ${m(stand.deep)} deep. It is ${m(main.depth)}.${stand.over > 0.05 ? ` The longest row is ${m(stand.over)} too wide.` : ''}`,
+    lack > 0.05 && could <= room.deep ? [{ say: `Make the case ${could.toFixed(1)} m deep`, organ: { ...o, case: { ...o.case, deep: could } } }] : [])
+  if (stand.reach > main.height + 0.5) add('headroom', 'Headroom', stand.reach > room.high ? 'fails' : 'risk', `The pipes inside reach ${m(stand.reach)}, and the front is ${m(main.height)} high, so they would be seen over it.`)
+
+  const keys = touchOf(o).filter(t => t.division.id !== 'pedal' && t.pallets.length).map(t => ({ t, one: t.at(60), all: t.coupled(60) })), hard = keys.reduce<(typeof keys)[number] | null>((b, k) => (!b || k.all > b.all ? k : b), null), block = o.divisions.some(q => q.stops.some(s => s.kind === 'blockwerk'))
+  if (hard) { const heavy = hard.one > 260 || hard.all > 500; add('touch', 'Weight of the keys', heavy && !block ? 'risk' : 'stands', `At middle C the ${hard.t.division.name} takes about ${Math.round(hard.one / 5) * 5} grams to break${hard.all > hard.one ? `, and ${Math.round(hard.all / 5) * 5} with everything coupled to it` : ''}.${block && heavy ? ' A block organ was played by the whole hand.' : heavy ? ' Fast music would tire the hand.' : ''}`,
+    [...(hard.all > 500 || hard.one > 260 ? [{ say: 'Fit a lever action, as from 1839', organ: { ...o, action: 'lever' as const } }] : [])]) }
+  const tiny = all.filter(x => x.s.breaks?.some((b, i, a) => { const end = Math.min(x.q.to, (a[i + 1]?.key ?? 128) - 1); return end >= b.key && b.feet.some(f => f / 2 ** ((end - 36) / 12) < SMALLEST * 0.9) }))
+  if (tiny.length) add('tiny', 'Smallest pipes', 'risk', `${tiny.map(x => stopName(x.s)).join(', ')}: some pipes would be shorter than ${Math.round(SMALLEST * 304.8)} mm of speaking length, too small to make or to tune. Break back sooner.`)
 
   const depth = main.depth, hold = o.place === 'nest' ? weight > 6000 : false
   add('weight', 'Weight', hold ? 'risk' : 'stands', `About ${(weight / 1000).toFixed(1)} tonnes with its case${o.place === 'nest' ? ', all carried by the wall it hangs on' : `, standing over ${(depth * main.width).toFixed(0)} square metres`}.${hold ? ' That is a great deal for one bay of wall.' : ''}`, [{ say: 'Move it to a gallery at the west end', organ: { ...o, place: 'west' } }])

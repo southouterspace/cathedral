@@ -1,5 +1,5 @@
-import { pipesOf, type Division, type DivisionId, type OrganDesign } from './design'
-import { demand, pipe, rankHz, settings, supply } from './pipes'
+import { pipesOf, windOf, type Division, type DivisionId, type OrganDesign } from './design'
+import { demand, pipe, rankHz, spoken, supply } from './pipes'
 import { KINDS, type Kind, type Stop, type Tone } from './stops'
 
 /** One recorded pipe, with places counted in samples of its bank. */
@@ -142,19 +142,15 @@ export class Engine {
 
   private voicesOf(d: Division, s: Stop, key: number): Voiced[] {
     const at = `${d.id}:${s.id}:${key}`, had = this.known.get(at); if (had) return had
-    const o = this.o!, k = KINDS[s.kind] as Kind, set = settings(s), out: Voiced[] = [], bank = this.banks.get(k.tone); if (!bank) return []
+    const o = this.o!, k = KINDS[s.kind] as Kind, out: Voiced[] = [], bank = this.banks.get(k.tone); if (!bank) return []
     // C and its neighbours stand on opposite sides of the case, the deepest farthest out.
     const side = key % 2 ? 1 : -1, wide = side * Math.max(0.12, 0.62 - (key - d.from) * 0.009), warm = Math.max(0, 1 - Math.abs(key - 60) / 60)
     for (const r of pipesOf(d, s, key)) {
       const pure = rankHz(o, key, r.feet), top = bank.rows[bank.rows.length - 1].hz * 1.3; let hz = pure; while (hz > top) hz /= 2
-      const p = pipe(s, pure, o.wind), copies = r.count > 1 ? 2 : 1, beats = k.beat ? [0, k.beat] : copies === 2 ? [-1.7, 1.9] : [0]
-      // The voicer sets each stop to the room, and wind above or below the common 75 mm makes it louder or softer.
-      const db = p.loud + 6 * Math.log2(o.wind / 75) * 0.5 + (r.count > 1 ? 10 * Math.log10(r.count) - 3 : 0) + (k.beat ? -3 : 0)
+      const { pipe: p, db, bright } = spoken(o, d, s, key, r), copies = r.count > 1 ? 2 : 1, beats = k.beat ? [0, k.beat] : copies === 2 ? [-1.7, 1.9] : [0]
       beats.forEach((beat, i) => {
         const seed = chance(key * 131 + Math.round(r.feet * 64) * 17 + i * 7919 + s.id.length * 31 + s.id.charCodeAt(s.id.length - 1) * 101), row = bank.rows.reduce((b, q, j) => (Math.abs(Math.log(q.hz / hz)) < Math.abs(Math.log(bank.rows[b].hz / hz)) ? j : b), 0), pan = Math.max(-1, Math.min(1, wide + (seed() - 0.5) * 0.12)), a = ((pan + 1) * Math.PI) / 4
-        // Narrow and low-cut pipes are brighter: what lies above the note grows or shrinks by about three quarters of a decibel for each half tone of width.
-        const flue = k.family !== 'reed', bright = flue ? 10 ** ((-(set.scale - k.scale) * 0.75 + (set.voice - k.voice) * 9 + 3 * Math.log2(o.wind / 75)) / 20) : 10 ** ((3 * Math.log2(o.wind / 80)) / 20)
-        out.push({ tone: k.tone, row, pace: (hz / bank.rows[row].hz) * 2 ** ((beat + (seed() - 0.5) * 2.4) / 1200), gain: 10 ** (db / 20) * bank.rows[row].gain * (1 + warm * 0), left: Math.cos(a) * Math.SQRT2, right: Math.sin(a) * Math.SQRT2, bright: Math.min(3, Math.max(0.2, bright)), flow: p.flow * r.count / beats.length, reed: !flue, late: 0.002 + seed() * 0.012 + (d.id === 'pedal' ? 0.006 : 0) })
+        out.push({ tone: k.tone, row, pace: (hz / bank.rows[row].hz) * 2 ** ((beat + (seed() - 0.5) * 2.4) / 1200), gain: 10 ** (db / 20) * bank.rows[row].gain * (1 + warm * 0), left: Math.cos(a) * Math.SQRT2, right: Math.sin(a) * Math.SQRT2, bright, flow: p.flow * r.count / beats.length, reed: k.family === 'reed', late: 0.002 + seed() * 0.012 + (d.id === 'pedal' ? 0.006 : 0) })
       })
     }
     this.known.set(at, out); return out
@@ -169,7 +165,7 @@ export class Engine {
     let all = 1, some = 0
     for (const d of o.divisions) for (const s of d.stops) {
       const key = Math.min(d.to, Math.max(d.from, 60)); let e = 0
-      for (const r of pipesOf(d, s, key)) e += r.count * 10 ** (pipe(s, rankHz(o, key, r.feet), o.wind).loud / 10)
+      for (const r of pipesOf(d, s, key)) e += r.count * 10 ** (pipe(s, rankHz(o, key, r.feet), windOf(o, d), key).loud / 10)
       all += e; if (this.drawn.has(s.id)) some += e
     }
     return 0.125 * (all / 10) ** -0.25 * (some ? Math.max(0.003, Math.min(1, some / all)) ** -0.22 : 1)

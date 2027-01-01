@@ -1,18 +1,18 @@
 import { DialRoot, useDialKit, type DialConfig } from 'dialkit'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Switch } from '@ui-sdk/react/switch'
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { BayDesign } from '../model/params'
 import { lay } from '../model/plan'
-import type { Sound, SpaceAt } from '../sound'
+import { DEFAULT_SPACE, type Sound, type SpaceAt } from '../sound'
 import { checkOrgan } from './check'
-import { clampOrgan, pipesOf, RANGE, stop as newStop, STYLES, type Division, type DivisionId, type Measure, type OrganDesign, type StyleId } from './design'
+import { clampOrgan, pipesOf, RANGE, stop as newStop, STYLES, temperOf, windOf, type Division, type DivisionId, type Measure, type OrganDesign, type StyleId } from './design'
 import { Elevation, PipeSheet, ScaleChart } from './Drawing'
 import { settle } from './layout'
-import { placeIn, SEATS, type Seat } from './listen'
+import { placeIn, SEATS, standAt, type Seat } from './listen'
 import { midiActs, plugIn } from './midi'
 import './organ.css'
+import { Keys, NOTES, noteName, Pick, tonnes } from './parts'
 import { rankHz, settings, sheet } from './pipes'
 import { PIECES, type Piece } from './pieces'
 import { OrganPlayer, suits } from './player'
@@ -21,13 +21,11 @@ import { COMPOUND, feetName, KINDS, stopName, type Family, type Kind, type KindI
 import { fifthOff, TEMPERS, thirdOff, type TemperId } from './tuning'
 import type { Tell } from './worklet'
 
+const Office = lazy(() => import('./office/Office').then(m => ({ default: m.Office })))
 type Tab = 'begin' | 'stops' | 'voice' | 'wind' | 'case'
 const TABS: { id: Tab; name: string }[] = [{ id: 'begin', name: 'Begin' }, { id: 'stops', name: 'Stops' }, { id: 'voice', name: 'Pipes' }, { id: 'wind', name: 'Wind' }, { id: 'case', name: 'Case' }]
 const WORD = { stands: 'Good', risk: 'Take care', fails: 'Will not do' } as const
 const FAMILIES: Record<Family, string> = { principal: 'Principals', flute: 'Flutes', string: 'Strings', reed: 'Reeds', mixture: 'Several ranks' }
-const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B']
-const noteName = (k: number) => `${NOTES[k % 12]}${Math.floor(k / 12) - 1}`
-const tonnes = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)} t` : `${Math.round(kg)} kg`)
 /** DialKit writes each label from its name. */
 const DIAL: Partial<Record<Measure, { name: string; label: string; unit: string; about: string }>> = {
   a: { name: 'pitchOfTheNoteA', label: 'Pitch of the note A', unit: 'Hz', about: 'Old organs stood anywhere from a tone below today’s 440 to nearly a third above it. A higher pitch makes shorter pipes.' },
@@ -56,25 +54,6 @@ function Sliders({ id, values, onChange }: { id: string; values: Partial<Record<
   return null
 }
 const About = ({ of }: { of: Measure[] }) => <dl className="about">{of.filter(k => DIAL[k]?.about).map(k => <div key={k}><dt>{DIAL[k]!.label}{DIAL[k]!.unit && `, in ${DIAL[k]!.unit}`}</dt><dd>{DIAL[k]!.about}</dd></div>)}</dl>
-function Pick<T extends string>({ value, options, label, onPick }: { value: T; options: { value: T; label: string }[]; label: string; onPick: (v: T) => void }) {
-  return <Select items={options} value={value} onValueChange={v => v && onPick(v as T)}><SelectTrigger aria-label={label}><SelectValue /><span aria-hidden>▾</span></SelectTrigger><SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent></Select>
-}
-
-/** Four octaves to play, by hand or from the letters of the computer. */
-function Keys({ from, to, lit, press, lift }: { from: number; to: number; lit: Set<number>; press: (k: number) => void; lift: (k: number) => void }) {
-  const held = useRef(new Map<string, number>()), a = Math.max(from - (from % 12), Math.min(48, to - 36)), low = to - a > 38 ? Math.max(from, 48) : from, high = Math.min(to, low + 36)
-  const whites = Array.from({ length: high - low + 1 }, (_, i) => low + i).filter(k => ![1, 3, 6, 8, 10].includes(k % 12)), w = 100 / whites.length
-  const put = (id: string, k: number | null) => { const was = held.current.get(id); if (was === k) return; if (was !== undefined) { lift(was); held.current.delete(id) } if (k !== null) { press(k); held.current.set(id, k) } }
-  const drop = useRef(lift); useEffect(() => { drop.current = lift }); useEffect(() => { const h = held.current; return () => { for (const k of h.values()) drop.current(k) } }, [])
-  const under = (e: React.PointerEvent) => { const t = document.elementFromPoint(e.clientX, e.clientY)?.getAttribute('data-key'); return t ? Number(t) : null }
-  const LETTERS = 'awsedftgyhujkolp', c = Math.min(high, Math.max(low, 60))
-  return <div className="keys" role="group" tabIndex={0} aria-label="Keyboard. The letters A to P play from middle C."
-    onKeyDown={e => { const i = LETTERS.indexOf(e.key.toLowerCase()); if (i < 0 || e.repeat || e.metaKey || e.ctrlKey || c + i > high) return; e.preventDefault(); put(e.key.toLowerCase(), c + i) }} onKeyUp={e => put(e.key.toLowerCase(), null)} onBlur={() => { for (const id of [...held.current.keys()]) put(id, null) }}
-    onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); put(`p${e.pointerId}`, under(e)) }} onPointerMove={e => { if (held.current.has(`p${e.pointerId}`)) { const k = under(e); if (k !== null) put(`p${e.pointerId}`, k) } }} onPointerUp={e => put(`p${e.pointerId}`, null)} onPointerCancel={e => put(`p${e.pointerId}`, null)}>
-    {whites.map((k, i) => <i key={k} data-key={k} data-lit={lit.has(k)} style={{ left: `${i * w}%`, width: `${w}%` }}>{k % 12 === 0 ? `C${k / 12 - 1}` : ''}</i>)}
-    {whites.map((k, i) => (k + 1 <= high && [1, 3, 6, 8, 10].includes((k + 1) % 12) ? <i key={k + 1} className="sharp" data-key={k + 1} data-lit={lit.has(k + 1)} style={{ left: `${(i + 1) * w - w * 0.31}%`, width: `${w * 0.62}%` }} /> : null))}
-  </div>
-}
 
 export interface OrganPanelProps { value: OrganDesign | null; church: BayDesign; onChange: (o: OrganDesign | null) => void; sound: Sound | null; space: () => SpaceAt | null; onSee?: () => void }
 
@@ -119,7 +98,7 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
   const good = PIECES.filter(p => suits(p, o)), current: Piece | undefined = PIECES.find(p => p.id === piece && suits(p, o)) ?? good.find(p => p.for === o.style) ?? good[0]
   const halt = () => { run.current++; player.current?.stop(); setPlaying(''); player.current?.draw(drawn); player.current?.box(box) }
   const hear = async (what: string, f: (p: OrganPlayer) => Promise<void>) => {
-    if (playing) { halt(); if (playing === what) return }
+    if (playing) { halt(); if (playing === what && what !== 'try') return }
     const mine = ++run.current; setTrouble(''); setPlaying(what)
     try { await f(await wake()) } catch (e) { console.error(e); if (mine === run.current) setTrouble(what === 'file' ? 'That file is not a MIDI file with notes in it.' : 'The organ could not be sounded.') }
     if (mine === run.current) { setPlaying(''); player.current?.draw(drawn); player.current?.box(box) }
@@ -136,6 +115,12 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
   const hands = useRef(hand); useEffect(() => { hands.current = hand }, [hand])
 
   const shown = playing && !trying && told ? { stops: new Set(told.stops), couplers: new Set(told.couplers) } : { stops: new Set(drawn.stops), couplers: new Set(drawn.couplers) }, lit = new Set((told?.keys ?? []).filter(k => k.startsWith(`${division.id}:`)).map(k => Number(k.split(':')[1])))
+  /** Keys of the drawing office, which may try a stop by itself. */
+  const office = (on: boolean, k: number, d: DivisionId, only: string[] | null) => {
+    if (on) { if (playing) halt(); if (only) { setTrying(true); make()?.draw({ stops: only, couplers: [], tremble: [] }) } down(k, d); return }
+    up(k, d); if (only && !downs.current.size) { setTrying(false); player.current?.draw(drawn) }
+  }
+  const [drafting, setDrafting] = useState(false), ear = standAt(seat, l, plan), far = Math.hypot(l.spot.x - ear.x, l.spot.y - 1.65, l.spot.z - ear.z), air = useMemo(() => (drafting ? space() : null) ?? DEFAULT_SPACE, [drafting, church]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setDrawn(d => ({ ...d, stops: d.stops.includes(id) ? d.stops.filter(s => s !== id) : [...d.stops, id] }))
   const bad = look.findings.filter(f => f.status !== 'stands'), fine = look.findings.filter(f => f.status === 'stands')
   const ready = !!sound
@@ -155,6 +140,10 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
       {current && <p>{current.by}, {current.year}. {current.text}</p>}
       {fetched < 1 && <p role="status">Fetching the pipes, {Math.round(fetched * 100)}%</p>}{trouble && <p role="alert">{trouble}</p>}
     </div>
+    <button className="draft" onClick={() => setDrafting(true)}><b>Open the drawing office</b><small>Scales, mixtures, tuning, wind, chests, drawings and pipe lists</small></button>
+    {drafting && <Suspense fallback={null}><Office o={o} l={l} look={look} picked={chosen ? `${chosen.d.id}/${chosen.s.id}` : ''} note={note} onPick={setPicked} onNote={setNote} edit={n => choose(n, { ...drawn, stops: drawn.stops.filter(id => n.divisions.some(d => d.stops.some(s => s.id === id))), couplers: drawn.couplers.filter(i => i < n.couplers.length) })} put={onChange} mark={() => setPast(p => [...p.slice(-19), o])}
+      undo={past.length ? undo : undefined} lit={d => new Set((told?.keys ?? []).filter(k => k.startsWith(`${d}:`)).map(k => Number(k.split(':')[1])))} playing={!!playing} ready={ready && !!current} onPlay={() => (playing ? halt() : void hear('piece', p => p.play(current!, own)))} perform={acts => { void hear('try', p => p.perform(acts)) }} trouble={trouble}
+      key_={office} space={air} seat={seat} setSeat={setSeat} far={far} drawn={drawn.stops} onClose={() => { halt(); setDrafting(false) }} /></Suspense>}
     <div className="acts">{onSee && <button onClick={onSee}>See it in the church</button>}<button onClick={() => file.current?.click()} disabled={!ready} aria-pressed={playing === 'file'}>Play a MIDI file</button><button onClick={() => void plug()} disabled={!ready} aria-pressed={!!plugged}>MIDI keyboard</button><button className="undo" onClick={undo} disabled={!past.length}>Undo</button>
       <input ref={file} type="file" accept=".mid,.midi,audio/midi" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && f.size < 4e6) void hear('file', async p => { const { acts } = midiActs(await f.arrayBuffer(), o); await p.perform(acts) }) }} /></div>
     {plugged && <p role="status">{plugged.length ? `Listening to ${plugged.join(', ')}. Channel 1 plays the keyboard chosen under Stops.` : 'No keyboard is plugged in yet.'}</p>}
@@ -188,8 +177,8 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
       <Sliders key={`wind-${turn}`} id="wind" values={{ a: o.a, wind: o.wind, bellows: o.bellows, bellowsArea: o.bellowsArea, give: o.give }} onChange={p => onChange({ ...o, ...p })} />
       <DialRoot mode="inline" theme="dark" productionEnabled />
       <About of={['a', 'wind', 'bellowsArea', 'give']} />
-      <h3>Tuning</h3><div className="choice" role="group" aria-label="Tuning">{(Object.keys(TEMPERS) as TemperId[]).map(t => <button key={t} className="option" aria-pressed={o.temper === t} onClick={() => choose({ ...o, temper: t })}><b>{TEMPERS[t].name}<span>c. {TEMPERS[t].since}</span></b><small>{TEMPERS[t].about}</small></button>)}</div>
-      <table><caption>How far each key is from pure, in cents</caption><thead><tr><th>Key</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => <th key={k}>{NOTES[k]}</th>)}</tr></thead><tbody><tr><th>Third</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = thirdOff(o.temper, k); return <td key={k} data-wide={v > 18}>{Math.round(v) || 0}</td> })}</tr><tr><th>Fifth</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = fifthOff(o.temper, k); return <td key={k} data-wide={Math.abs(v) > 7}>{Math.round(v) || 0}</td> })}</tr></tbody></table>
+      <h3>Tuning</h3><div className="choice" role="group" aria-label="Tuning">{(Object.keys(TEMPERS) as TemperId[]).map(t => <button key={t} className="option" aria-pressed={!o.own && o.temper === t} onClick={() => choose({ ...o, temper: t, own: undefined })}><b>{TEMPERS[t].name}<span>c. {TEMPERS[t].since}</span></b><small>{TEMPERS[t].about}</small></button>)}</div>
+      <table><caption>How far each key is from pure, in cents</caption><thead><tr><th>Key</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => <th key={k}>{NOTES[k]}</th>)}</tr></thead><tbody><tr><th>Third</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = thirdOff(temperOf(o), k); return <td key={k} data-wide={v > 18}>{Math.round(v) || 0}</td> })}</tr><tr><th>Fifth</th>{[3, 10, 5, 0, 7, 2, 9, 4].map(k => { const v = fifthOff(temperOf(o), k); return <td key={k} data-wide={Math.abs(v) > 7}>{Math.round(v) || 0}</td> })}</tr></tbody></table>
     </>}
 
     {tab === 'case' && <>
@@ -243,7 +232,7 @@ function Voicing({ o, d, s, note, onNote, onPick, onStop, onSettle, onRemove, ca
   return <>
     <Pick label="Stop" value={`${d.id}/${s.id}`} options={items} onPick={onPick} />
     <p className="intro">{k.about}</p>
-    <PipeSheet o={o} stop={s} hz={rankHz(o, note, feet)} />
+    <PipeSheet o={o} stop={s} hz={rankHz(o, note, feet)} at={note} wind={windOf(o, d)} />
     <div className="row tools"><label className="note">Key {noteName(note)}<input type="range" min={Math.max(d.from, s.from ?? 0)} max={d.to} value={note} onChange={e => onNote(Number(e.target.value))} aria-label="Key" /></label>
       {hear && <button className="primary" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hear(true) }} onPointerUp={() => hear(false)} onPointerCancel={() => hear(false)} onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) hear(true) }} onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') hear(false) }}>Hold to hear</button>}</div>
     {many && ranks.length > 0 && <p>On this key: {ranks.map(r => `${r.count > 1 ? `${r.count} × ` : ''}${feetName(r.feet)}`).join(', ')}.</p>}
@@ -254,6 +243,6 @@ function Voicing({ o, d, s, note, onNote, onPick, onStop, onSettle, onRemove, ca
     {breaks.length > 1 && <table><caption>Composition, and where it breaks back</caption><tbody>{breaks.slice(0, 14).map(q => <tr key={q}><th>{noteName(q)}</th><td>{pipesOf(d, s, q).map(r => `${r.count > 1 ? `${r.count}×` : ''}${feetName(r.feet)}`).join('  ')}</td></tr>)}</tbody></table>}
     <p>{sum.pipes} pipes, {tonnes(sum.mass)} of {k.tin === null ? 'wood' : 'metal'}{sum.longest ? `, the longest ${(sum.longest.length + sum.longest.foot).toFixed(2)} m with its foot` : ''}.</p>
     <div className="row tools"><label className="note">Name<input type="text" maxLength={40} defaultValue={s.name} onBlur={e => { const name = e.target.value.trim(); if (name && name !== s.name) onSettle({ name }) }} /></label>{k.feet.length > 1 && <Pick label="Length" value={String(s.feet)} options={[...new Set([...k.feet, s.feet])].map(f => ({ value: String(f), label: feetName(f) }))} onPick={f => onSettle({ feet: Number(f) })} />}</div>
-    <div className="row tools"><button onClick={() => onSettle({ scale: undefined, voice: undefined, loud: undefined })}>As is usual for its kind</button><button onClick={onRemove} disabled={!canRemove}>Take it out</button></div>
+    <div className="row tools"><button onClick={() => onSettle({ scale: undefined, voice: undefined, loud: undefined, curve: undefined, mouth: undefined })}>As is usual for its kind</button><button onClick={onRemove} disabled={!canRemove}>Take it out</button></div>
   </>
 }

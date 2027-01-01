@@ -14,7 +14,7 @@ import { ringOf } from '../belfry/ring'
 import type { BellSound } from '../belfry/listen'
 import { BelfryPanel } from '../belfry/BelfryPanel'
 import { ORGAN_DEFAULT, type OrganDesign } from '../organ/design'
-import { settle as fitOrgan } from '../organ/layout'
+import { layoutOrgan, settle as fitOrgan } from '../organ/layout'
 import { flag } from '../flags'
 import { CHAPELS_DEFAULT } from '../chapels/design'
 import { ChapelsPanel } from '../chapels/ChapelsPanel'
@@ -123,7 +123,7 @@ export default function App() {
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
   // Only what is seen of the organ sets the masons to work. Voicing and tuning change nothing in the church.
-  const standing = JSON.stringify(organ && { ...organ, temper: 'equal', wind: 80, bellows: 2, bellowsArea: 1, give: 0, couplers: [], divisions: organ.divisions.map(d => ({ id: d.id, name: '', from: 36, to: 84, stops: d.stops.map(s => ({ id: s.id, kind: s.kind, name: '', feet: s.feet, ranks: s.ranks })) })) })
+  const standing = useMemo(() => JSON.stringify(organ && { ...organ, own: undefined, action: undefined, case: { ...organ.case, deep: Math.round(layoutOrgan(organ, design).main.depth * 20) / 20 }, temper: 'equal', wind: 80, bellows: 2, bellowsArea: 1, give: 0, couplers: [], divisions: organ.divisions.map(d => ({ id: d.id, name: '', from: 36, to: 84, stops: d.stops.map(s => ({ id: s.id, kind: s.kind, name: '', feet: s.feet, ranks: s.ranks })) })) }), [organ, design])
   useEffect(() => { if (ready === 'yes' && flag('organ')) viewer.current?.setOrgan(JSON.parse(standing) as OrganDesign | null) }, [standing, ready])
   const laying = section === 'mosaic'
   useEffect(() => { if (ready === 'yes' && flag('mosaic')) { const v = viewer.current!; v.laying = laying; v.setMosaic(mosaic, laying || mosaic.length > 0) } }, [mosaic, laying, ready])

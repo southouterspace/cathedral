@@ -2,6 +2,7 @@ import { ends } from '../build/front'
 import type { BayDesign } from '../model/params'
 import { lay, type Plan } from '../model/plan'
 import type { OrganDesign } from './design'
+import { furnish } from './inside'
 import { normal, pipe, reckon } from './pipes'
 import type { Stop } from './stops'
 
@@ -42,7 +43,7 @@ function standing(feet: number, semis: number, a: number, scale: number) {
 }
 
 /** Draws out a front: towers with five pipes round a bow, and flats between whose pipes run down towards one side. */
-export function frontOf(o: Pick<OrganDesign, 'a'> & { case: Pick<OrganDesign['case'], 'towers' | 'middle' | 'front'> }, depth: number, k = 1, fill = 0, stand?: number): CaseLayout {
+export function frontOf(o: Pick<OrganDesign, 'a'> & { case: Pick<OrganDesign['case'], 'towers' | 'middle' | 'front' | 'crown'> }, depth: number, k = 1, fill = 0, stand?: number): CaseLayout {
   // Flats of more and more pipes widen the front until it fills its place.
   if (fill) { let best = frontAt(o, depth, k, 5, stand); for (let m = 6; m <= 17; m++) { const c = frontAt(o, depth, k, m, stand); if (c.width > fill) break; best = c } return best }
   return frontAt(o, depth, k, 7, stand)
@@ -67,7 +68,7 @@ function frontAt(o: Parameters<typeof frontOf>[0], depth: number, k: number, m: 
   })
   for (const f of fields) { f.x -= x / 2; for (const p of f.pipes) p.x -= x / 2 }
   const height = Math.max(...fields.map(f => f.top)) + 0.35
-  return { fields, width: x, depth, impost, height, crowned: height + (k < 1 ? 0.5 : 0.7 + feet * 0.07), waist: x * (k < 1 ? 0.78 : 0.84) }
+  return { fields, width: x, depth, impost, height, crowned: height + (k < 1 ? 0.5 : o.case.crown === 'pediment' ? 1.55 : 0.7 + feet * 0.07), waist: x * (k < 1 ? 0.78 : 0.84) }
 }
 
 export function layoutOrgan(o: OrganDesign, d: BayDesign, l: Plan = lay(d)): OrganLayout {
@@ -76,16 +77,19 @@ export function layoutOrgan(o: OrganDesign, d: BayDesign, l: Plan = lay(d)): Org
   const hall = 2 * (g.a - g.D * 0.42), space = o.place === 'west' ? hall * 0.84 : o.place === 'nest' ? g.L - g.D * 0.7 : g.L - g.D * 0.95
   const main = frontOf(o, Math.min(4.5, 0.8 + most * 0.13 + normal(-12 * Math.log2(o.case.front / 8)) * 1.2), 1, o.place === 'west' ? space : space * 0.94, o.place === 'nest' ? 1.15 : undefined)
   if (o.place === 'west') {
+    // The case is as deep as its chests ask, or as its maker says.
+    main.depth = o.case.deep ?? Math.min(g.L * 1.6 - 2.6, Math.max(main.depth, furnish(o, main, o.case.back).deep))
     const e = ends(d, l, 'west'), wide = hall, under = Math.min(e.lintel + 1.1, g.arcadeTop * 0.62), thick = 0.55, y = under + thick, back = o.case.back ? frontOf({ a: o.a, case: { ...o.case, towers: 3, front: Math.min(o.case.front, 16) } }, 1.1, 0.5, hall * 0.36) : null
     const deep = Math.min(g.L * 1.6, Math.max(g.L * 0.72, main.depth + 0.7 + 2.3 + (back ? 0.2 : 0))), z = l.west - 0.6 - main.depth
     return { main, back, at: { x: 0, y, z }, turn: Math.PI, room: { wide, high: g.H - 0.6 - y, deep: g.L * 1.6 - 2.6 }, gallery: { x0: -wide / 2, x1: wide / 2, deep, under, thick }, rose: { y: e.cy - y, r: e.R }, spot: { x: 0, y: y + main.impost + main.height * 0.3, z } }
   }
   if (o.place === 'nest') {
-    const z = l.corner + g.L * (l.nave > 2 ? 1.5 : 0.5), y = Math.min(g.triTop + 0.4, g.arcadeTop + 2.2), x = -(g.a - g.tw * 0.5), shallow = { ...main, depth: Math.min(main.depth, 1.5) }
+    const z = l.corner + g.L * (l.nave > 2 ? 1.5 : 0.5), y = Math.min(g.triTop + 0.4, g.arcadeTop + 2.2), x = -(g.a - g.tw * 0.5), shallow = { ...main, depth: o.case.deep ?? Math.min(main.depth, 1.5) }
     return { main: shallow, back: null, at: { x: x + shallow.depth + 0.12, y, z }, turn: Math.PI / 2, room: { wide: space, high: g.H - 1.2 - y, deep: 1.7 }, gallery: null, rose: null, spot: { x: x + 1, y: y + main.impost + 1, z } }
   }
   const z = -(l.corner + g.L * 0.5), y = Math.min(4.6, g.arcadeTop * 0.4), x = g.a, choir = l.choir > 0
-  return { main: { ...main, depth: Math.min(main.depth, 2.2) }, back: null, at: { x: x - 0.35, y, z: choir ? z : l.corner + g.L * 0.5 }, turn: -Math.PI / 2, room: { wide: space, high: g.H - 1.2 - y, deep: g.A * 0.6 }, gallery: { x0: -(g.L - g.D) / 2, x1: (g.L - g.D) / 2, deep: Math.min(main.depth, 2.2) + 0.9, under: y - 0.4, thick: 0.4 }, rose: null, spot: { x, y: y + main.impost + 1, z: choir ? z : l.corner + g.L * 0.5 } }
+  const deep = o.case.deep ?? Math.min(main.depth, 2.2)
+  return { main: { ...main, depth: deep }, back: null, at: { x: x - 0.35, y, z: choir ? z : l.corner + g.L * 0.5 }, turn: -Math.PI / 2, room: { wide: space, high: g.H - 1.2 - y, deep: g.A * 0.6 }, gallery: { x0: -(g.L - g.D) / 2, x1: (g.L - g.D) / 2, deep: deep + 0.9, under: y - 0.4, thick: 0.4 }, rose: null, spot: { x, y: y + main.impost + 1, z: choir ? z : l.corner + g.L * 0.5 } }
 }
 
 /** Fits the front to the church: the longest pipes and the most towers that the place has room for, up to those asked for. */
