@@ -1,6 +1,6 @@
 /**
  * The workshop from a shell, for agents. The work is kept in a file that the app can open.
- *   npx vite-node tools/craft.ts -- church.json look '{"tool":"church","section":"pier"}'
+ *   bun tools/craft.ts church.json look '{"tool":"church","section":"pier"}'
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'

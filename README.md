@@ -3,10 +3,10 @@
 Design cathedrals by the geometry, craft and engineering of their builders. Step 1 is one High Gothic bay: reshape it, see where its forces run, test it, walk under it, and render a still.
 
 ```bash
-npm install
-npm run dev      # then open http://localhost:5173/?flags=bay
-npm test
-npm run build
+bun install
+bun run dev      # then open http://localhost:5173/?flags=bay
+bun run test
+bun run build
 ```
 
 Needs a browser with WebGPU.
