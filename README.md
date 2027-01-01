@@ -78,3 +78,7 @@ It treats a bay as a plane frame of masonry without tension, with roof, vault, f
 `src/view/still.ts` reaches into the pinned version of `three-gpu-pathtracer` to colour sunlight through glass. Check a still when upgrading it.
 
 The denoiser weights in `public/oidn` come from Intel Open Image Denoise (Apache 2.0, licence alongside).
+
+## Where it runs
+
+Cloudflare builds every push to `main` and serves it at https://cathedral.southouterspace.workers.dev. The settings are in `wrangler.jsonc`.
