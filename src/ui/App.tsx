@@ -18,6 +18,10 @@ import { settle as fitOrgan } from '../organ/layout'
 import { flag } from '../flags'
 import { CHAPELS_DEFAULT } from '../chapels/design'
 import { ChapelsPanel } from '../chapels/ChapelsPanel'
+import { isLevel, LAND_DEFAULT } from '../land/design'
+import { useLand } from '../land/history'
+import { LandPanel } from '../land/LandPanel'
+import { SIZE, type Hold } from '../land/tools'
 import { HEIGHTS_DEFAULT } from '../heights/design'
 import { HeightsPanel } from '../heights/HeightsPanel'
 import { belfryTowers } from '../build/front'
@@ -67,7 +71,9 @@ export default function App() {
   const [revision, setRevision] = useState(0)
   // The ways up and the chapels are kept beside the design, and join it only to be built.
   const [heights, setHeights] = useState(saved.heights ?? HEIGHTS_DEFAULT), high = flag('heights'), [chapels, setChapels] = useState(saved.chapels ?? CHAPELS_DEFAULT), fitted = flag('chapels')
-  const built = useMemo(() => (high || fitted ? { ...design, ...(high ? { heights } : {}), ...(fitted ? { chapels } : {}) } : design), [high, fitted, design, heights, chapels])
+  // The shape of the ground stays beside the design too. The church is only told that it stands on a platform.
+  const shaping = flag('land'), ground = useLand(saved.land ?? LAND_DEFAULT), { land, change: dig } = ground, seated = shaping && !isLevel(land), [hold, setHold] = useState<Hold>({ tool: 'raise', size: 24, force: 1 }), [using, setUsing] = useState(false), [brushes, setBrushes] = useState(0)
+  const built = useMemo(() => (high || fitted || seated ? { ...design, ...(seated ? { land: true as const } : {}), ...(high ? { heights } : {}), ...(fitted ? { chapels } : {}) } : design), [high, fitted, seated, design, heights, chapels])
   // Until someone chooses, the belfry is the one that suits these towers.
   const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(built) : []), [built])
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
@@ -99,19 +105,20 @@ export default function App() {
   const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
-  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan, heights: high ? heights : saved.heights, chapels: fitted ? chapels : saved.chapels }), [chosen, mosaic, ownOrgan, high, heights, saved.heights, fitted, chapels, saved.chapels])
+  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan, heights: high ? heights : saved.heights, chapels: fitted ? chapels : saved.chapels, land: shaping ? (isLevel(land) ? undefined : land) : saved.land }), [chosen, mosaic, ownOrgan, high, heights, saved.heights, fitted, chapels, saved.chapels, shaping, land, saved.land])
 
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : p === 'chapel' && flag('chapels') ? 'chapels' : sectionOf[p])) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : p === 'chapel' && flag('chapels') ? 'chapels' : place === 'podium' ? 'land' : sectionOf[p])) } }
+    v.onLand = moved => dig({ moved })
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
     v.onLock = setLocked; v.onLight = setLight
     v.init().then(() => { if (gone) return v.dispose(); viewer.current = v; if (import.meta.env.DEV) (window as unknown as { viewer: Viewer }).viewer = v; setReady('yes') }, e => { console.error(e); if (!gone) setReady('nogpu') })
     return () => { gone = true; if (viewer.current) { viewer.current = null; v.dispose() } }
-  }, [change])
+  }, [change, dig])
 
   // The stone and the arithmetic of the forces each follow the hand on a thread of their own.
   useEffect(() => {
@@ -119,6 +126,19 @@ export default function App() {
     const a = requestAnimationFrame(() => { viewer.current?.setScope(scope, built); viewer.current?.setDesign(built) })
     return () => cancelAnimationFrame(a)
   }, [built, scope, ready])
+  useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setLand(land) }, [land, shaping, ready])
+  const landing = shaping && section === 'land' && scope === 'church', digging = landing && using && view === 'model'
+  useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setSpade(digging ? hold : null, landing) }, [hold, digging, landing, shaping, ready])
+  useEffect(() => {
+    if (!landing) { setUsing(false); return }
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.('input, textarea, select, [contenteditable]')) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { const f = e.shiftKey ? ground.redo : ground.undo; if (f) { e.preventDefault(); f() } return }
+      if (e.key === 'Escape') setUsing(false)
+      if (e.key === '[' || e.key === ']') { setHold(h => ({ ...h, size: Math.min(SIZE[1], Math.max(SIZE[0], Math.round(h.size * (e.key === ']' ? 1.2 : 1 / 1.2)))) })); setBrushes(b => b + 1) }
+    }
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key)
+  }, [landing, ground.undo, ground.redo])
   const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
@@ -195,7 +215,7 @@ export default function App() {
   const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
-  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setOrgan(x.organ); setHeights(x.heights ?? HEIGHTS_DEFAULT); setChapels(x.chapels ?? CHAPELS_DEFAULT) }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setOrgan(x.organ); setHeights(x.heights ?? HEIGHTS_DEFAULT); setChapels(x.chapels ?? CHAPELS_DEFAULT); if (shaping) { dig({ ...LAND_DEFAULT, ...x.land }); setRevision(r => r + 1) } }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
@@ -237,7 +257,7 @@ export default function App() {
           </Select>
         </Field>
         <nav aria-label="Parts" onPointerLeave={unpoint}>
-          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'heights' || high) && (s.id !== 'chapels' || fitted) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
+          {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'heights' || high) && (s.id !== 'chapels' || fitted) && (s.id !== 'land' || shaping) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
@@ -260,7 +280,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} onChange={setChapels} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'land' ? <LandPanel value={land} design={built} hold={hold} using={digging} brushes={brushes} onChange={dig} onHold={setHold} onUse={on => { setUsing(on); if (on && view !== 'model') setView('model') }} undo={ground.undo} redo={ground.redo} revision={ground.revision + revision} onSoil={() => setSection('ground')} /> : section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} onChange={setChapels} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />

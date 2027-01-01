@@ -18,6 +18,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | Flag | Turns on |
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
+| `land` | The shape of the ground under the church, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 
 `?flags=bay` turns it on in that browser and is remembered. `?flags=` turns everything off.

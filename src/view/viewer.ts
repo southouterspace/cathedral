@@ -28,11 +28,17 @@ import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
 import { pits } from '../chapels/crypt'
+import { HALF, isLevel, pack, type LandDesign } from '../land/design'
+import { contours, profile } from '../land/lines'
+import { podium } from '../land/podium'
+import { Site, steepest, strike } from '../land/site'
+import { Terrain, Turf } from '../land/terrain'
+import { press, ramp, type Hold } from '../land/tools'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
 import { tread } from '../heights/tread'
 import { reach, type Stretch } from '../heights/walk'
-import { drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
+import { landLines, drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
 import { standing } from '../model/saints'
 import { Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
@@ -108,6 +114,7 @@ export class Viewer {
   /** The same building without its carving, for gathering bounced light quickly. */
   private plain = new THREE.Group()
   private ground: THREE.Mesh
+  private turf = new Turf()
   private orbit!: OrbitControls
   private drawOrbit!: OrbitControls
   private design!: BayDesign
@@ -144,7 +151,7 @@ export class Viewer {
     ;(this.sun as N).colorNode = Fn(() => (this.materials.glass.sunColor as N).mul(this.materials.glass.tint((TSL as N).positionWorld)))()
     this.ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#8b8a6c', roughness: 1, transparent: true }))
     ;(this.ground.material as N).envNode = this.materials.heaven.mul(0.8)
-    ;(this.ground.material as N).colorNode = meadow()
+    ;(this.ground.material as N).colorNode = meadow(this.turf.over)
     ;(this.ground.material as N).opacityNode = smoothstep(390, 150, (TSL as N).positionWorld.xz.length())
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
     this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps)
@@ -175,7 +182,7 @@ export class Viewer {
     this.drawOrbit.enableRotate = false; this.drawOrbit.screenSpacePanning = true; this.drawOrbit.enabled = false
     this.drawOrbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
     for (const c of [this.orbit, this.drawOrbit]) c.addEventListener('change', () => this.move())
-    this.listen(r.domElement); this.compass(this.renderer.domElement); this.grasp(r.domElement)
+    this.listen(r.domElement); this.spade(r.domElement); this.compass(this.renderer.domElement); this.grasp(r.domElement)
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(this.host)
     this.resize()
     this.setTime(this.time)
@@ -248,9 +255,101 @@ export class Viewer {
     this.orbit.target.set(l.at.x, up, l.at.z); this.persp.position.set(l.at.x + dx * far, west ? up * 0.8 : up - 1, l.at.z + dz * far); this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
   }
 
+  // ---- The ground -------------------------------------------------------------------------------
+  private lie: LandDesign | null = null
+  private terrain?: Terrain
+  /** Hand work that left here and has yet to come back as part of the land. */
+  private sent?: string
+  /** A stroke has ended: the hand work as it now lies. */
+  onLand?: (moved: string) => void
+  /** Shapes the ground about the church. Null is the open meadow. */
+  setLand(l: LandDesign | null) {
+    const was = this.lie; this.blank = l ?? undefined; this.lie = l && !isLevel(l) ? l : null; if (!this.bay || (!was && !this.lie)) return
+    this.survey(); this.seat({ d: this.design, l: this.lie }); this.settleGround()
+  }
+  /** Works out the ground for the church that stands now. */
+  private survey() {
+    const s = this.bay!, l = s.scope === 'church' ? this.lie : null
+    if (!l) { s.site = undefined; if (this.terrain) { this.terrain.dispose(); this.terrain = undefined; this.dug = '?'; this.dig(s) } this.ground.position.y = -0.04; this.ground.castShadow = false; return }
+    const kept = this.terrain && (this.stroke || this.sent === l.moved) ? this.terrain.site.moved : undefined, site = s.site = new Site(l, s.plan, this.design.soil, kept); if (!this.stroke) this.sent = undefined
+    if (this.terrain?.fits(site)) { this.terrain.site = site; this.terrain.draw() } else { this.terrain?.dispose(); this.terrain = new Terrain(site) }
+    this.ground.geometry = this.terrain.geometry; this.ground.position.y = 0; this.ground.castShadow = true; this.turf.set(this.design.soil, steepest(this.design.soil))
+  }
+  /** After the ground has moved, the shadows, the drawings and the walker follow. */
+  private settleGround() {
+    if (!this.bay) return
+    this.castSun(); this.lines(); if (this.view === 'walk') this.footing(); this.invalidate(4)
+  }
+  private seat = latest((a: { d: BayDesign; l: LandDesign | null }) => (a.l ? this.smith.run('podium', a.d, a.l) : Promise.resolve(null)), (p: Packed | null, a) => {
+    if (a.l !== this.lie || !this.bay || this.crash) return
+    this.base = p; this.carry(this.bay); this.muster(this.bay, 'podium'); this.dress(); this.castSun(); this.wiresStale = true; this.invalidate(4)
+  })
+  private base: Packed | null = null
+  /** Gives a building the platform it stands on. */
+  private carry(s: Shape) { if (this.base && this.lie && s.scope === 'church') { s.stone.podium = this.base; s.places.podium = [{ x: 0, z: 0, turn: 0, id: 'podium' }] } else { delete s.stone.podium; delete s.places.podium } }
+  /** The ground for the still renderer, or null where it is the open meadow. */
+  earth() { return this.terrain?.still() ?? null }
+
+  private inHand: Hold | null = null
+  /** Puts a tool for shaping the ground in the hand, or takes it away. `open` shows the lines of equal height. */
+  setSpade(h: Hold | null, open: boolean) {
+    this.inHand = h; this.turf.lines = open; if (!this.orbit) return
+    // With a tool in the hand the right button turns the view.
+    this.orbit.mouseButtons = h ? { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE } as never : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+    if (!h) { this.stroke = null; this.wipe(); this.onGuide?.(null) } this.renderer.domElement.style.cursor = h ? 'crosshair' : ''; this.invalidate()
+  }
+  private wipe() { for (const c of [...this.ring.children]) disposeGroup(c) }
+  private ring = Object.assign(new THREE.Group(), { userData: { keep: true } })
+  private stroke: { from: [number, number]; level: number; at: [number, number] | null; changed: boolean } | null = null
+  private pointer: { x: number; y: number; alt: boolean; shift: boolean } | null = null
+  /** Ground that is still open meadow becomes a site the moment it is touched. */
+  private turfed() { if (this.terrain || !this.bay || this.bay.scope !== 'church') return this.terrain; const s = new Site({ ...this.blank!, moved: '' }, this.bay.plan, this.design.soil); this.terrain = new Terrain(s); this.bay.site = s; this.ground.geometry.dispose(); this.ground.geometry = this.terrain.geometry; this.ground.position.y = 0; this.ground.castShadow = true; this.turf.set(this.design.soil, steepest(this.design.soil)); return this.terrain }
+  /** The land as chosen, kept also while it is level. */
+  blank?: LandDesign
+  private aimAt(p: { x: number; y: number }): [number, number] | null {
+    const s = this.bay?.site
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((p.x - r.left) / r.width) * 2 - 1, 1 - ((p.y - r.top) / r.height) * 2), this.persp)
+    const level = s ? null : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()), q: [number, number] | null = s ? strike(s, ray.ray.origin, ray.ray.direction) : level && [level.x, level.z]; return q && Math.max(Math.abs(q[0]), Math.abs(q[1])) < HALF - 8 ? q : null
+  }
+  private spade(el: HTMLCanvasElement) {
+    const ready = () => this.inHand && this.view === 'model' && !this.crash && !this.suspended && this.bay?.scope === 'church' && this.blank, note = (e: PointerEvent) => { this.pointer = { x: e.clientX, y: e.clientY, alt: e.altKey, shift: e.shiftKey }; this.invalidate() }
+    const end = (keep: boolean) => {
+      const k = this.stroke, t = this.terrain; this.stroke = null; removeEventListener('pointerup', up); removeEventListener('pointercancel', up); removeEventListener('keydown', key, true); if (!k || !t) return
+      if (keep && this.inHand?.tool === 'ramp' && k.at && Math.hypot(k.at[0] - k.from[0], k.at[1] - k.from[1]) > 4) { t.draw(ramp(t.site, k.from, k.at, this.inHand.size)); k.changed = true }
+      // A quick tap still does a moment's work.
+      if (!k.changed && keep && k.at && this.inHand && this.inHand.tool !== 'ramp') { t.draw(press(t.site, this.inHand, k.at[0], k.at[1], k.level, 0.1)); k.changed = true }
+      if (k.changed) { this.sent = pack(t.site.moved); this.onLand?.(this.sent) } this.invalidate(3)
+    }
+    const up = () => end(true), key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(this.inHand?.tool !== 'ramp') } }
+    el.addEventListener('pointermove', e => { if (ready()) note(e) }); el.addEventListener('pointerleave', () => { if (!this.stroke) { this.pointer = null; this.invalidate() } })
+    this.host.addEventListener('pointerdown', e => {
+      if (e.target !== el || e.button !== 0 || !e.isPrimary || !ready()) return
+      e.stopImmediatePropagation(); e.preventDefault(); note(e); const q = this.aimAt(this.pointer!), t = q && this.turfed(); if (!q || !t) return
+      try { el.setPointerCapture(e.pointerId) } catch { /* a pointer that has gone already */ }
+      this.stroke = { from: q, level: t.site.natural(...q), at: q, changed: false }; addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('keydown', key, true)
+    }, true)
+  }
+  /** One moment of work: the tool follows the pointer and goes on working while it is held still. */
+  private toil(dt: number) {
+    const h = this.inHand, p = this.pointer; this.wipe(); if (!h || this.view !== 'model' || this.crash) return
+    if (!p) { this.onGuide?.(null); return }
+    const q = this.aimAt(p), k = this.stroke; if (!q) { this.onGuide?.(null); if (k) k.at = null; return }
+    const tool = p.shift && h.tool !== 'ramp' ? 'smooth' : p.alt && h.tool === 'raise' ? 'lower' : p.alt && h.tool === 'lower' ? 'raise' : h.tool
+    if (k) { k.at = q; if (tool !== 'ramp' && this.terrain) { this.terrain.draw(press(this.terrain.site, { ...h, tool }, q[0], q[1], k.level, dt)); k.changed = true; this.sun.shadow.needsUpdate = true; this.invalidate(3) } }
+    const s = this.bay!.site ?? null, y = (x: number, z: number) => (s ? s.height(x, z) : 0) + 0.15, pts: THREE.Vector3[] = [], r = h.size / 2
+    if (tool === 'ramp' && k) { const [a, b] = [k.from, q], n = 40, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = (-(b[1] - a[1]) / l) * r, oz = ((b[0] - a[0]) / l) * r, ya = s!.natural(...a), yb = s!.natural(...b); for (const w of [1, -1]) for (let i = 0; i < n; i++) for (const t of [i / n, (i + 1) / n]) pts.push(new THREE.Vector3(a[0] + (b[0] - a[0]) * t + ox * w, ya + (yb - ya) * t + 0.15, a[1] + (b[1] - a[1]) * t + oz * w)) }
+    else for (let i = 0; i < 72; i++) for (const a of [(i / 72) * Math.PI * 2, ((i + 1) / 72) * Math.PI * 2]) { const x = q[0] + Math.cos(a) * r, z = q[1] + Math.sin(a) * r; pts.push(new THREE.Vector3(x, y(x, z), z)) }
+    this.ring.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), this.chalk)); if (!this.ring.parent) this.overlay.add(this.ring)
+    const H = s ? s.natural(...q) : 0, say = (v: number) => `${Math.abs(v).toFixed(1)} m ${v < 0 ? 'below' : 'above'} the church floor`, NAME = { raise: 'Raise', lower: 'Dig', smooth: 'Smooth', level: 'Level', ramp: 'Ramp', terrace: 'Terraces', settle: 'Let it slide' }
+    if (tool === 'ramp' && k) { const l = Math.hypot(q[0] - k.from[0], q[1] - k.from[1]), g = l > 1 ? Math.abs(H - k.level) / l : 0; this.onGuide?.({ x: p.x, y: p.y, name: `Ramp, ${l.toFixed(0)} m long`, ratio: g > 0.005 ? `1 in ${(1 / g).toFixed(0)}` : 'Level', size: `${h.size} m wide`, snapped: false, held: true }) }
+    else this.onGuide?.({ x: p.x, y: p.y, name: NAME[tool], ratio: say(H), size: k && tool === 'level' ? `Levelling to ${say(k.level)}` : `${h.size} m across`, snapped: false, held: !!k })
+  }
+  private chalk = new THREE.LineBasicMaterial({ color: '#ffe2a0', depthTest: false, transparent: true, opacity: 0.95 })
+
   private dug = ''
   /** Opens the ground over a crypt. */
   private dig(s: Shape) {
+    if (this.lie && s.scope === 'church') return
     const c = s.scope === 'church' ? s.plan.crypt : null, holes = c ? pits(c, s.plan) : [], key = holes.flat().map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
     this.dug = key; this.ground.geometry.dispose()
     const disc = new THREE.Shape(Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * 400, Math.sin(a) * 400) })); for (const h of holes) disc.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
@@ -258,9 +357,9 @@ export class Viewer {
   }
   private show(shape: Shape, d: BayDesign) {
     this.reset()
-    this.design = d; this.bay = shape; this.wreck = null
+    this.design = d; this.bay = shape; this.wreck = null; this.carry(shape)
     this.muster(shape)
-    this.dig(shape); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
+    this.survey(); this.dig(shape); if (this.lie) this.seat({ d, l: this.lie }); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
     if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = (this.led.kind === 'way' ? way : tale)(shape) }
     this.ascent = undefined; this.footing()
     shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
@@ -273,9 +372,10 @@ export class Viewer {
   }
 
   /** Gives every set its meshes, and keeps those that still fit. */
-  private muster(s: Shape) {
+  private muster(s: Shape, only?: string) {
     for (const [name, c] of this.sets) if (!s.places[name]) { this.dismiss(c); this.sets.delete(name) }
     for (const [name, at] of Object.entries(s.places)) {
+      if (only && name !== only) continue
       let c = this.sets.get(name)
       if (c && c.at.length !== at.length) { this.dismiss(c); c = undefined }
       if (!c) { c = { at: [], pick: [], ball: new THREE.Sphere(), shown: [], key: '' }; this.sets.set(name, c) }
@@ -409,7 +509,7 @@ export class Viewer {
   }
 
   private lines() {
-    for (const c of [...this.overlay.children]) disposeGroup(c)
+    for (const c of [...this.overlay.children]) if (!c.userData.keep) disposeGroup(c)
     if (!this.bay || this.crash) return
     if (this.hint?.keys.length) { const t = traceLines(this.bay, this.hint.keys, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
     if (this.view === 'walk') return
@@ -419,10 +519,18 @@ export class Viewer {
     if (this.showGeometry) this.overlay.add(geometryLines(this.design, g, this.sheet, z, this.reach, this.held?.guide.id ?? this.under ?? this.hint?.keys.find(k => k.startsWith('figure'))))
     if (isDrawing(this.view)) this.overlay.add(drawnLines(readDrawn(this.design.drawn), g, this.sheet as Paper, z, this.draft))
     if (plan) this.overlay.add(ribLines(this.bay))
+    if (this.bay.site && (isDrawing(this.view) || (this.view === 'wire' && this.square))) this.overlay.add(landLines(this.shapes(this.bay.site)))
     if (this.showWithin && this.analysis?.within.length && (this.view === 'section' || this.view === 'wire') && this.sheet === 'section') this.overlay.add(withinShapes(this.analysis, z))
     if (this.showForces && this.analysis && !plan && this.sheet !== 'elevation') this.overlay.add(thrustLines(this.analysis, z, this.view === 'section' ? 3.2 : 2.6))
   }
 
+  private drawnLand: { site: Site; key: string; made: { thin: number[]; bold: number[]; done: number[]; found: number[] } } | null = null
+  /** The ground as the drawing in hand shows it, kept until either changes. */
+  private shapes(site: Site) {
+    const sheet = this.sheet, whole = this.view !== 'section' && this.face !== 'nave', zs = site.outline.map(p => p[1]), at = sheet === 'elevation' ? (whole ? -Math.max(...site.outline.map(p => p[0])) - 0.3 : 0) : whole ? Math.max(...zs) + 0.3 : this.slice, key = `${sheet} ${at}`
+    if (this.drawnLand?.site !== site || this.drawnLand.key !== key) this.drawnLand = { site, key, made: { thin: [], bold: [], done: [], found: [], ...(sheet === 'plan' ? contours(site, this.bay!.dims.H + 60) : profile(site, sheet === 'section', at)) } }
+    return this.drawnLand.made
+  }
   /** The sheet that the figure is drawn on, and how far forward it stands. */
   private get sheet(): FigureView {
     if (this.view === 'section' || this.view === 'plan') return this.view
@@ -476,14 +584,18 @@ export class Viewer {
 
   private castSun() {
     if (!this.bay) return
-    const { min, max } = this.bay.box, c = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2), R = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 + 1, cam = this.sun.shadow.camera
+    const { max } = this.bay.box, min = [...this.bay.box.min], site = this.bay.site; if (site) { min[1] = -site.drop().most - 1; for (const f of site.flights) min[1] = Math.min(min[1], f.treads[f.treads.length - 1].y - 1) }
+    const c = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2), R = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 + 1, cam = this.sun.shadow.camera
     this.sun.target.position.copy(c); this.sun.position.copy(this.materials.glass.sun.value).multiplyScalar(R + 20).add(c)
     this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld()
     // The shadow is drawn no wider than the building looks from the sun, so that its edges stay sharp.
     const seen = new THREE.Matrix4().lookAt(this.sun.position, c, cam.up).invert(), v = new THREE.Vector3(), lo = [9e9, 9e9], hi = [-9e9, -9e9]
     for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) { v.set(x, y, z).sub(c).applyMatrix4(seen); lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y) }
     const half = Math.max(hi[0], -lo[0], hi[1], -lo[1]) + 0.5
-    cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = R * 2 + 40; cam.coordinateSystem = this.renderer.coordinateSystem; cam.updateProjectionMatrix()
+    // Hills stand further off than the church, and low ground takes its shadow further on.
+    const more = site ? 90 : 0; if (more) { this.sun.position.addScaledVector(this.materials.glass.sun.value, more); this.sun.updateMatrixWorld() }
+    this.sun.shadow.bias = (-0.0004 * (R * 2 + 40)) / (R * 2 + 40 + 2 * more)
+    cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = R * 2 + 40 + 2 * more; cam.coordinateSystem = this.renderer.coordinateSystem; cam.updateProjectionMatrix()
     this.sun.shadow.updateMatrices(this.sun); this.stained = false
     this.sun.shadow.needsUpdate = true
   }
@@ -601,7 +713,7 @@ export class Viewer {
     if (this.view === 'walk') {
       this.settled = true
       this.foot = 0; this.dark = false
-      if (church) { this.pos.set(0, EYE, p.west + p.front + 40); this.yaw = 0; this.pitch = 0.42 } else { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2 }
+      if (church) { const z = p.west + p.front + 40; this.foot = floorAt(this.bay, 0, z); this.pos.set(0, this.foot + EYE, z); this.yaw = 0; this.pitch = 0.42 } else { this.pos.set(0, EYE, (this.bays * g.L) / 2 - 2.2); this.yaw = 0; this.pitch = 0.2 }
       this.persp.position.copy(this.pos); this.look(); this.mood(church ? 0 : 1); return
     }
     const roof = g.wallTop + g.roofRise, w = church ? max[0] : g.outer + g.bd, long = (max[2] - min[2]) / 2, mid = (max[2] + min[2]) / 2
@@ -612,7 +724,8 @@ export class Viewer {
       this.orbit.update(); return
     }
     const h = church && this.view !== 'section' && this.face !== 'nave' ? max[1] : roof, half = this.view === 'plan' ? (church ? long : g.L * 0.75) : h / 2, wide = this.sheet === 'elevation' ? long : this.view === 'section' && church ? g.outer + g.bd + 4 : w
-    const t = new THREE.Vector3(0, this.view === 'plan' ? 0 : h / 2, church && (this.view === 'plan' || this.sheet === 'elevation') ? mid : 0)
+    const low = church && this.bay.site && this.view !== 'plan' ? this.bay.site.drop().most * 0.5 : 0
+    const t = new THREE.Vector3(0, this.view === 'plan' ? 0 : h / 2 - low, church && (this.view === 'plan' || this.sheet === 'elevation') ? mid : 0)
     c.up.set(0, this.view === 'plan' ? 0 : 1, this.view === 'plan' ? -1 : 0)
     c.position.copy(t).add(this.sheet === 'section' ? new THREE.Vector3(0, 0, 260) : this.sheet === 'elevation' ? new THREE.Vector3(-260, 0, 0) : new THREE.Vector3(0, 260, 0))
     this.drawOrbit.dispose()
@@ -623,7 +736,7 @@ export class Viewer {
     const { clientWidth: W, clientHeight: H } = this.host
     // Leave room for the panels at either side.
     const free = Math.max(0.35, 1 - 640 / W)
-    c.zoom = Math.min((this.view === 'elevation' || this.view === 'wire' ? H - 240 : H * 0.8) / (half * 2), (W * free) / (wide * 2)) * ((this.ortho.top * 2) / H)
+    c.zoom = Math.min((this.view === 'elevation' || this.view === 'wire' ? H - 240 : H * 0.8) / ((half + low) * 2), (W * free) / (wide * 2)) * ((this.ortho.top * 2) / H)
     const aside = (this.aside * ((this.ortho.top * 2) / c.zoom)) / H, right = this.sheet === 'elevation' ? new THREE.Vector3(0, 0, aside) : new THREE.Vector3(aside, 0, 0)
     c.position.add(right); this.drawOrbit.target.add(right)
     c.updateProjectionMatrix(); this.drawOrbit.update()
@@ -645,6 +758,7 @@ export class Viewer {
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
     const hung = this.scope === 'church' ? this.belfry : null, b = build(this.design, this.scope, this.bays, false, !!hung)
     if (hung) b.groups.belfry = { pieces: piecesAtRest(buildBelfry(hung, belfryTowers(this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    if (this.bay?.site) b.groups.podium = { pieces: podium(this.bay.site).build(), at: [{ x: 0, z: 0, turn: 0, id: 'podium' }] }
     if (this.organ && this.scope === 'church') b.groups.organ = { pieces: organPieces(buildOrgan(this.organ, layoutOrgan(this.organ, this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'organ' }] }
     return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick: p.pane ?? pick })) }))
   }
@@ -675,7 +789,8 @@ export class Viewer {
   private land(x: number, z: number) { this.foot = floorAt(this.bay!, x, z); this.dark = false; this.sounding(); this.pos.set(x, this.foot + EYE, z) }
   /** Finds the walker's footing again after the building has changed about them. */
   private footing() {
-    const p = this.pos, s = this.bay!; if (this.foot < 0.5 && this.foot > -0.5) return
+    const p = this.pos, s = this.bay!; if (!this.dark && (s.site?.outside(p.x, p.z) || (this.foot < 0 && !this.below))) { this.foot = floorAt(s, p.x, p.z); p.y = this.foot + EYE; this.persp.position.copy(p); return }
+    if (this.foot < 0.5 && this.foot > -0.5) return
     const q = s.upper && reach(s.upper.ways, { x: p.x, y: this.foot, z: p.z }, p.x, p.z)
     if (q && q.off < 0.6) { this.foot = q.y; this.dark = q.way.dark; p.set(q.x, q.y + EYE, q.z); return }
     if (Math.abs(this.foot - floorAt(s, p.x, p.z)) > 0.5) this.settled = false
@@ -694,8 +809,10 @@ export class Viewer {
     this.settled = true; this.foot = c.floor; this.dark = true; this.pos.set(c.enter[0], c.floor + EYE, c.enter[1]); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = 0; this.persp.position.copy(this.pos); this.look(); this.sounding(); this.invalidate(4)
   }
   private deep = false
+  /** In a crypt, and not merely on low ground. */
+  private get below() { return this.foot < -1 && !this.bay?.site?.outside(this.pos.x, this.pos.z) }
   /** A crypt answers with an echo of its own. */
-  private sounding() { const deep = this.foot < -1; if (deep === this.deep) return; this.deep = deep; const room = this.space(); if (room) this.onSpace?.(room) }
+  private sounding() { const deep = this.below; if (deep === this.deep) return; this.deep = deep; const room = this.space(); if (room) this.onSpace?.(room) }
   private gloomy(ways: Stretch[], x: number, y: number, z: number) { const q = reach(ways, { x, y, z }, x, z); return !!q && q.off < 0.3 && q.way.dark }
   /** Takes the walker by the hand, into the church or through its story, or lets them go. */
   lead(on: Led | null) {
@@ -716,7 +833,7 @@ export class Viewer {
     // Walls and floor, and as much again for shafts, mouldings and piers.
     const surface = (run * (2 * g.H + 2 * g.arcadeTop + 2 * (high + low)) + round * 3) * 1.6, west = church ? l.west : long / 2, east = church ? l.east : long / 2
     const room = { volume, surface, length: long, height: g.H, spots: { chant: { x: 0, y: 1.6, z: church ? -(l.corner + l.east) / 2 : -long * 0.27 }, organ: church && this.organ ? layoutOrgan(this.organ, this.design, l).spot : { x: -g.a, y: g.triTop, z: Math.min(west, l.corner + g.L * 1.5) }, bells: { x: -l.towerMid, y: g.wallTop + 8, z: west + 1 } }, east }
-    const c = church ? l.crypt : null; if (!c || this.foot > -1) return room
+    const c = church ? l.crypt : null; if (!c || !this.below) return room
     // Below ground: a low, long room, broken up by its columns.
     const tall = c.crown - c.floor - 0.4, deep = c.ring ? 2 * (c.west + l.east) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2 : c.west - c.east, floor = deep * c.half * 2 * 0.92
     return { ...room, volume: floor * tall, surface: floor * 2.4 + 2 * (deep + 2 * c.half) * tall + c.columns.length * 4, length: deep, height: tall }
@@ -755,7 +872,7 @@ export class Viewer {
       if (p.done) this.lead(null)
       return
     }
-    const p = follow(w.list, (w.t += dt)); this.foot = 0; this.dark = false
+    const p = follow(w.list, (w.t += dt)); this.foot = floorAt(this.bay!, p.x, p.z); this.dark = false
     this.tread(Math.hypot(p.x - this.pos.x, p.z - this.pos.z))
     const up = floorAt(this.bay!, p.x, p.z) + EYE; this.pos.set(p.x, this.pos.y + (up - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.zoom(p.fov)
     this.persp.position.copy(this.pos); this.look()
@@ -771,14 +888,15 @@ export class Viewer {
     this.vel.lerp(want, 1 - Math.exp(-dt * 9))
     if (this.vel.lengthSq() < 1e-4) return
     const s = this.bay!, p = this.pos, x0 = p.x, z0 = p.z
+    if (this.floor) this.floor.open = !!s.site
     if (this.floor && s.upper && s.scope === 'church') {
       const q = tread(s, this.floor, { x: p.x, y: this.foot, z: p.z }, this.vel.x * dt, this.vel.z * dt)
       // The eyes go round with the stair, so that walking on is enough to climb it.
       p.x = q.x; p.z = q.z; this.foot = q.y; this.dark = q.dark; this.sounding(); if (q.turn) { this.yaw += q.turn; this.look() }
       p.y += (q.y + EYE - p.y) * (1 - Math.exp(-dt * 10)); this.tread(Math.hypot(p.x - x0, p.z - z0)); this.persp.position.copy(p); return this.move()
     }
-    if (this.floor) { const q = step(this.floor, p, this.vel.x * dt, this.vel.z * dt); p.x = q.x; p.z = q.z } else p.addScaledVector(this.vel, dt)
-    const up = floorAt(s, p.x, p.z) + EYE; p.y += (up - p.y) * (1 - Math.exp(-dt * 10))
+    if (this.floor) { const q = step(this.floor, p, this.vel.x * dt, this.vel.z * dt, 0.3, true, s.site); p.x = q.x; p.z = q.z } else p.addScaledVector(this.vel, dt)
+    this.foot = floorAt(s, p.x, p.z); const up = this.foot + EYE; p.y += (up - p.y) * (1 - Math.exp(-dt * 10))
     this.tread(Math.hypot(p.x - x0, p.z - z0)); this.persp.position.copy(p); this.move()
   }
 
@@ -873,7 +991,7 @@ export class Viewer {
       hover(null); this.onGuide?.(null); this.lines(); this.invalidate()
     }
     const up = () => drop(true), cancel = () => drop(false), key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); drop(false) } }
-    el.addEventListener('pointermove', e => { if (this.held || e.buttons || this.tool) return; const g = this.guideAt(e); hover(g); this.tell(e, g) })
+    el.addEventListener('pointermove', e => { if (this.held || e.buttons || this.tool || this.inHand) return; const g = this.guideAt(e); hover(g); this.tell(e, g) })
     el.addEventListener('pointerleave', () => { if (!this.held) { hover(null); this.onGuide?.(null) } })
     this.host.addEventListener('pointerdown', e => {
       if (e.target !== el || e.button !== 0 || this.held) return
@@ -933,7 +1051,12 @@ export class Viewer {
     }
     this.send(true)
     for (const k of this.crash.sets) { const c = this.sets.get(k); if (!c) continue; if (c.stone && w.stone[k]) c.stone.geometry = ground(w.stone[k]!, k); if (c.glass && w.glass[k]) c.glass.geometry = ground(w.glass[k]!, k) }
-    fall.time.value = 0; this.dress(); this.lines(); this.invalidate(4)
+    this.heap(); fall.time.value = 0; this.dress(); this.lines(); this.invalidate(4)
+  }
+  /** Tells the falling stones how low the ground lies. */
+  private heap() {
+    const s = this.bay!.site, n = s ? 200 : 1, data = new Uint16Array(n * n); if (s) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[j * n + i] = THREE.DataUtils.toHalfFloat(s.height((i + 0.5) * 2 - 200, (j + 0.5) * 2 - 200))
+    const t = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; (fall.ground.value as THREE.Texture).dispose(); fall.ground.value = t
   }
   reset() {
     if (!this.crash) return
@@ -948,6 +1071,7 @@ export class Viewer {
   private frame(now: number) {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016); this.last = now
     if (this.suspended || !this.bay) return
+    if (this.inHand) this.toil(dt)
     if (this.view === 'walk') { this.stride(dt); this.adapt(dt); this.onPlace?.(this.stand()); if (!this.led && this.bay.scope === 'church') this.regard() } else if (this.square) this.drawOrbit.update(); else this.orbit.update()
     if (this.crash) {
       this.crash.t += dt

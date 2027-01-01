@@ -34,8 +34,8 @@ export class Heaven {
 }
 
 /** Meadow and trodden earth, for the ground about the church. */
-export const meadow = (): N => Fn(() => {
+export const meadow = (over: (grass: N) => N = c => c): N => Fn(() => {
   const p = positionWorld.xz, far = smoothstep(180, 30, p.length()), broad = mx_fractal_noise_float(p.mul(0.035), 3), tuft = mx_fractal_noise_float(p.mul(1.7), 3).mul(far), blade = mx_fractal_noise_float(p.mul(vec2(9, 9)), 2).mul(smoothstep(60, 8, positionWorld.sub(TSL.cameraPosition as N).length()))
   const green = mix(vec3(0.115, 0.15, 0.045), vec3(0.2, 0.2, 0.075), broad.mul(0.5).add(0.5)), earth = vec3(0.25, 0.2, 0.13)
-  return mix(green, earth, smoothstep(0.35, 0.75, broad.add(tuft.mul(0.35)))).mul(tuft.mul(0.3).add(blade.mul(0.35)).add(1))
+  return over(mix(green, earth, smoothstep(0.35, 0.75, broad.add(tuft.mul(0.35)))).mul(tuft.mul(0.3).add(blade.mul(0.35)).add(1)))
 })()

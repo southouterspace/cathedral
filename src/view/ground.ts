@@ -1,5 +1,6 @@
 import { opensAt } from '../chapels/beside'
 import type { Ground, Shape } from '../build/pack'
+import type { Site } from '../land/site'
 
 const EYE = 1.68
 /** True where a roof or a vault covers the point. The shader's own test in materials.ts must say the same. */
@@ -14,26 +15,27 @@ export function indoors(s: Shape, x: number, y: number, z: number) {
   return church && z <= -l.east && Math.hypot(x, z + l.east) < (l.chapels ? l.round - l.east - 1 : l.ring)
 }
 /** How high the floor is, for the altar steps and the stalls. */
-export const floorAt = (s: Shape, x: number, z: number) => s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && (!p.r || Math.hypot(x, z + s.plan.east) < p.r) ? Math.max(h, p.y) : h), 0)
+export const floorAt = (s: Shape, x: number, z: number) => s.site?.outside(x, z) ? s.site.height(x, z) : s.fitted.steps.reduce((h, p) => (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && (!p.r || Math.hypot(x, z + s.plan.east) < p.r) ? Math.max(h, p.y) : h), 0)
 
 /** A walker as wide as a pair of shoulders, who slides along whatever cannot be walked through. */
-export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: number, r = 0.3, escape = true) {
+export function step(g: Ground, from: { x: number; z: number }, dx: number, dz: number, r = 0.3, escape = true, site?: Site) {
   const free = (x: number, z: number) => {
     const c0 = Math.floor((x - r - g.x) / g.cell), c1 = Math.floor((x + r - g.x) / g.cell), r0 = Math.floor((z - r - g.z) / g.cell), r1 = Math.floor((z + r - g.z) / g.cell)
-    if (c0 < 0 || r0 < 0 || c1 >= g.w || r1 >= g.h) return false
+    if (c0 < 0 || r0 < 0 || c1 >= g.w || r1 >= g.h) return !!g.open
     for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) if (g.solid[j * g.w + i]) { const ex = Math.max(Math.abs(g.x + (i + 0.5) * g.cell - x) - g.cell / 2, 0), ez = Math.max(Math.abs(g.z + (j + 0.5) * g.cell - z) - g.cell / 2, 0); if (ex * ex + ez * ez < r * r) return false }
     return true
   }
+  const go = (x1: number, z1: number) => free(x1, z1) && (!site || site.passable(x, z, x1, z1))
   let { x, z } = from; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.07))
   // Someone who begins inside a stone, because the building changed about them, may always walk out.
   if (!free(x, z)) return escape ? { x: x + dx, z: z + dz } : { x, z }
   for (let i = 0; i < n; i++) {
     const sx = dx / n, sz = dz / n
-    if (free(x + sx, z + sz)) { x += sx; z += sz } else if (free(x + sx, z)) x += sx; else if (free(x, z + sz)) z += sz
+    if (go(x + sx, z + sz)) { x += sx; z += sz } else if (go(x + sx, z)) x += sx; else if (go(x, z + sz)) z += sz
     else {
       // Round a pier: try a little to either side.
       const a = Math.atan2(sz, sx), l = Math.hypot(sx, sz); let went = false
-      for (const t of [0.6, -0.6, 1.1, -1.1]) if (!went && free(x + Math.cos(a + t) * l, z + Math.sin(a + t) * l)) { x += Math.cos(a + t) * l * 0.7; z += Math.sin(a + t) * l * 0.7; went = true }
+      for (const t of [0.6, -0.6, 1.1, -1.1]) if (!went && go(x + Math.cos(a + t) * l, z + Math.sin(a + t) * l)) { x += Math.cos(a + t) * l * 0.7; z += Math.sin(a + t) * l * 0.7; went = true }
       if (!went) break
     }
   }
