@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { walled, type Yard } from '../build/front'
 import type { P2, Vec3 } from '../build/mesh'
 import { addWindow, lift, shaft, vaultCell } from '../build/pieces'
-import { archPoints, opening, planTracery, ribProfile, rollProfile, type TraceryPlan } from '../build/shapes'
+import { sweepRib } from '../masonry/stones'
+import { archPoints, opening, planTracery, rollProfile, type TraceryPlan } from '../build/shapes'
 import { archY, vaultY, type BayDesign, type Dims } from '../model/params'
 import type { Beside } from './beside'
 import { SKIN } from './beside'
@@ -50,9 +51,9 @@ export function sideChapel(y: Yard, east: 1 | -1) {
 
   // ---- Four webs on crossed ribs
   const web = p.get('chapel', 'web'), Y = (x: number, z: number) => s.spring + vaultY(dh, b.half, s.rise, x, z), diag = Math.hypot(dh, b.half), rib = Math.min(0.22, g.rib * 0.6)
-  vaultCell(web, web, dh, b.half, xm, Y, 0.18, coarse)
+  vaultCell(web, web, dh, b.half, xm, Y, 0.18, coarse, undefined, 0, d.masonry?.webs)
   if (!coarse) {
-    for (const k of [1, -1]) cut.sweep(Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * (Math.PI / 2)); return [xm + dh * t, s.spring + archY(diag, s.rise, t * diag), k * b.half * t] as Vec3 }), [k * b.half, 0, -dh], ribProfile(rib * 0.45, rib, d.ribShape))
+    for (const k of [1, -1]) sweepRib(p, 'chapel', d, Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * (Math.PI / 2)); return [xm + dh * t, s.spring + archY(diag, s.rise, t * diag), k * b.half * t] as Vec3 }), [k * b.half, 0, -dh], rib * 0.45, rib)
     cut.lathe([[0, s.top - rib * 1.4], [rib * 0.8, s.top - rib * 1.2], [rib * 1.1, s.top - rib * 0.5], [rib, s.top]], xm, 0, 14)
     for (const i of [1, -1]) for (const k of [1, -1]) shaft(cut, 0.09, 0, s.spring, xm + i * (dh - 0.1), k * (b.half - 0.1), { base: 0.24, cap: 0.32, seg: 10, leaves: 5, carving: d })
   }

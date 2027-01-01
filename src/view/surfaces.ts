@@ -1,4 +1,6 @@
 import type { SurfaceId } from '../build/stone'
+import { MASONRY_DEFAULT, type MasonryDesign } from '../masonry/design'
+import { isMasonry, paintMasonry } from '../masonry/paint'
 
 /** Every surface is painted here in code, so nothing in the building is borrowed art. */
 /** Colour with roughness in its last channel, and the surface's slope. */
@@ -6,22 +8,22 @@ export interface Surface { colour: Uint8Array<ArrayBuffer>; normal: Uint8Array<A
 
 export const SIZE = 1024
 /** Metres covered by one tile of each surface. */
-export const TILE: Record<SurfaceId, number> = { ashlar: 3.2, dressed: 3.2, web: 2.4, paving: 3.6, lead: 2.4, brick: 1.6, oak: 2 }
+export const TILE: Record<SurfaceId, number> = { ashlar: 3.2, dressed: 3.2, web: 2.4, paving: 3.6, lead: 2.4, brick: 1.6, oak: 2, voussoir: 3.2, whole: 3.2 }
 const N = SIZE
-const hash = (x: number, y: number, s: number) => {
+export const hash = (x: number, y: number, s: number) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 /** Value noise that repeats every `f` cells, so tiles join without a seam. */
-function noise(u: number, v: number, f: number, s: number, fy = f) {
+export function noise(u: number, v: number, f: number, s: number, fy = f) {
   const x = u * f, y = v * fy, x0 = Math.floor(x), y0 = Math.floor(y)
   const a = x - x0, b = y - y0, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b)
   const X0 = ((x0 % f) + f) % f, X1 = (X0 + 1) % f, Y0 = ((y0 % fy) + fy) % fy, Y1 = (Y0 + 1) % fy
   const t = hash(X0, Y0, s) * (1 - p) + hash(X1, Y0, s) * p, w = hash(X0, Y1, s) * (1 - p) + hash(X1, Y1, s) * p
   return t * (1 - q) + w * q
 }
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 interface Texel { h: number; r: number; g: number; b: number; rough: number }
 type Paint = (u: number, v: number, o: Texel) => void
@@ -47,7 +49,7 @@ function courses(tile: number, rows: number, cols: number, jitter: number, seed:
   }
 }
 
-function bake(tile: number, paint: Paint): Surface {
+export function bake(tile: number, paint: Paint): Surface {
   const H = new Float32Array(N * N), col = new Uint8Array(N * N * 4), nor = new Uint8Array(N * N * 4)
   const o: Texel = { h: 0, r: 0, g: 0, b: 0, rough: 0.9 }
   for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
@@ -64,7 +66,7 @@ function bake(tile: number, paint: Paint): Surface {
   return { colour: col, normal: nor }
 }
 
-const grain = (u: number, v: number, s: number) =>
+export const grain = (u: number, v: number, s: number) =>
   noise(u, v, 6, s) * 0.22 + noise(u, v, 24, s + 1) * 0.3 + noise(u, v, 90, s + 2) * 0.2 + noise(u, v, 256, s + 3) * 0.12
 
 /** Cut stone. The map stays near white: the quarry's own colour comes from the material. */
@@ -124,6 +126,10 @@ const make: Record<SurfaceId, () => Surface> = {
     const c = (0.62 + t * 0.2 + ring * 0.12 + (g - 0.5) * 0.2) * (0.35 + 0.65 * gap)
     o.r = c; o.g = c * 0.96; o.b = c * 0.9; o.rough = 0.75
   }),
+  // Used only where the masonry is set out, which paints them anew.
+  voussoir: () => paintMasonry('voussoir', MASONRY_DEFAULT),
+  whole: () => paintMasonry('whole', MASONRY_DEFAULT),
 }
 
-export const paintSurface = (id: SurfaceId) => make[id]()
+/** With a choice of masonry, the stone is painted as it was cut and laid. */
+export const paintSurface = (id: SurfaceId, m?: MasonryDesign) => (m && isMasonry(id) ? paintMasonry(id, m) : make[id]())

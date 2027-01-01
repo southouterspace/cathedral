@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl'
 import type { Finish, Part } from '../build/pieces'
 import type { Shape } from '../build/pack'
 import type { BayDesign } from '../model/params'
-import { LAYERS, PARTS, stoneOf, surfaceFor, TONES, toneOf } from '../build/stone'
+import { LAYERS, PARTS, surfaceOf, TONES, toneOf } from '../build/stone'
 import { MATERIALS } from '../structure/materials'
 import { towerLevels, ways } from '../heights/plan'
 import { GH, GW } from './glass'
@@ -140,7 +140,7 @@ export const STATUS_COLOR = { stands: '#6fb58a', risk: '#e0a63c', fails: '#e2523
 const OWN: Partial<Record<(typeof TONES)[number], string>> = { lead: '#8e979c', paving: '#cfc4ad', gold: '#e8b64a', linen: '#f4efe2', marble: '#e6dfd0', dark: '#57504a', wax: '#f3e6c4', iron: '#3a3836', flame: '#ffb45a', bronze: '#8a6236', tin: '#d3d6d8', azure: '#2f4f86' }
 const toneColour = (t: (typeof TONES)[number]) => new THREE.Color(OWN[t] ?? MATERIALS[t as keyof typeof MATERIALS].tone)
 /** Average squared albedo of each surface, for light that has already lost its detail. */
-const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2 }
+const MEAN: Record<(typeof LAYERS)[number], number> = { ashlar: 0.36, dressed: 0.38, web: 0.35, paving: 0.27, lead: 0.1, brick: 0.26, oak: 0.2, voussoir: 0.38, whole: 0.38 }
 
 const kindOfVertex = () => {
   const k = round(varying(attribute('kind', 'float'))).toInt().toConst()
@@ -225,10 +225,12 @@ export class Materials {
     return m as THREE.Material
   })()
 
+  /** The stone has been painted anew, perhaps with pictures of another size. */
+  recut(across: Record<(typeof LAYERS)[number], number>) { LAYERS.forEach((l, i) => { this.tiles.array[i] = 1 / across[l] }); this.stills.clear() }
   private stills = new Map<string, THREE.MeshStandardMaterial>()
   async still(d: BayDesign, part: Part, finish: Finish) {
     if (finish === 'glass') return new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.3, side: THREE.DoubleSide })
-    const id = surfaceFor(stoneOf(d, part), finish), tone = toneOf(d, part, finish), key = id + tone + (part === 'floor'), hit = this.stills.get(key)
+    const id = surfaceOf(d, part, finish), tone = toneOf(d, part, finish), key = id + tone + (part === 'floor'), hit = this.stills.get(key)
     if (hit) return hit
     const m = new THREE.MeshStandardMaterial({ ...(finish === 'tin' || finish === 'azure' || finish === 'linen' || finish === 'wax' || finish === 'gold' || (part !== 'floor' && (finish === 'marble' || finish === 'dark')) ? {} : await flatSurface(id)), color: toneColour(tone), roughness: finish === 'tin' ? 0.45 : finish === 'gold' ? 0.35 : part !== 'floor' && (finish === 'marble' || finish === 'dark') ? 0.26 : 1, metalness: finish === 'lead' ? 0.35 : finish === 'tin' ? 0.6 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
     this.stills.set(key, m)

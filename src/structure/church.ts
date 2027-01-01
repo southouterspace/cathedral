@@ -9,6 +9,7 @@ import { AIR, analyse, LEAD_ROOF, statusOf, used, type Analysis, type Check, typ
 import { chapelCheck, cryptChecks } from './crypt'
 import { caseWeight, fill, type Core, holds, pierCore, pileLimit, PILE, quick } from './core'
 import { MATERIALS, SOILS } from './materials'
+import { graded } from '../masonry/strength'
 import { INNER } from './hidden.materials'
 import { box, cage, heft, lattice, props, round, strut } from './section'
 
@@ -25,7 +26,7 @@ const aloft = (y: number) => Math.max(0.6, (Math.max(5, y) / 40) ** 0.3)
  * by hand methods, in the storm and with the bells ringing, and says how near its load comes to the edge of the stone.
  */
 export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d)): { checks: Check[]; ground: number } {
-  const g = l.g, checks: Check[] = [], pierMat = MATERIALS[d.pierStone], wallMat = d.pierStone === 'oak' ? MATERIALS.limestone : pierMat, vaultMat = MATERIALS[d.vaultStone]
+  const g = l.g, checks: Check[] = [], pierMat = graded(MATERIALS[d.pierStone], d.masonry, g.D, true), wallMat = graded(d.pierStone === 'oak' ? MATERIALS.limestone : MATERIALS[d.pierStone], d.masonry, g.tw), vaultMat = graded(MATERIALS[d.vaultStone], d.masonry)
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => { const s = Number.isFinite(safety) ? Math.min(20, Math.max(0, safety)) : 20, status = statusOf(s); checks.push({ part, label, safety: s, status, why: status === 'risk' ? close : why, fix }) }
   const q = 0.5 * AIR * (d.wind / 3.6) ** 2, half = g.D * 0.5 * 1.25
 
@@ -37,7 +38,7 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d))
   const inCross = pierCore(d, 2 * R), top = bayWall + vault + roof + fleche / 4, N = top + (inCross ? caseWeight(area, inCross, pierMat.density) : area * pierMat.density * G) * g.spring
   // The arcades of both arms lean on the pier where nothing leans back. It bends between the floor and the great arches.
   const span = l.cornerBay.arcHalf * 2, push = (bayWall * span) / (8 * Math.max(0.5, l.cornerBay.arcadeRise)), at = g.capital, bend = (push * at * Math.max(0, g.spring - at)) / Math.max(1, g.spring)
-  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = pierMat.strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
+  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = graded(MATERIALS[d.pierStone], d.masonry, 2 * R, true).strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
   if (inCross) add('crossing', 'Crossing piers', cross, cross < 1 ? 'Two arms and the vault come down on each great pier, and its core gives way.' : 'A core in each great pier holds the walls of two arms and the push of their arcades.', `Their cores are worked to ${used(cross)} of what they can bear.`, 'Make the crossing piers thicker.')
   else add('crossing', 'Crossing piers', cross,
     cross < 1 ? (crush < stable ? 'Two arms and the vault come down on each great pier, and the stone crushes.' : 'The arcades of two arms push on each great pier from below, and nothing pushes back. It bows into the crossing until it opens.') : 'The great piers hold the walls of two arms and the push of their arcades.',
@@ -57,7 +58,7 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d))
   const M = (face * free) / 2 + blow * (free + arm) + bell, W = shaft + cone + hung, off = M / W, tip = b / 2 / Math.max(off, b * 0.025)
   // Lower down each corner stands on a leg, and the two inner legs are piers of the nave.
   const below = cored ? skinned(d, b, tower.wall, tower.density) * (tower.base - g.triTop) : ring * (tower.base - g.triTop) * tower.density * G, legs = W + below, legArea = (Math.PI / 4) * (half * 2) ** 2 * 1.15, leg = legs / 4 + M / (2 * b) + bayWall * 0.75 + (LEAD_ROOF * g.L * g.a) / 2
-  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (MATERIALS.limestone.strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
+  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (graded(MATERIALS.limestone, d.masonry, tower.wall).strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
   if (cored) {
     // The core is a square tube, or four steel corners, tied down into the legs; and the legs run on to the ground with cores of their own.
     // The church holds the legs on every side, so they are given only a small share of the bending.

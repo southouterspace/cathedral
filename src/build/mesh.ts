@@ -3,6 +3,9 @@ import * as THREE from 'three'
 export type Vec3 = [number, number, number]
 export type P2 = [number, number]
 
+/** The picture's place for a point of a cut slab: where it lies in the drawing, how deep, and whether it is on the cut edge. */
+export type Place = (x: number, y: number, z: number, edge: boolean) => P2
+
 /** Collects triangles with UVs in metres, so every stone course is the same size wherever it is laid. */
 export class MeshBuilder {
   pos = new Float32Array(3 * 512); nor = new Float32Array(3 * 512); uv = new Float32Array(2 * 512)
@@ -80,7 +83,7 @@ export class MeshBuilder {
    * Sweeps a moulding along a path. The profile runs in the (side, out) plane, where `out` points away from the
    * stone behind it. `out(i)` may be given; otherwise it is the path's own inner normal in its plane.
    */
-  sweep(path: Vec3[], side: Vec3, drawn: P2[], closed = false) {
+  sweep(path: Vec3[], side: Vec3, drawn: P2[], closed = false, /** Where each point falls on the picture of the joints, from its place in the path and its height. */ lay?: (i: number, y: number) => number) {
     // A moulding must face away from its stone, whichever way its profile was drawn.
     const profile = drawn[drawn.length - 1][0] > drawn[0][0] ? [...drawn].reverse() : drawn
     const n = path.length, sl = Math.hypot(...side) || 1, sx = side[0] / sl, sy = side[1] / sl, sz = side[2] / sl
@@ -108,8 +111,9 @@ export class MeshBuilder {
       for (let i = 0; i < n; i++) {
         const c = path[i], ox = out[i * 4], oy = out[i * 4 + 1], oz = out[i * 4 + 2], m = out[i * 4 + 3]
         const nx = sx * ns + ox * no, ny = sy * ns + oy * no, nz = sz * ns + oz * no
-        this.put(c[0] + sx * p[0] + ox * p[1] * m, c[1] + sy * p[0] + oy * p[1] * m, c[2] + sz * p[0] + oz * p[1] * m, nx, ny, nz, around, along[i])
-        this.put(c[0] + sx * q[0] + ox * q[1] * m, c[1] + sy * q[0] + oy * q[1] * m, c[2] + sz * q[0] + oz * q[1] * m, nx, ny, nz, around + len, along[i])
+        const py = c[1] + sy * p[0] + oy * p[1] * m, qy = c[1] + sy * q[0] + oy * q[1] * m
+        this.put(c[0] + sx * p[0] + ox * p[1] * m, py, c[2] + sz * p[0] + oz * p[1] * m, nx, ny, nz, around, lay ? lay(i, py) : along[i])
+        this.put(c[0] + sx * q[0] + ox * q[1] * m, qy, c[2] + sz * q[0] + oz * q[1] * m, nx, ny, nz, around + len, lay ? lay(i, qy) : along[i])
       }
       const m = closed ? n : n - 1
       for (let i = 0; i < m; i++) { const a = first + i * 2, b = first + ((i + 1) % n) * 2; this.idx.push(a, a + 1, b + 1, a, b + 1, b) }
@@ -140,24 +144,24 @@ export class MeshBuilder {
    * Cuts a slab from a drawn outline. The outline is drawn in (s, y); `map` places it: s runs along +z,
    * and the slab fills x from `x0` to `x1`.
    */
-  slab(shape: THREE.Shape, x0: number, x1: number, bevel = 0, curveSegments = 14) {
+  slab(shape: THREE.Shape, x0: number, x1: number, bevel = 0, curveSegments = 14, uv?: Place) {
     const depth = Math.abs(x1 - x0) - bevel * 2
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: Math.max(0.01, depth), curveSegments, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1,
     })
     const xr = Math.max(x0, x1) - bevel
-    this.addGeometry(geo, (x, y, z) => [xr - z, y, x], (x, y, z) => [-z, y, x])
+    this.addGeometry(geo, (x, y, z) => [xr - z, y, x], (x, y, z) => [-z, y, x], uv)
   }
 
   /** The same, for outlines drawn in (x, y) and cut through z. */
-  slabZ(shape: THREE.Shape, z0: number, z1: number, curveSegments = 14) {
+  slabZ(shape: THREE.Shape, z0: number, z1: number, curveSegments = 14, uv?: Place) {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, curveSegments, bevelEnabled: false })
-    this.addGeometry(geo, (x, y, z) => [x, y, z + z0], (x, y, z) => [x, y, z])
+    this.addGeometry(geo, (x, y, z) => [x, y, z + z0], (x, y, z) => [x, y, z], uv)
   }
 
-  addGeometry(geo: THREE.BufferGeometry, p: (x: number, y: number, z: number) => Vec3, nm: (x: number, y: number, z: number) => Vec3) {
+  addGeometry(geo: THREE.BufferGeometry, p: (x: number, y: number, z: number) => Vec3, nm: (x: number, y: number, z: number) => Vec3, uv?: Place) {
     const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, off = this.count
-    for (let i = 0; i < P.count; i++) this.v(p(P.getX(i), P.getY(i), P.getZ(i)), nm(N.getX(i), N.getY(i), N.getZ(i)), U.getX(i), U.getY(i))
+    for (let i = 0; i < P.count; i++) { const [u, w] = uv ? uv(P.getX(i), P.getY(i), P.getZ(i), Math.abs(N.getZ(i)) < 0.5) : [U.getX(i), U.getY(i)]; this.v(p(P.getX(i), P.getY(i), P.getZ(i)), nm(N.getX(i), N.getY(i), N.getZ(i)), u, w) }
     const I = geo.index
     if (I) for (let i = 0; i < I.count; i++) this.idx.push(off + I.getX(i))
     else for (let i = 0; i < P.count; i++) this.idx.push(off + i)

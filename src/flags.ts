@@ -1,7 +1,7 @@
 /** Work lands on main switched off. `?flags=church` turns it on in this browser, `?flags=` turns it off again. Each flag brings the ones it is built on. */
 const KEY = 'cathedral.flags'
-const BRINGS: Record<string, string[]> = { church: ['bay'], belfry: ['church', 'bay'], mosaic: ['church', 'bay'], modern: ['church', 'bay'], organ: ['church', 'bay'], heights: ['church', 'bay'], chapels: ['church', 'bay'], land: ['church', 'bay'], masters: ['church', 'bay'], quiet: ['bay'] }
-export function flag(name: 'bay' | 'church' | 'belfry' | 'mosaic' | 'modern' | 'organ' | 'heights' | 'chapels' | 'land' | 'masters' | 'quiet'): boolean {
+const BRINGS: Record<string, string[]> = { church: ['bay'], belfry: ['church', 'bay'], mosaic: ['church', 'bay'], modern: ['church', 'bay'], organ: ['church', 'bay'], heights: ['church', 'bay'], chapels: ['church', 'bay'], land: ['church', 'bay'], masonry: ['church', 'bay'], masters: ['church', 'bay'], quiet: ['bay'] }
+export function flag(name: 'bay' | 'church' | 'belfry' | 'mosaic' | 'modern' | 'organ' | 'heights' | 'chapels' | 'land' | 'masonry' | 'masters' | 'quiet'): boolean {
   try {
     const asked = new URLSearchParams(location.search).get('flags')
     if (asked !== null) localStorage.setItem(KEY, asked)

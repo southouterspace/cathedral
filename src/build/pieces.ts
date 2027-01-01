@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import type { BayDesign } from '../model/params'
+import { webUv } from '../masonry/stones'
 import { MeshBuilder, type P2, type Vec3 } from './mesh'
 import { archPoints, opening, poly, rollProfile, type TraceryPlan } from './shapes'
 
 export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
   | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt'
-export type Finish = 'wall' | 'dressed' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure'
+/** `cut` is a run of voussoirs and `whole` a single stone; both are used only where the masonry is set out. */
+export type Finish = 'wall' | 'dressed' | 'cut' | 'whole' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
 
@@ -67,10 +69,10 @@ export function capital(b: MeshBuilder, r: number, y: number, h: number, cx: num
   }
 }
 
-export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving } = {}) {
-  const c = o.carving ?? PLAIN, base = (o.base ?? r * 1.5) * c.baseSize, cap = Math.min((o.cap ?? r * 2.6) * c.capitalSize, (y1 - y0) * 0.4), seg = o.seg ?? 14
+export function shaft(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: number, o: { base?: number; cap?: number; seg?: number; rings?: number[]; leaves?: number; carving?: Carving; /** Where the plain length goes, if not with its base and capital. */ body?: MeshBuilder } = {}) {
+  const c = o.carving ?? PLAIN, body = o.body ?? b, base = (o.base ?? r * 1.5) * c.baseSize, cap = Math.min((o.cap ?? r * 2.6) * c.capitalSize, (y1 - y0) * 0.4), seg = o.seg ?? 14
   if (base) b.lathe(atticBase(r, y0, base), x, z, seg)
-  b.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg)
+  body.lathe([[r, y0 + base], [r, y1 - cap]], x, z, seg)
   b.bed(r, y0 + base, x, z, seg)
   for (const y of o.rings ?? []) if (y > y0 + 0.5 && y < y1 - cap - 0.3) { const q = c.ringSize; if (q > 0.02) b.lathe([[r, y - 0.12 * q], [r * (1 + 0.35 * q), y - 0.06 * q], [r * (1 + 0.35 * q), y + 0.06 * q], [r, y + 0.12 * q]], x, z, seg) }
   if (cap) capital(b, r, y1 - cap, cap, x, z, seg, o.leaves ?? 6, c)
@@ -106,7 +108,7 @@ export function blindTracery(p: Pieces, t: TraceryPlan, x: number, bar = 1, part
 }
 
 /** Four severies meeting on the diagonals, intrados and extrados. */
-export function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: number, cx: number, Y: (x: number, z: number) => number, thick: number, coarse = false, warp: (x: number, z: number) => [number, number] = (x, z) => [x, z], /** Leaves a square opening at the crown, as a share of the span. */ eye = 0) {
+export function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: number, cx: number, Y: (x: number, z: number) => number, thick: number, coarse = false, warp: (x: number, z: number) => [number, number] = (x, z) => [x, z], /** Leaves a square opening at the crown, as a share of the span. */ eye = 0, /** How the courses of the webs run, where they are set out. */ way?: 'french' | 'english') {
   const nu = coarse ? 4 : 16, nv = coarse ? 4 : 14
   for (const dir of [0, 1, 2, 3]) {
     const f = (lift: number) => (u: number, v: number): Vec3 => {
@@ -117,7 +119,10 @@ export function vaultCell(under: MeshBuilder, over: MeshBuilder, a: number, b: n
       return [cx + wx, Y(x, z) + lift, wz]
     }
     const len = dir < 2 ? a : b, wide = dir < 2 ? b : a
-    const uv = (u: number, v: number): P2 => [Math.sin(u * Math.PI / 2) * len, (v - 0.5) * wide * 2.4]
+    // The girth of the web from its ridge, found by walking across it.
+    const girth = (x: number, share: number) => { const s = Math.max(1e-4, x / len), at = (q: number) => (dir < 2 ? Y(s * a, s * q * b) : Y(s * q * a, s * b)); let sum = 0, was = at(0); for (let i = 1; i <= 10; i++) { const h = at((share * i) / 10); sum += Math.hypot((s * wide * share) / 10, h - was); was = h } return sum }
+    const laid = way && !coarse ? webUv(way, len, wide, girth) : null
+    const uv = (u: number, v: number): P2 => { const s = Math.sin(u * Math.PI / 2); return laid ? laid(Math.max(1e-4, eye + (1 - eye) * s) * len, Math.sin((v - 0.5) * Math.PI)) : [s * len, (v - 0.5) * wide * 2.4] }
     under.surface(nu, nv, f(0), uv, false)
     if (!coarse) over.surface(8, 8, f(thick), uv, true)
   }

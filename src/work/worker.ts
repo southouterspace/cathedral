@@ -19,6 +19,7 @@ import { judgeChurch, withStage } from '../structure/church'
 import { reach } from '../structure/reach'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
+import type { MasonryDesign } from '../masonry/design'
 import { paintSurface } from '../view/surfaces'
 import { paintWindow } from '../view/glass'
 import { SOLID, type BayDesign } from '../model/params'
@@ -45,7 +46,7 @@ export const jobs = {
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
-  surface: (id: SurfaceId) => { const s = paintSurface(id); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
+  surface: (id: SurfaceId, m?: MasonryDesign) => { const s = paintSurface(id, m); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
   shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(withStage(d, belfry), cause, codes, scope, belfry); return [s, s.transfer] as const },
 }
 export type Jobs = typeof jobs

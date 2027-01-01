@@ -4,7 +4,8 @@ import { both, low, NONE, saint, tomb, TOMB, wallWith, type Wall, type Work } fr
 import { walled, type Yard } from './front'
 import type { P2, Vec3 } from './mesh'
 import { addWindow, lift, shaft, vaultCell } from './pieces'
-import { archPoints, opening, planTracery, ribProfile, rollProfile, type TraceryPlan } from './shapes'
+import { sweepRib, webUv } from '../masonry/stones'
+import { archPoints, opening, planTracery, rollProfile, type TraceryPlan } from './shapes'
 
 const turn = (a: number, x = 0) => new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, 0)
 
@@ -12,13 +13,15 @@ const turn = (a: number, x = 0) => new THREE.Matrix4().makeRotationY(a).setPosit
  * One gore of a half-dome of webs between two ribs that meet at the keystone. Built with the keystone over the origin,
  * its middle along +x, and half-angle `half`; `r` is the distance to the corners.
  */
-function gore({ p, coarse }: Yard, r: number, half: number, spring: number, rise: number, thick: number, part: 'vault' | 'chapel') {
+function gore({ d, p, coarse }: Yard, r: number, half: number, spring: number, rise: number, thick: number, part: 'vault' | 'chapel') {
   const b = p.get(part, 'web'), wide = r * Math.sin(half), lip = Math.min(rise, wide * 3.2), at = (u: number, v: number, up: number): Vec3 => {
     const s = Math.max(1e-3, Math.sin((u * Math.PI) / 2)), t = Math.sin((v - 0.5) * Math.PI), x = s * r * Math.cos(half), z = t * x * Math.tan(half)
     const rib = archY(r, rise, s * r), g = archY(wide, lip, Math.abs(t) * wide) / lip
     return [x, spring + rib + (rise - rib) * g + up, z]
   }
-  const uv = (u: number, v: number): P2 => [Math.sin((u * Math.PI) / 2) * r, (v - 0.5) * wide * 2.4]
+  // The girth of the web from its ridge, where the courses are set out.
+  const way = coarse ? undefined : d.masonry?.webs, girth = (x: number, share: number) => { const u = Math.asin(Math.min(1, x / r)) / (Math.PI / 2); let sum = 0, was = at(u, 0.5, 0); for (let i = 1; i <= 10; i++) { const q = at(u, 0.5 + Math.asin((share * i) / 10) / Math.PI, 0); sum += Math.hypot(q[1] - was[1], q[2] - was[2]); was = q } return sum }
+  const laid = way && webUv(way, r, wide, girth), uv = (u: number, v: number): P2 => (laid ? laid(Math.max(1e-3, Math.sin((u * Math.PI) / 2)) * r, Math.sin((v - 0.5) * Math.PI)) : [Math.sin((u * Math.PI) / 2) * r, (v - 0.5) * wide * 2.4])
   b.surface(coarse ? 4 : 16, coarse ? 4 : 12, (u, v) => at(u, v, 0), uv, false)
   if (!coarse) b.surface(8, 6, (u, v) => at(u, v, thick), uv, true)
 }
@@ -36,13 +39,13 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
   // ---- The walk round the altar: bays that widen as they go out.
   const xi = q.a + q.tw / 2, ah = q.aisleHalf, ax = xi + ah + 0.05, vb = ax * tan, spr = g.arcadeTop - g.aisleRise - 0.25, warp = (x: number, z: number): [number, number] => [x, (z / vb) * (ax + x) * tan]
   const web = p.get('aisle', 'web'), ribs = p.get('aisle', 'dressed'), rib = Math.min(0.26, g.rib * 0.75), Y = (x: number, z: number) => spr + vaultY(ah, vb, g.aisleRise, x, z)
-  vaultCell(web, web, ah, vb, ax, Y, 0.2, coarse, warp)
+  vaultCell(web, web, ah, vb, ax, Y, 0.2, coarse, warp, 0, d.masonry?.webs)
   const diag = Math.hypot(ah, vb)
   if (!coarse) {
     for (const s of [1, -1]) {
       const path: Vec3[] = []
       for (let i = -20; i <= 20; i++) { const t = Math.sin((i / 20) * (Math.PI / 2)), [x, z] = warp(ah * t, s * vb * t); path.push([ax + x, spr + archY(diag, g.aisleRise, t * diag), z]) }
-      ribs.sweep(path, [s * vb, 0, -ah], ribProfile(rib * 0.45, rib, d.ribShape))
+      sweepRib(p, 'aisle', d, path, [s * vb, 0, -ah], rib * 0.45, rib)
     }
     ribs.lathe([[0, spr + g.aisleRise - rib * 1.3], [rib * 0.8, spr + g.aisleRise - rib * 1.1], [rib, spr + g.aisleRise - rib * 0.4], [rib * 0.9, spr + g.aisleRise]], ax, 0, 14)
   }
@@ -75,7 +78,7 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
     if (coarse) return
     shaft(c, 0.095, 0.3, vs, R - 0.12, 0, { base: 0.22, cap: 0.32, seg: 10, leaves: 5, carving: d })
     const path: Vec3[] = []; for (let j = 0; j <= 14; j++) { const s = Math.sin((j / 14) * (Math.PI / 2)) * R; path.push([s, vs + archY(R, vr, s), 0]) }
-    c.sweep(path, [0, 0, -1], ribProfile(0.085, 0.2, d.ribShape))
+    sweepRib(p, 'chapel', d, path, [0, 0, -1], 0.085, 0.2)
   }
   p.from(turn(0, xc), () => {
     for (let i = 0; i < n; i++) p.from(turn(-Math.PI / 2 + fan * (2 * i + 1)), () => {
@@ -94,9 +97,9 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
   // A longer Lady chapel: square bays under crossed ribs, each with two windows to a side.
   for (let j = 0; j < bays; j++) {
     const xb = xs + (j + 0.5) * long, web = p.get('chapel', 'web'), ribs = p.get('chapel', 'dressed'), dg = Math.hypot(long / 2, R)
-    vaultCell(web, web, long / 2, R, xb, (x, z) => vs + vaultY(long / 2, R, vr, x, z), 0.18, coarse)
+    vaultCell(web, web, long / 2, R, xb, (x, z) => vs + vaultY(long / 2, R, vr, x, z), 0.18, coarse, undefined, 0, d.masonry?.webs)
     if (!coarse) {
-      for (const s of [1, -1]) ribs.sweep(Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * (Math.PI / 2)); return [xb + (long / 2) * t, vs + archY(dg, vr, t * dg), s * R * t] as Vec3 }), [s * R, 0, -long / 2], ribProfile(0.085, 0.2, d.ribShape))
+      for (const s of [1, -1]) sweepRib(p, 'chapel', d, Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * (Math.PI / 2)); return [xb + (long / 2) * t, vs + archY(dg, vr, t * dg), s * R * t] as Vec3 }), [s * R, 0, -long / 2], 0.085, 0.2)
       ribs.lathe([[0, vs + vr - 0.28], [0.2, vs + vr - 0.24], [0.24, vs + vr - 0.08], [0.2, vs + vr + 0.02]], xb, 0, 12)
     }
     for (const k of [1, -1]) {

@@ -3,7 +3,8 @@ import { ways } from '../heights/plan'
 import { spike, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { atticBase, capital, shaft, vaultCell } from './pieces'
-import { ribProfile, rollProfile } from './shapes'
+import { sweepRib } from '../masonry/stones'
+import { rollProfile } from './shapes'
 
 /** Where the four arms meet: great piers, four arches, a square vault, the roofs crossing, and a flèche of oak and lead. */
 export function crossing({ d, l, p, coarse }: Yard) {
@@ -23,13 +24,13 @@ export function crossing({ d, l, p, coarse }: Yard) {
   if (!coarse) for (const s of [1, -1]) {
     // Two orders to each great arch.
     for (const [w, h] of [[0.75, 0.55], [0.42, 1.05]]) {
-      p.get('crossing', 'dressed').sweep(arch(half, 0, half, 0, s * g.a), [0, 0, -1], ribProfile(w, rib * h * 1.3, d.ribShape)); p.get('crossing', 'dressed').sweep(arch(0, half, half, s * g.a, 0), [1, 0, 0], ribProfile(w, rib * h * 1.3, d.ribShape))
+      sweepRib(p, 'crossing', d, arch(half, 0, half, 0, s * g.a), [0, 0, -1], w, rib * h * 1.3); sweepRib(p, 'crossing', d, arch(0, half, half, s * g.a, 0), [1, 0, 0], w, rib * h * 1.3)
     }
-    p.get('vault', 'dressed').sweep(arch(half, s * half, half * Math.SQRT2), [s, 0, -1], ribProfile(rib * 0.46, rib * 0.9, d.ribShape))
+    sweepRib(p, 'vault', d, arch(half, s * half, half * Math.SQRT2), [s, 0, -1], rib * 0.46, rib * 0.9)
   }
   const web = p.get('vault', 'web'), Y = (x: number, z: number) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z)
   const open = !!d.heights && !coarse && !!ways(d, l).attic
-  vaultCell(web, web, g.a, g.a, 0, Y, g.web, coarse, undefined, open ? (rib * 1.05) / g.a : 0)
+  vaultCell(web, web, g.a, g.a, 0, Y, g.web, coarse, undefined, open ? (rib * 1.05) / g.a : 0, d.masonry?.webs)
   if (!coarse) {
     // An open ring at the crown, through which the bells were once hauled and roses let fall at Pentecost.
     const b = p.get('vault', 'dressed'), y = g.H - rib * 0.4, R0 = rib * 1.5

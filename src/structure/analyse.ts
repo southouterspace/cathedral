@@ -1,5 +1,6 @@
 import { archY, derive, m, vaultY, type BayDesign } from '../model/params'
 import { barred, caseWeight, flyerCore, holds, massCore, onPiles, pierCore, PILE, quick, ribCore, steadiness, TIE, wallCore, type Core, type Limit } from './core'
+import { graded } from '../masonry/strength'
 import { MATERIALS, SOILS } from './materials'
 import { crownFit, geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
 
@@ -60,8 +61,9 @@ function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
 
 export function analyse(d: BayDesign): Analysis {
   const g = derive(d)
-  const vaultMat = MATERIALS[d.vaultStone], pierMat = MATERIALS[d.pierStone], butMat = MATERIALS[d.buttressStone]
-  const wallMat = d.pierStone === 'oak' ? MATERIALS.limestone : pierMat
+  // Joints, mortar and what fills the heart of the work change what the stone can bear.
+  const laid = d.masonry, vaultMat = graded(MATERIALS[d.vaultStone], laid), pierMat = graded(MATERIALS[d.pierStone], laid, g.D, true), flyMat = graded(MATERIALS[d.buttressStone], laid), butMat = graded(MATERIALS[d.buttressStone], laid, g.bw)
+  const wallMat = graded(d.pierStone === 'oak' ? MATERIALS.limestone : MATERIALS[d.pierStone], laid, g.tw)
   const inPier = pierCore(d, g.D), carries = d.flyerCore !== 'ornament', tie = TIE[d.roofFrame]
   const checks: Check[] = [], lines: Line[] = [], within: Analysis['within'] = []
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => {
@@ -131,7 +133,7 @@ export function analyse(d: BayDesign): Analysis {
       return { s, weight, range: b.range, safety: b.safety, crush: Infinity, at: b.at }
     }
     const r = thrustRange(s, strutFit, weight)
-    const crush = (minDepth * g.fw * butMat.strength * 1e6) / 2
+    const crush = (minDepth * g.fw * flyMat.strength * 1e6) / 2
     return { s, weight, range: r ? ([r[0], Math.max(r[0], Math.min(r[1], crush))] as [number, number]) : null, safety: geometricSafety(s, strutFit, weight), crush, at: null }
   }), acting = carries ? flyers : []
 

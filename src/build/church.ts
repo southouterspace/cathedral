@@ -19,7 +19,8 @@ import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
-import { planTracery, ribProfile, type TraceryPlan } from './shapes'
+import { sweepRib } from '../masonry/stones'
+import { planTracery, type TraceryPlan } from './shapes'
 
 /** One copy of a set: where it stands, how it is turned, and the name by which it can be singled out. */
 export interface Place { x: number; z: number; turn: number; id: string
@@ -204,9 +205,9 @@ function chapelWindow(d: BayDesign, l: Plan) {
 
 function squareVault(p: Pieces, d: BayDesign, l: Plan, mid: number, half: number, coarse: boolean) {
   const g = l.g, spr = g.arcadeTop - g.aisleRise - 0.25, web = p.get('aisle', 'web'), ribs = p.get('aisle', 'dressed'), rib = Math.min(0.26, g.rib * 0.75), diag = half * Math.SQRT2
-  vaultCell(web, web, half, half, mid, (x, z) => spr + vaultY(half, half, g.aisleRise, x, z), 0.2, coarse, (x, z) => [x, z + mid])
+  vaultCell(web, web, half, half, mid, (x, z) => spr + vaultY(half, half, g.aisleRise, x, z), 0.2, coarse, (x, z) => [x, z + mid], 0, d.masonry?.webs)
   if (coarse) return
-  for (const s of [1, -1]) ribs.sweep(Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * H); return [mid + half * t, spr + archY(diag, g.aisleRise, t * diag), mid + s * half * t] as Vec3 }), [s, 0, -1], ribProfile(rib * 0.45, rib, d.ribShape))
+  for (const s of [1, -1]) sweepRib(p, 'aisle', d, Array.from({ length: 41 }, (_, i) => { const t = Math.sin(((i - 20) / 20) * H); return [mid + half * t, spr + archY(diag, g.aisleRise, t * diag), mid + s * half * t] as Vec3 }), [s, 0, -1], rib * 0.45, rib)
   ribs.lathe([[0, spr + g.aisleRise - rib * 1.3], [rib * 0.8, spr + g.aisleRise - rib * 1.1], [rib, spr + g.aisleRise - rib * 0.4], [rib * 0.9, spr + g.aisleRise]], mid, mid, 14)
 }
 function cornerPinnacle(p: Pieces, d: BayDesign, c: number, y: number, h: number, coarse: boolean) { pinnacle(p.get('buttress', 'dressed'), c, c, y, h, 0.8, d.crockets, coarse) }

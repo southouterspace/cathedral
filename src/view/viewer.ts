@@ -45,7 +45,8 @@ import { nearLamps, Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
 import { picturesFor } from './programme'
 import { daylight, MOON, moonlight, nightfall, skyTexture, sunDirection, type SkyTime } from './sun'
-import { paintSurfaces } from './textures'
+import { paintSurfaces, repaint } from './textures'
+import type { MasonryDesign } from '../masonry/design'
 import { Hand, latest } from '../work/client'
 import { Pace } from './pace'
 import { guides, type FigureView, type Guide } from '../model/figure'
@@ -192,6 +193,11 @@ export class Viewer {
     void paintSurfaces().then(() => { this.ready = true; this.invalidate(3) }, e => console.error(e))
     r.setAnimationLoop(t => this.frame(t))
   }
+
+  private facing = ''
+  private recut = latest((m: MasonryDesign | null) => repaint(m), across => { if (!this.gone) { this.materials.recut(across); this.invalidate(6) } })
+  /** How the face of the stone is cut, laid and pointed. Null is the plain way. */
+  setMasonry(m: MasonryDesign | null) { const say = JSON.stringify(m); if (say !== (this.facing || 'null')) { this.facing = say; this.recut(m) } }
 
   dispose() {
     this.gone = true; this.tiles?.dispose(); this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
