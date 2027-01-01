@@ -27,6 +27,7 @@ import { MasonryPanel } from '../masonry/MasonryPanel'
 import { TraceryPanel } from '../tracery/TraceryPanel'
 import { HEIGHTS_DEFAULT } from '../heights/design'
 import { WaveFacts } from '../wave/WavePanel'
+import { WavePlan } from '../wave/WavePlan'
 import { HeightsPanel } from '../heights/HeightsPanel'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
@@ -316,6 +317,7 @@ export default function App() {
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         {section === 'rose' && flag('tracery') && <TraceryPanel design={design} onChange={replace} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />
+        {section === 'waves' && <WavePlan design={design} onChange={(p, done) => { change(p); if (done) setRevision(r => r + 1) }} />}
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
           : <Dials key={`${section}-${revision}-${design.scheme === 'free'}-${one ? one.set + one.place : ''}`} section={def} design={shaped} onChange={one ? shapeOne : change} />}

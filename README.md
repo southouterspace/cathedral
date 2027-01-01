@@ -19,7 +19,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
 | `masonry` | The stonework itself: a library of stones from real quarries, coursing, bond, joints, lime, tooling, the heart of walls and piers, arches and ribs cut into stones, moulding templates to draw and print full size, and a bill of stones (brings `church` and `bay`) |
-| `waves` | Waved walls: the outer walls of the aisles swell between their buttresses, with one size of wave at the foot and another at the top, one to three waves in a bay, and a check of whether the leaning crest stands (brings `church` and `bay`) |
+| `waves` | Waved walls: the outer walls of the aisles swell between their buttresses, with a curve at the foot and another at the top, each with its own size, number of waves and place of its crests; narrow or broad crests, swells one way or by turns, a bow in the uprights, a plan to drag, and a check of whether the leaning crest stands (brings `church` and `bay`) |
 | `tracery` | The rose windows drawn by hand: one stroke of the compass or the rule, repeated round the wheel, after R. W. Billings. Designs to begin from, tools to draw, bend and rub out, and variations on the same lines (brings `church` and `bay`) |
 | `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
