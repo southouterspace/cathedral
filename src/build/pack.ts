@@ -10,6 +10,7 @@ import type { Niche } from './front'
 import type { Part } from './pieces'
 import type { StoryWindow } from '../model/windows'
 import type { TraceryPlan } from './shapes'
+import type { Site } from '../land/site'
 import { baseOf } from './names'
 import { kindOf, partOfKind } from './stone'
 
@@ -36,9 +37,11 @@ export interface Shape {
   box: { min: [number, number, number]; max: [number, number, number] }
   /** The places above the floor, and the ways to them. */
   upper?: Upper
+  /** The ground about the church, where it is shaped. */
+  site?: Site
 }
 /** Where a walker may stand: 1 marks stone. Rows run along z. */
-export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array }
+export interface Ground { x: number; z: number; cell: number; w: number; h: number; solid: Uint8Array; /** True where a walker may go on beyond its edges. */ open?: boolean }
 /** A plain double of the whole building, already placed, for gathering bounced light and for feeling one's way about. */
 export interface Double { stone: Packed[]; glass: Packed[]; ground: Ground }
 

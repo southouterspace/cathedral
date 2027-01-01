@@ -115,14 +115,16 @@ export class Gloom {
   })()
 }
 
+function levelGround() { const t = new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType); t.needsUpdate = true; return t }
 /** Shared by every material while the building falls. */
-export const fall = { time: uniform(0) as N, on: uniform(0) as N, /** Floor of the crypt, for what falls into it. */ low: uniform(0) as N }
+export const fall = { time: uniform(0) as N, on: uniform(0) as N, /** Height of the ground that the stones come to rest on, over a square of 400 m. */ ground: texture(levelGround()) as N, /** Floor of the crypt, for what falls into it. */ low: uniform(0) as N }
 
 /** Moves each stone as a body: it waits, drops, tumbles and comes to rest in the heap. */
 const falling = Fn(() => {
   const c = attribute('chunk', 'vec4'), r = attribute('chunkSeed', 'vec4'), tag = attribute('chunkKind', 'float'), deep = tag.greaterThan(3.5), kind = deep.select(tag.sub(4), tag)
   const t = max(fall.time.sub(c.w).sub(attribute('wait', 'float')), 0), rest = deep.select(r.w.mul(1.1).add(fall.low), r.w.mul(2.2)).add(0.15)
-  const drop = min(t.mul(t).mul(4.9), max(c.y.sub(rest), 0)), land = max(c.y.sub(rest), 0).div(4.9).sqrt()
+  const spot = attribute('place', 'vec4'), lies = fall.ground.sample(vec2(c.x.mul(spot.z).add(c.z.mul(spot.w)).add(spot.x), c.z.mul(spot.z).sub(c.x.mul(spot.w)).add(spot.y)).div(400).add(0.5)).level(0).r.mul(deep.select(float(0), float(1)))
+  const fell = max(c.y.sub(rest).sub(lies), 0).toConst(), drop = min(t.mul(t).mul(4.9), fell), land = fell.div(4.9).sqrt()
   const air = min(t, land), spin = air.mul(r.z.mul(2.2).add(0.4))
   const axis = vec3(r.x.sub(0.5), 0.15, r.y.sub(0.5)).normalize(), loose = smoothstep(0, 0.22, t)
   const size = kind.lessThan(0.5).select(float(1), kind.lessThan(1.5).select(loose.oneMinus(), loose)), q = positionGeometry.sub(c.xyz).mul(size)

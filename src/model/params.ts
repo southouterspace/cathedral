@@ -15,6 +15,8 @@ export interface BayDesign {
   heights?: HeightsDesign
   /** What the chapels hold. Left out, each has its altar and no more. */
   chapels?: ChapelsDesign
+  /** True where the ground is shaped, so that the church stands on a platform and brings no paving of its own beyond its doors. */
+  land?: true
   scheme: Scheme
   /** Pier axis to pier axis across the nave. */
   naveSpan: number
