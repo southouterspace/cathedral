@@ -5,6 +5,7 @@ import { readChapels, type ChapelsDesign } from '../chapels/design'
 import { readSeating, type SeatingDesign } from '../seating/design'
 import { readHeights, type HeightsDesign } from '../heights/design'
 import { readMasonry, type MasonryDesign } from '../masonry/design'
+import { readLighting, type LightingDesign } from '../lighting/design'
 import { readLand, type LandDesign } from '../land/design'
 import type { Placement } from '../mosaic/library'
 import { DEFAULT, type BayDesign } from './params'
@@ -15,7 +16,7 @@ import { readTracery, writeTracery } from '../tracery/design'
 import { readSaints, writeSaints } from './saints'
 
 /** What a design holds besides its own figures. */
-export interface Extras { belfry?: BelfryDesign; mosaic?: Placement[]; /** The organ, or null for a church without one. */ organ?: OrganDesign | null; heights?: HeightsDesign; chapels?: ChapelsDesign; land?: LandDesign; masonry?: MasonryDesign; seating?: SeatingDesign }
+export interface Extras { belfry?: BelfryDesign; mosaic?: Placement[]; /** The organ, or null for a church without one. */ organ?: OrganDesign | null; heights?: HeightsDesign; chapels?: ChapelsDesign; land?: LandDesign; masonry?: MasonryDesign; seating?: SeatingDesign; lighting?: LightingDesign }
 export interface Version extends Extras { id: string; name: string; at: number; design: BayDesign }
 const KEY = 'cathedral.bay.v1'
 interface Saved extends Extras { design: BayDesign; versions: Version[] }
@@ -23,7 +24,7 @@ interface Saved extends Extras { design: BayDesign; versions: Version[] }
 const LAID = { tessera: [4, 60, 10], scale: [0.1, 5, 1], x: [-50, 50, 0], y: [-50, 50, 0], borderWidth: [0, 3, 0.3], variety: [0, 1, 0.5], joint: [0, 0.4, 0.06], tilt: [0, 45, 8] } as const
 const readMosaic = (x: unknown): Placement[] => (Array.isArray(x) ? x : []).slice(0, 2000).flatMap(p => (p && typeof p.surface === 'string' && typeof p.design === 'string'
   ? [{ surface: p.surface, design: p.design, ...(typeof p.beside === 'string' && /^scene:[a-z0-9-]{1,40}$/.test(p.beside) ? { beside: p.beside } : {}), border: String(p.border ?? 'gems'), ground: String(p.ground ?? 'gold'), ...Object.fromEntries(Object.entries(LAID).map(([k, [a, b, c]]) => [k, Number.isFinite(p[k]) ? Math.min(b, Math.max(a, p[k])) : c])) } as unknown as Placement] : []))
-const extrasIn = (x: { belfry?: unknown; mosaic?: unknown; organ?: unknown; heights?: unknown; chapels?: unknown; land?: unknown; masonry?: unknown; seating?: unknown } | null | undefined): Extras => ({ ...(x?.organ === null ? { organ: null } : x?.organ ? { organ: mendOrgan(x.organ) ?? undefined } : {}), ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}), ...(x?.heights && typeof x.heights === 'object' ? { heights: readHeights(x.heights) } : {}), ...(x?.chapels && typeof x.chapels === 'object' ? { chapels: readChapels(x.chapels) } : {}), ...(x?.seating && typeof x.seating === 'object' ? { seating: readSeating(x.seating) } : {}), ...(x?.land && typeof x.land === 'object' ? { land: readLand(x.land) } : {}), ...(x?.masonry && typeof x.masonry === 'object' ? { masonry: readMasonry(x.masonry) } : {}) })
+const extrasIn = (x: { belfry?: unknown; mosaic?: unknown; organ?: unknown; heights?: unknown; chapels?: unknown; land?: unknown; masonry?: unknown; seating?: unknown; lighting?: unknown } | null | undefined): Extras => ({ ...(x?.lighting ? { lighting: readLighting(x.lighting) } : {}), ...(x?.organ === null ? { organ: null } : x?.organ ? { organ: mendOrgan(x.organ) ?? undefined } : {}), ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}), ...(x?.heights && typeof x.heights === 'object' ? { heights: readHeights(x.heights) } : {}), ...(x?.chapels && typeof x.chapels === 'object' ? { chapels: readChapels(x.chapels) } : {}), ...(x?.seating && typeof x.seating === 'object' ? { seating: readSeating(x.seating) } : {}), ...(x?.land && typeof x.land === 'object' ? { land: readLand(x.land) } : {}), ...(x?.masonry && typeof x.masonry === 'object' ? { masonry: readMasonry(x.masonry) } : {}) })
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'],
@@ -39,7 +40,7 @@ const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
   shaftDiameter: [0.2, 6], arcadeRise: [1, 4], wallThickness: [0.5, 30], mouldings: [1, 8], triforiumArches: [1, 16], triforiumRise: [1, 4], lights: [1, 12], foils: [3, 24], windowWidth: [0.1, 0.96],
   windowRise: [1, 4], tracery: [0.05, 3], vaultRise: [1, 4], webThickness: [0.1, 8], ribDepth: [0.2, 8], flyerTiers: [0, 5], flyerDepth: [0.3, 20], flyerWidth: [0.3, 20], flyerSlope: [5, 70], flyerReach: [0, 1],
   buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], facing: [0.15, 3], rebar: [0.3, 6], squeeze: [0.2, 8], quake: [0, 120], fireFor: [0, 480], lasts: [0, 5000], wind: [0, 400],
-  waveFoot: [-6, 12], waveTop: [-6, 12], waveCount: [1, 6],
+  waveFoot: [-6, 12], waveTop: [-6, 12], waveCount: [1, 6], waveCountTop: [1, 6], waveSlideFoot: [-100, 100], waveSlideTop: [-100, 100], waveBreadth: [-100, 100], waveBoth: [0, 100], waveRest: [0, 20], waveBow: [-6, 6],
   naveBays: [1, 24], choirBays: [0, 12], transeptBays: [0, 8], apseSides: [3, 17], chapelDepth: [0, 4], portalDepth: [1, 30], portalOrders: [1, 12], portalGable: [0, 3], roseSize: [0.2, 1], rosePetals: [3, 48], roseRings: [0, 2], kings: [0, 60],
   towerHeight: [60, 700], belfryLights: [1, 6], towerWall: [1, 16], spireHeight: [0, 700], crossingPier: [0.6, 4], flecheHeight: [0, 500], leafRows: [0, 6], leafCount: [3, 48], leafCurl: [0, 4], capitalSize: [0.2, 3], baseSize: [0.1, 4], ringSize: [0, 4], stringSize: [0, 4],
   crockets: [0, 3], barRoll: [0, 4], statueAge: [0, 1], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],
@@ -60,6 +61,8 @@ export function readDesign(x: unknown): BayDesign | null {
     if (k === 'saints') { if (typeof v === 'string') out[k] = writeSaints(readSaints(v)); continue }
     if (typeof DEFAULT[k] === 'number' ? typeof v === 'number' && Number.isFinite(v) : CHOICES[k]?.includes(v as string)) { out[k] = typeof v === 'number' ? clamp(k, v) : v; found++ }
   }
+  // Designs saved while one count served for the whole wall keep it at the top too.
+  if (typeof src.waveCountTop !== 'number') out.waveCountTop = out.waveCount
   return found >= 5 ? (out as unknown as BayDesign) : null
 }
 

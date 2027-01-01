@@ -26,6 +26,9 @@ import { quarry } from '../masonry/quarries'
 import { paintSurface, type Surface } from '../view/surfaces'
 import { paintWindow } from '../view/glass'
 import { SOLID, type BayDesign } from '../model/params'
+import type { Lamp } from '../lighting/place'
+import { near } from '../lighting/reach'
+import { lit, type Air } from '../lighting/trace'
 import type { TraceryPlan } from '../build/shapes'
 import type { SurfaceId } from '../build/stone'
 
@@ -52,6 +55,9 @@ export const jobs = {
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   grained: (s: Surface, tile: number, id: string, polished: boolean) => { const c = grained(s, tile, quarry(id)!, polished); return [c, [c.buffer] as ArrayBuffer[]] as const },
   surface: (id: SurfaceId, m?: MasonryDesign) => { const s = paintSurface(id, m); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
+  /** Follows the light of one group of lamps through the church. */
+  lit: (d: BayDesign, lamps: Lamp[], outside: boolean) => { const r = lit(d, lamps, outside); return [r, [r.maps.buffer, r.air.buffer, r.glare.buffer, r.around.buffer, ...Object.values(r.lux).map(a => a.buffer)] as ArrayBuffer[]] as const },
+  near: (lamps: Lamp[], maps: Float32Array, strength: number[], outside: Air) => { const n = near(lamps, maps, strength, outside); return [n, [n.list.buffer as ArrayBuffer]] as const },
   shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(withStage(d, belfry), cause, codes, scope, belfry); return [s, s.transfer] as const },
 }
 export type Jobs = typeof jobs

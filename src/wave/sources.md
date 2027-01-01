@@ -19,3 +19,7 @@
 # Our own choices
 
 - The shape of the wave (a cosine), its range of sizes, and half a metre kept straight beside each buttress.
+
+## The shape of the curve
+
+Separate counts and slides for foot and top, narrow and broad crests, swells out and in by turns, the straight length beside a buttress and the bow of the uprights are our own choices for drawing. No building was measured for them. With a bow the wall is no longer a ruled surface.

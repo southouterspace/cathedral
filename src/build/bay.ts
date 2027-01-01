@@ -8,7 +8,7 @@ import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { widthOf } from '../masonry/profile'
 import { cutOf, cutTo, endToEnd, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
-import { bend, bentX, swell, waveOf } from '../wave/wave'
+import { bend, bentX, strain, swell, waveOf } from '../wave/wave'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, atticBase, blindTracery, capital, lift, Pieces, shaft, vaultCell, type Piece } from './pieces'
 import { archPoints, ccw, foil, opening, planTracery, poly, ribProfile, rollProfile, type TraceryPlan } from './shapes'
@@ -42,11 +42,11 @@ export interface Bay {
 }
 /** Paths in the space of one set of pieces. */
 /** A line that shows what a choice shapes. `whole` lines are drawn once, about the crossing. */
-export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle' | 'centre' | 'whole'; path: Vec3[] }
+export interface Trace { set: 'frame' | 'flyer' | 'buttress' | 'panel' | 'aisle' | 'aisle 1' | 'centre' | 'whole'; path: Vec3[] }
 export type Traces = Partial<Record<keyof BayDesign, Trace[]>>
 
 /** A bay that differs from its neighbours: other sizes, no glass in its high window, or no roof of its own. */
-export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; /** Keeps the wall of its aisle straight, whatever wave the others have. */ straight?: boolean; pane?: string; /** The bay beside the crossing, whose high passages turn the corner. */ corner?: boolean }
+export interface Variant { dims?: Dims; blind?: boolean; roofless?: boolean; /** Keeps the wall of its aisle straight, whatever wave the others have. */ straight?: boolean; /** Lays the wave out from the other end of the bay. */ flip?: boolean; pane?: string; /** The bay beside the crossing, whose high passages turn the corner. */ corner?: boolean }
 
 /** Where the high window stands in its bay. Its head must stay under the wall rib. */
 export function highWindow(d: BayDesign, g: Dims) {
@@ -348,16 +348,17 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   aisleRoof(aisle)
 
   // ---- Waves. The aisle is built straight and then bent, so that windows, courses and the vault all follow the wall.
-  const wave = variant.straight || variant.blind ? null : waveOf(d, g), line = (y: number): Vec3[] => Array.from({ length: 49 }, (_, i) => { const z = (i / 24 - 1) * hb; return [ox + (wave ? swell(wave, y, z) : 0), y, z] })
+  const plain = variant.straight || variant.blind ? null : waveOf(d, g), wave = plain && { ...plain, flip: variant.flip }, line = (y: number): Vec3[] => Array.from({ length: 49 }, (_, i) => { const z = (i / 24 - 1) * hb; return [ox + (wave ? swell(wave, y, z) : 0), y, z] })
   if (wave) {
-    // Fine enough that no flat facet strays more than a centimetre from the curve.
-    const bow = (Math.max(Math.abs(wave.foot), Math.abs(wave.top)) / 2) * ((Math.PI * 2 * wave.count) / (g.L - 2 * wave.rest)) ** 2, dz = Math.min(g.L / wave.count / (coarse ? 8 : 12), Math.sqrt((8 * (coarse ? 0.04 : 0.01)) / bow)), dx = (wave.x1 - wave.x0) / (coarse ? 3 : 8), long = (a: Vec3, b: Vec3) => Math.abs(a[2] - b[2]) > dz || Math.abs(Math.min(wave.x1, Math.max(wave.x0, a[0])) - Math.min(wave.x1, Math.max(wave.x0, b[0]))) > dx
+    // Fine enough that no flat facet strays more than a centimetre from the curve, along the wall or, where it twists, up it.
+    const { turn, twist } = strain(wave), stray = coarse ? 0.04 : 0.01, many = Math.max(wave.foot.count, wave.top.count), dz = Math.max(0.09, Math.min(g.L / many / (coarse ? 8 : 12), Math.sqrt((8 * stray) / Math.max(turn, 1e-6)))), dy = Math.max(1, Math.min((4 * stray) / Math.max(twist * dz, 1e-9), wave.bow ? wave.high * Math.sqrt(stray / Math.abs(wave.bow)) : Infinity)), dx = (wave.x1 - wave.x0) / (coarse ? 3 : 8), long = (a: Vec3, b: Vec3) => Math.abs(a[2] - b[2]) > dz || Math.abs(a[1] - b[1]) > dy || Math.abs(Math.min(wave.x1, Math.max(wave.x0, a[0])) - Math.min(wave.x1, Math.max(wave.x0, b[0]))) > dx
     for (const { b } of aisle.map.values()) { b.refine(long); b.shift((x, y, z, n) => bend(wave, x, y, z, n)) }
     for (const list of Object.values(traces)) for (const t of list) if (t.set === 'aisle') t.path = t.path.flatMap((p, i, all) => { const q = all[i - 1], n = q ? Math.max(1, Math.ceil(Math.abs(p[2] - q[2]) / (dz * 2))) : 1; return Array.from({ length: n }, (_, k): Vec3 => { const f = (k + 1) / n, at = (j: 0 | 1 | 2) => (q ? q[j] + (p[j] - q[j]) * f : p[j]); return [bentX(wave, at(0), at(1), at(2)), at(1), at(2)] }) })
     // Where the foot swells outwards the paving goes with it.
-    if (wave.foot > 0) { const pave = aisle.get('floor', 'paving'), n = (coarse ? 8 : 24) * wave.count, at = (i: number) => (i / n - 0.5) * g.L; for (let i = 0; i < n; i++) { const a = swell(wave, 0, at(i)), b = swell(wave, 0, at(i + 1)); pave.quad([g.outer, 0.002, at(i + 1)], [g.outer + b, 0.002, at(i + 1)], [g.outer + a, 0.002, at(i)], [g.outer, 0.002, at(i)]) } }
+    if (wave.foot.size) { const pave = aisle.get('floor', 'paving'), n = (coarse ? 8 : 24) * wave.foot.count, at = (i: number) => (i / n - 0.5) * g.L; for (let i = 0; i < n; i++) { const a = Math.max(0, swell(wave, 0, at(i))), b = Math.max(0, swell(wave, 0, at(i + 1))); if (a + b > 0) pave.quad([g.outer, 0.002, at(i + 1)], [g.outer + b, 0.002, at(i + 1)], [g.outer + a, 0.002, at(i)], [g.outer, 0.002, at(i)]) } }
   }
-  note(['waveFoot', 'waveCount'], 'aisle', line(0.05)); note(['waveTop', 'waveCount'], 'aisle', line(aTop))
+  const edges: [(keyof BayDesign)[], Vec3[][]][] = [[['waveFoot', 'waveCount', 'waveSlideFoot'], [line(0.05)]], [['waveTop', 'waveCountTop', 'waveSlideTop'], [line(aTop)]], [['waveBreadth', 'waveBoth', 'waveRest'], [line(0.05), line(aTop)]], [['waveBow'], [0, -hb / 2, hb / 2].map(z => Array.from({ length: 13 }, (_, i): Vec3 => [ox + (wave ? swell(wave, (i / 12) * aTop, z) : 0), (i / 12) * aTop, z]))]]
+  for (const [keys, paths] of edges) note(keys, 'aisle', ...paths)
 
   // ---- Floor ---------------------------------------------------------------------------------
   const fx = g.outer + g.outerWall / 2
