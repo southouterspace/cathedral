@@ -28,7 +28,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 
 - `src/model`: the design (lengths in pieds du roi, 0.3248 m), presets, saved files, and what the numbers have meant, each with a checked source.
 - `src/structure`: limit analysis of masonry. It searches for a line of thrust that stays inside the stone, in calm and in a storm. A margin of 1 is the edge of collapse.
-- `src/build`: turns a design into stone. Everything is generated; there are no imported models.
+- `src/build`: turns a design into stone. Everything is generated except the scanned sculptures listed in `src/model/masters.ts`.
 - `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
 - `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
 - `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/guide` leads a newcomer from the first idea to a finished organ, on the shared layout in `src/guide`. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).

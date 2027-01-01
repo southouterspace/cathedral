@@ -6,6 +6,7 @@ The saints in `public/statues` are carved by script. Each figure is written in t
 - `saints.mjs` is the list of figures, one entry each.
 - `letters.mjs` cuts the names on the plinths.
 - `build.mjs` carves a figure, bakes the light in its hollows, and writes three levels of detail.
+- `scan.mjs` turns a scan of a real sculpture (a binary STL) into the same kind of file, in `public/statues/masters`. It does not need Bob.
 - `look.mjs` and `shots.sh` make quick pictures while carving. They need `ffmpeg`.
 - `preview.html` shows finished files with the app's own materials. It is not part of the published site.
 
@@ -26,3 +27,11 @@ To look at the result, run `npx vite` in the repository root and open
 `src/model/statues.ts` lists who each figure is, where it belongs, its paint, and the source for everything it carries.
 `loadStatue(id)` in `src/view/statues.ts` gives the near, middle and far geometry. `statueMaterial(finish, { age, paint })` in `src/view/statueMaterials.ts` gives the surface.
 Figures face +z and stand on y = 0. They are about 2.2 m tall with the plinth.
+
+## Scans of real sculptures
+
+`src/model/masters.ts` lists each one with its sculptor, its true size, where the scan came from and its licence. Only take scans that may be published, of works that are out of copyright.
+
+    node scan.mjs pieta KAS115.stl height=1.76 up=y
+
+Load one with `loadStatue('masters/pieta')`. They are true to size and not 2.2 m tall, so do not scale them by `STATUE_HEIGHT`. They are all one stone, so give them a bare finish: marble, limestone, alabaster, bronze or oak.

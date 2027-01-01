@@ -81,7 +81,7 @@ function compact(m) {
   return { pos: pick(m.pos, 3), nor: pick(m.nor, 3), reg: pick(m.reg, 1), care: pick(m.care, 1), idx: new Uint32Array(idx) }
 }
 
-function simplify(m, triangles) {
+export function simplify(m, triangles) {
   if (m.idx.length <= triangles * 3) return m
   // Region edges on the face stay sharp because the region counts as an attribute with a heavy weight.
   const n = m.reg.length, attr = new Float32Array(n * 4)
@@ -94,9 +94,9 @@ function simplify(m, triangles) {
 }
 
 const dome = N => Array.from({ length: N }, (_, i) => { const u = (i + 0.5) / N, p = i * 2.399963, r = Math.sqrt(u); return new Vector3(r * Math.cos(p), r * Math.sin(p), Math.sqrt(1 - u)) })
-const bvhOf = m => new MeshBVH(new BufferGeometry().setAttribute('position', new BufferAttribute(m.pos, 3)).setIndex(new BufferAttribute(m.idx.slice(), 1)))
+export const bvhOf = m => new MeshBVH(new BufferGeometry().setAttribute('position', new BufferAttribute(m.pos, 3)).setIndex(new BufferAttribute(m.idx.slice(), 1)))
 /** Share of the sky each vertex sees: near (hollows of the carving) and far (under the chin, behind the arms). */
-function shade(m, bvh, near = 0.07, N = 48) {
+export function shade(m, bvh, near = 0.07, N = 48) {
   const rays = dome(N), n = m.reg.length, out = new Uint8Array(n * 2), ray = new Ray(), nv = new Vector3(), t = new Vector3(), b = new Vector3(), q = new Vector3()
   for (let i = 0; i < n; i++) {
     nv.fromArray(m.nor, i * 3).normalize(); t.set(Math.abs(nv.y) > 0.9 ? 1 : 0, Math.abs(nv.y) > 0.9 ? 0 : 1, 0).cross(nv).normalize(); b.crossVectors(nv, t)
@@ -124,7 +124,7 @@ function hollow(m) {
   return compact({ ...m, idx })
 }
 
-function writeGlb(file, lods) {
+export function writeGlb(file, lods) {
   const json = { asset: { version: '2.0', generator: 'cathedral tools/statues with Bob' }, extensionsUsed: ['KHR_mesh_quantization', 'EXT_meshopt_compression'], extensionsRequired: ['KHR_mesh_quantization', 'EXT_meshopt_compression'], scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], accessors: [], bufferViews: [], buffers: [] }
   const chunks = []; let size = 0, raw = 0
   const view = (data, count, stride, mode, target) => {
@@ -173,7 +173,8 @@ async function carve(id) {
 }
 
 const args = process.argv.slice(2)
-if (args[0] === '--one') await carve(args[1])
+if (process.argv[1] !== fileURLToPath(import.meta.url)) { /* read by scan.mjs for its tools */ }
+else if (args[0] === '--one') await carve(args[1])
 else {
   const todo = [...(args.length ? args : IDS)]
   const lines = [], self = fileURLToPath(import.meta.url)
