@@ -1,11 +1,4 @@
-import { DialRoot } from 'dialkit'
 import 'dialkit/styles.css'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
-import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
-import { Switch } from '@ui-sdk/react/switch'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analyseBelfry } from '../belfry/analyse'
 import { BELFRY_DEFAULT, type BelfryDesign } from '../belfry/design'
@@ -43,13 +36,14 @@ import { isDrawing, Viewer, type Face, type View } from '../view/viewer'
 import { Hand, latest } from '../work/client'
 import { partOf, periodOf, sectionOf, SECTIONS, sectionFor, showsControl, showsSection, type Section } from './controls'
 import { Alone, aloneDef, concerns, Standing } from './Alone'
-import { Dials, metres, SunDials } from './Dials'
+import { metres, SunDials } from './Dials'
+import { Button, Dials, DialSheet, Disclosure, Facts, Hint, IconButton, Menu, Modal, NumberField, Panel, Pick, Popover, quiet, Segmented, Status, SwitchRow } from './kit'
 import type { Sound } from '../sound'
 import { Models } from './Models'
 import { Within } from './Within'
 import { SaintsPanel } from './Saints'
 import { WalkBar } from './WalkBar'
-import { Meanings } from './Meanings'
+import { hasMeaning, Meanings } from './Meanings'
 
 const MosaicSide = lazy(() => import('./MosaicSide')), OrganPanel = lazy(() => import('../organ/OrganPanel').then(m => ({ default: m.OrganPanel })))
 const VIEWS: { id: View; name: string }[] = [
@@ -63,6 +57,8 @@ const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer',
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
 /** What was mended in a crypt or a niche, in words. */
 const mendedChapels = (a: ChapelsDesign, b: ChapelsDesign) => [a.footings !== b.footings && 'Footings beside the crypt: taken down to its floor', a.column !== b.column && `Columns of the crypt: ${Math.round(a.column * 100)} to ${Math.round(b.column * 100)} cm`, a.depth !== b.depth && `Niches: depth ${a.depth.toFixed(2)} to ${b.depth.toFixed(2)} m`].filter(Boolean).join('. ')
+const DRAWING = 'Press for the middle and draw outwards. It settles on the lines of the church.', HOLDING = 'Drag any gold line onto your figure and it will hold there.', EDGE = 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.'
+const RULE = { quadratum: 'as high as the church is wide', triangulum: 'the height of an equilateral triangle on the full width' } as const
 const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
 
 /** Letting go of the figure keeps the height it gave, so that nothing jumps. */
@@ -249,93 +245,81 @@ export default function App() {
     if (got) { replace(got.design); take(got); setNotice(`Opened ${got.name}`) } else setNotice('That file is not a saved design.')
   }
 
+  const starts = <Pick label="Start from" className="churches" placeholder="Your own design" value={preset?.id ?? null} options={PRESETS.map(p => ({ value: p.id, label: p.name, note: p.note, image: `/churches/begin-${p.id}.jpg` }))} onChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.anew() } }} />
+  const scopes = flag('church') && <Segmented label="How much to build" value={scope} options={[{ value: 'church', label: 'Whole church' }, { value: 'bay', label: 'Bays alone' }]} onChange={v => { if (fallen) rebuild(); setScope(v); if (v === 'bay' && SECTIONS.find(s => s.id === section)?.church) setSection('bay') }} />
+  const compass = draws && <div className="compass" role="group" aria-label="Draw your own figure">{KINDS.map(k => <IconButton key={k.id} icon={k.id} label={`Draw a ${k.name.toLowerCase()}`} aria-pressed={tool === k.id} onClick={() => setTool(t => (t === k.id ? null : k.id))} />)}
+    {drawn.length > 0 && <><Button onClick={() => redraw(drawn.slice(0, -1))}>Undo</Button><Button onClick={() => redraw([])}>Clear</Button></>}
+    {!quiet && (tool ? <p className="fact">{DRAWING}</p> : drawn.length > 0 && <p className="fact">{HOLDING}</p>)}{quiet && <Hint about="drawing your own figure">{DRAWING} {HOLDING}</Hint>}</div>
+  const showing = <>
+    <SwitchRow label="Governing geometry" checked={overlays.geometry} onChange={geometry => setOverlays(o => ({ ...o, geometry }))} />{!quiet && compass}
+    <SwitchRow label="Lines of thrust" checked={overlays.forces} onChange={forces => setOverlays(o => ({ ...o, forces }))} />
+    {isHidden(design) && (view === 'section' || view === 'wire') && <SwitchRow label="What stands inside the stone" checked={overlays.within} onChange={within => setOverlays(o => ({ ...o, within }))} />}
+  </>
+  const filing = [
+    { id: 'keep', label: 'Save version', act: keep }, { id: 'compare', label: `Compare${quiet ? ' versions' : ''}${versions.length ? ` (${versions.length})` : ''}`, disabled: !versions.length, act: () => setComparing(true) },
+    { id: 'save', label: 'Save file', act: () => download(scope !== 'bay' ? 'cathedral.json' : 'cathedral-bay.json', toFile(scope !== 'bay' ? 'Cathedral' : 'Cathedral bay', design, extras)) }, { id: 'open', label: 'Open file', act: () => file.current?.click() },
+  ]
+  const sides = FACES[view] && <Segmented label="Which side" value={faces[view]!} options={FACES[view]!.map(f => ({ value: f.id, label: f.name }))} onChange={f => setFaces(x => ({ ...x, [view]: f }))} />
+  const flatView = isDrawing(view) || view === 'wire', fix = <Button variant="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</Button>
+  const reshape = (p: Partial<BayDesign>) => { shapeOne(p); setRevision(r => r + 1) }
+
   return (
     <div className="app" data-view={view} data-locked={locked}>
       <div className="stage" ref={host} />
       {ready === 'nogpu' && <div className="hush"><p>This needs a browser with WebGPU. On a Mac, use a current Chrome, Edge or Safari.</p></div>}
 
       <header className="bar">
-        <h1>Cathedral</h1>
-        <SegmentedControl value={view} onValueChange={v => v && setView(v as View)} aria-label="View">
-          <SegmentedControlIndicator />
-          {VIEWS.map(v => <SegmentedControlItem key={v.id} value={v.id}>{v.name}</SegmentedControlItem>)}
-        </SegmentedControl>
+        {quiet ? <div className="crumbs"><h1>Cathedral</h1><span aria-hidden>/</span>{starts}</div> : <h1>Cathedral</h1>}
+        <Segmented label="View" value={view} options={VIEWS.map(v => ({ value: v.id, label: v.name }))} onChange={setView} />
         <div className="row">
-          <button onClick={() => setRendering(true)} disabled={ready !== 'yes' || isDrawing(view) || view === 'wire' || fallen} title={isDrawing(view) || view === 'wire' ? 'Switch to Model or Walk to render' : undefined}>Render</button>
-          <button className="primary" onClick={test} disabled={ready !== 'yes' || fallen}>Test</button>
+          {quiet && <><Popover label="Show">{scopes}{showing}</Popover><Menu label="File" items={filing} /></>}
+          <Button onClick={() => setRendering(true)} disabled={ready !== 'yes' || flatView || fallen} title={flatView ? 'Switch to Model or Walk to render' : undefined}>Render</Button>
+          <Button variant="primary" onClick={test} disabled={ready !== 'yes' || fallen}>Test</Button>
         </div>
       </header>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
 
-      {FACES[view] && <div className="faces"><SegmentedControl value={faces[view]!} onValueChange={f => f && setFaces(x => ({ ...x, [view]: f as Face }))} aria-label="Which side">
-        <SegmentedControlIndicator />
-        {FACES[view]!.map(f => <SegmentedControlItem key={f.id} value={f.id}>{f.name}</SegmentedControlItem>)}
-      </SegmentedControl></div>}
+      {(sides || (quiet && compass)) && <div className="faces">{sides}{quiet && compass}</div>}
 
       <aside className="panel left">
-        {flag('church') && <SegmentedControl value={scope} onValueChange={v => { if (!v) return; if (fallen) rebuild(); setScope(v as Scope); if (v === 'bay' && SECTIONS.find(s => s.id === section)?.church) setSection('bay') }} aria-label="How much to build">
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="church">Whole church</SegmentedControlItem><SegmentedControlItem value="bay">Bays alone</SegmentedControlItem>
-        </SegmentedControl>}
-        <Field>
-          <FieldLabel>Start from</FieldLabel>
-          <Select items={PRESETS.map(p => ({ value: p.id, label: p.name }))} value={preset?.id ?? null} onValueChange={id => { const p = PRESETS.find(x => x.id === id); if (p) { replace(p.design); viewer.current?.anew() } }}>
-            <SelectTrigger><SelectValue placeholder="Your own design" /><span aria-hidden>▾</span></SelectTrigger>
-            <SelectContent className="churches">{PRESETS.map(p => <SelectItem key={p.id} value={p.id}><img src={`/churches/begin-${p.id}.jpg`} alt="" width={86} height={70} loading="lazy" /><b>{p.name}</b><small>{p.note}</small></SelectItem>)}</SelectContent>
-          </Select>
-        </Field>
+        {!quiet && <>{scopes}<div><span className="k-label">Start from</span>{starts}</div></>}
         <nav aria-label="Parts" onPointerLeave={unpoint}>
           {SECTIONS.filter(s => (!s.church || scope === 'church') && (s.id !== 'belfry' || flag('belfry')) && (s.id !== 'mosaic' || flag('mosaic')) && (s.id !== 'organ' || flag('organ')) && (s.id !== 'heights' || high) && (s.id !== 'chapels' || fitted) && (s.id !== 'land' || shaping) && (s.id !== 'within' || flag('modern'))).map((s, i, list) => {
             const mine: { safety: number; status: keyof typeof WORD }[] = s.id === 'belfry' ? hung?.checks ?? [] : analysis.checks.filter(c => CHECK_SECTION[c.part] === s.id), worst = mine.reduce<(typeof mine)[number] | undefined>((a, c) => (!a || c.safety < a.safety ? c : a), undefined)
             return <Fragment key={s.id}>{s.group !== list[i - 1]?.group && <h3>{s.group}</h3>}<button aria-current={s.id === section} onPointerEnter={() => hint(s.id, showsSection(s.id))} onFocus={e => { if (e.target.matches(':focus-visible')) hint(s.id, showsSection(s.id)) }} onBlur={unpoint} onClick={() => setSection(s.id)}><span>{s.name}</span>{worst && <i data-status={worst.status} title={`${WORD[worst.status]}, margin ${margin(worst.safety)}`}>{margin(worst.safety)}</i>}</button></Fragment>
           })}
         </nav>
-        <div className="switches">
-          <label><Switch checked={overlays.geometry} onCheckedChange={geometry => setOverlays(o => ({ ...o, geometry }))} />Governing geometry</label>
-          {draws && <div className="compass" role="group" aria-label="Draw your own figure">{KINDS.map(k => <button key={k.id} aria-pressed={tool === k.id} title={`Draw a ${k.name.toLowerCase()}`} aria-label={`Draw a ${k.name.toLowerCase()}`} onClick={() => setTool(t => (t === k.id ? null : k.id))}><svg viewBox="0 0 20 20" aria-hidden>{k.id === 'circle' ? <circle cx="10" cy="10" r="7" /> : k.id === 'square' ? <rect x="3.5" y="3.5" width="13" height="13" /> : <path d="M10 3 17.5 16.5h-15z" />}</svg></button>)}
-            {drawn.length > 0 && <><button onClick={() => redraw(drawn.slice(0, -1))}>Undo</button><button onClick={() => redraw([])}>Clear</button></>}
-            {tool ? <p className="fact">Press for the middle and draw outwards. It settles on the lines of the church.</p> : drawn.length > 0 && <p className="fact">Drag any gold line onto your figure and it will hold there.</p>}</div>}
-          <label><Switch checked={overlays.forces} onCheckedChange={forces => setOverlays(o => ({ ...o, forces }))} />Lines of thrust</label>
-          {isHidden(design) && (view === 'section' || view === 'wire') && <label><Switch checked={overlays.within} onCheckedChange={within => setOverlays(o => ({ ...o, within }))} />What stands inside the stone</label>}
-        </div>
-        <div className="files">
-          <button onClick={keep}>Save version</button>
-          <button onClick={() => setComparing(true)} disabled={!versions.length}>Compare{versions.length ? ` (${versions.length})` : ''}</button>
-          <button onClick={() => download(scope !== 'bay' ? 'cathedral.json' : 'cathedral-bay.json', toFile(scope !== 'bay' ? 'Cathedral' : 'Cathedral bay', design, extras))}>Save file</button>
-          <button onClick={() => file.current?.click()}>Open file</button>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
-        </div>
+        {!quiet && <><div className="switches">{showing}</div><div className="files">{filing.map(f => <Button key={f.id} disabled={f.disabled} onClick={f.act}>{f.label}</Button>)}</div></>}
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'land' ? <LandPanel value={land} design={built} hold={hold} using={digging} brushes={brushes} onChange={dig} onHold={setHold} onUse={on => { setUsing(on); if (on && view !== 'model') setView('model') }} undo={ground.undo} redo={ground.redo} revision={ground.revision + revision} onSoil={() => setSection('ground')} /> : section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} checks={scope === 'church' ? analysis.checks.filter(c => CHECK_SECTION[c.part] === 'chapels') : []} onChange={f => { setChapels(f); setVerdict(null) }} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={whole} towersFor={towersFor} judge={steadies} onChange={reshapeTowers} onPreview={tryTowers} onSee={where => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekBelfry(where)) }} onRing={on => viewer.current?.swing(on)} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
-        <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
+        {section === 'land' ? <LandPanel value={land} design={built} hold={hold} using={digging} brushes={brushes} onChange={dig} onHold={setHold} onUse={on => { setUsing(on); if (on && view !== 'model') setView('model') }} undo={ground.undo} redo={ground.redo} revision={ground.revision + revision} onSoil={() => setSection('ground')} /> : section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} checks={scope === 'church' ? analysis.checks.filter(c => CHECK_SECTION[c.part] === 'chapels') : []} onChange={f => { setChapels(f); setVerdict(null) }} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={whole} towersFor={towersFor} judge={steadies} onChange={reshapeTowers} onPreview={tryTowers} onSee={where => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekBelfry(where)) }} onRing={on => viewer.current?.swing(on)} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<Panel title="Organ"><p className="fact">Fetching the organ.</p></Panel>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<Panel title="Mosaic"><p className="fact">Fetching the mosaics.</p></Panel>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <Panel key={section} title={def.name} about={def.note} meaning={hasMeaning(def) && <Meanings key={`${section}${one ? one.place : ''}`} def={def} design={shaped} onChange={one ? reshape : replace} />}>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />
         {section === 'light'
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
           : <Dials key={`${section}-${revision}-${design.scheme === 'free'}-${one ? one.set + one.place : ''}`} section={def} design={shaped} onChange={one ? shapeOne : change} />}
-        <DialRoot mode="inline" theme="dark" productionEnabled />
+        <DialSheet />
         {section === 'light' && real && <p className="fact">{real.lat === undefined ? 'The sun follows the way the church is turned on its site.' : `The sun follows the site: latitude ${real.lat.toFixed(2)}°, with the altar at ${real.turn.toFixed(0)}° from north. The place above is not used.`}</p>}
-        {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
-        {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
+        {section === 'bay' && <><Facts items={[['Vault height', `${(dims.H / PIED).toFixed(0)} pieds, ${dims.H.toFixed(1)} m`]]} />
+          <div className="fact">{quiet ? <>Drag any gold line to reshape it.<Hint about="the gold lines">{design.scheme === 'free' ? '' : `The vault is ${RULE[design.scheme]}. `}The storeys follow the lines. Hold Option to move freely, and press Esc to put a line back.</Hint></> : <>{design.scheme === 'free' ? '' : `The vault is ${RULE[design.scheme]}. `}Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.</>}{bent && <> <Button onClick={straighten}>Even out the lines</Button></>}</div></>}
         {section === 'within' && <Within design={design} scope={scope} belfry={flag('belfry') ? belfry : null} onChange={replace} onShow={() => setView('section')} />}
         {section === 'saints' && viewer.current && <SaintsPanel viewer={viewer.current} chosen={saint} onChoose={setSaint} design={design} onChange={change} />}
-        <Exact def={def} design={shaped} onChange={one ? p => { shapeOne(p); setRevision(r => r + 1) } : type} />
+        <Exact def={def} design={shaped} onChange={one ? reshape : type} />
         {scope === 'church' && !one && <Standing design={design} onOwn={own => replace({ own })} />}
-        <Meanings key={`${section}${one ? one.place : ''}`} def={def} design={shaped} onChange={one ? p => { shapeOne(p); setRevision(r => r + 1) } : replace} />
-        </>}
+        </Panel>}
       </aside>
 
       <footer className="verdict" data-status={verdict ? (verdict.fell ? 'fails' : verdict.analysis.status) : analysis.status}>
         {verdict ? <>
           <div><b>{verdict.fell ? `It fell. ${verdict.analysis.worst.label} gave way first.` : verdict.analysis.status === 'risk' ? 'It stands, but only just.' : 'It stands.'}</b><p>{verdict.fell || verdict.analysis.status === 'risk' ? `${verdict.analysis.worst.why} ${verdict.analysis.worst.fix}` : `Its own weight and a storm of ${design.wind} km/h pass safely to the ground. The least margin is ${margin(verdict.analysis.safety)}, in: ${verdict.analysis.worst.label.toLowerCase()}.`}</p></div>
-          <div className="row">{verdict.analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button></div>
+          <div className="row">{verdict.analysis.status !== 'stands' && fix}<Button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</Button></div>
         </> : mendedNow ? <>
-          <div><b><i data-status={analysis.status} />{mendedNow.sound ? `Fixed. Every part now stands, with a margin of ${margin(analysis.safety)}` : `Better, but not sound. ${analysis.worst.label}: margin ${margin(analysis.safety)}`}</b><p>{mendedNow.text ? `${mendedNow.text}.` : 'Nothing that keeps your proportions would help.'}{!mendedNow.sound && ` ${analysis.worst.fix}`}</p></div>
-          <div className="row"><button onClick={() => { replace(mendedNow.before); if (mendedNow.chapels) setChapels(mendedNow.chapels[0]) }}>Undo</button><button onClick={() => setMended(null)}>Keep</button></div>
+          <div><b><Status state={analysis.status} />{mendedNow.sound ? `Fixed. Every part now stands, with a margin of ${margin(analysis.safety)}` : `Better, but not sound. ${analysis.worst.label}: margin ${margin(analysis.safety)}`}</b><p>{mendedNow.text ? `${mendedNow.text}.` : 'Nothing that keeps your proportions would help.'}{!mendedNow.sound && ` ${analysis.worst.fix}`}</p></div>
+          <div className="row"><Button onClick={() => { replace(mendedNow.before); if (mendedNow.chapels) setChapels(mendedNow.chapels[0]) }}>Undo</Button><Button onClick={() => setMended(null)}>Keep</Button></div>
         </> : <>
-          <div><b><i data-status={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}</b><p>{analysis.status === 'stands' ? 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.' : `${analysis.worst.why} ${analysis.worst.fix}`}</p></div>
-          <div className="row">{analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button></div>
+          <div><b><Status state={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}{quiet && <Hint about="the margin">{EDGE}</Hint>}</b>{(!quiet || analysis.status !== 'stands') && <p>{analysis.status === 'stands' ? EDGE : `${analysis.worst.why} ${analysis.worst.fix}`}</p>}</div>
+          <div className="row">{analysis.status !== 'stands' && fix}<Button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</Button></div>
         </>}
       </footer>
 
@@ -365,21 +349,12 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
   const rows = def.controls.filter(c => c.kind !== 'choice')
   if (!rows.length) return null
   return (
-    <details className="exact">
-      <summary>Exact values, past the period’s range if you like</summary>
+    <Disclosure className="exact" label="Exact values" hint="Type any value, past what the period built if you like.">
       {rows.map(c => {
-        const v = design[c.key] as number, [least, most] = periodOf(c.key) ?? c.range, beyond = v < least || v > most
-        return (
-          <Field key={c.key}>
-            <NumberInput value={v} step={c.kind === 'count' ? 1 : 0.01} onValueCommit={n => { if (n !== null && n !== v) onChange({ [c.key]: clamp(c.key, n) }) }}>
-              <FieldLabel>{c.label}</FieldLabel>
-              <NumberInputGroup><NumberInputControl /></NumberInputGroup>
-              <span className="unit">{c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit ?? '' : ''}{beyond && <em title={`High Gothic work runs from ${least} to ${most}`}>beyond period</em>}</span>
-            </NumberInput>
-          </Field>
-        )
+        const v = design[c.key] as number, [least, most] = periodOf(c.key) ?? c.range
+        return <NumberField key={c.key} label={c.label} value={v} step={c.kind === 'count' ? 1 : 0.01} unit={c.kind === 'length' ? metres(v) : c.kind === 'number' ? c.unit : ''} beyond={v < least || v > most ? `High Gothic work runs from ${least} to ${most}` : undefined} onCommit={n => onChange({ [c.key]: clamp(c.key, n) })} />
       })}
-    </details>
+    </Disclosure>
   )
 }
 
@@ -388,11 +363,7 @@ function Compare({ judge, open, onOpen, design, versions, onLoad, onDelete, onRe
   const controls = SECTIONS.flatMap(s => s.controls), rows = controls.filter(c => new Set(cols.map(v => String(v.design[c.key]))).size > 1)
   const show = (v: BayDesign[keyof BayDesign], c: (typeof controls)[number]) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label : c.kind === 'length' ? `${v} (${metres(v as number)})` : String(v))
   return (
-    <Dialog open={open} onOpenChange={onOpen}>
-      <DialogBackdrop />
-      <DialogContent>
-        <DialogTitle>Versions</DialogTitle>
-        <DialogDescription>Only the choices that differ are listed. Lengths are in pieds, with metres beside them.</DialogDescription>
+    <Modal title="Versions" about="Only the choices that differ are listed. Lengths are in pieds, with metres beside them." open={open} onOpen={onOpen}>
         <div className="table"><table>
           <thead><tr><th />{cols.map(v => <th key={v.id}>{v.id === 'now' ? 'Now' : <input aria-label="Version name" value={v.name} onChange={e => onRename(v.id, e.target.value)} />}</th>)}</tr></thead>
           <tbody>
@@ -400,12 +371,10 @@ function Compare({ judge, open, onOpen, design, versions, onLoad, onDelete, onRe
             <tr><th>Weakest part</th>{cols.map(v => <td key={v.id}>{v.a.worst.label}</td>)}</tr>
             <tr><th>Vault height</th>{cols.map(v => <td key={v.id}>{v.g.H.toFixed(1)} m</td>)}</tr>
             {rows.filter(c => c.key !== 'vaultHeight').map(c => <tr key={c.key}><th>{SECTIONS.find(s => s.controls.includes(c))!.name}: {c.label.toLowerCase()}</th>{cols.map(v => <td key={v.id}>{show(v.design[c.key], c)}</td>)}</tr>)}
-            <tr><th />{cols.map(v => <td key={v.id}>{v.id !== 'now' && <><button onClick={() => onLoad(versions.find(x => x.id === v.id)!)}>Open</button> <button onClick={() => onDelete(v.id)}>Delete</button></>}</td>)}</tr>
+            <tr><th />{cols.map(v => <td key={v.id}>{v.id !== 'now' && <><Button onClick={() => onLoad(versions.find(x => x.id === v.id)!)}>Open</Button> <Button onClick={() => onDelete(v.id)}>Delete</Button></>}</td>)}</tr>
           </tbody>
         </table></div>
-        <DialogClose>Close</DialogClose>
-      </DialogContent>
-    </Dialog>
+    </Modal>
   )
 }
 
@@ -429,9 +398,9 @@ function RenderPanel({ viewer, onClose }: { viewer: Viewer; onClose: () => void 
     <div className="render" role="dialog" aria-label="Render">
       <div><b>{STAGE[state.stage]}</b><small>{state.stage === 'rendering' ? `${state.samples} of ${total} passes` : state.stage === 'failed' ? 'Try again, or a smaller window.' : ''}</small></div>
       <progress max={1} value={part} />
-      <SegmentedControl value={quality} onValueChange={v => v && setQuality(v)} aria-label="Quality"><SegmentedControlIndicator />{QUALITY.map(q => <SegmentedControlItem key={q.value} value={q.value}>{q.label}</SegmentedControlItem>)}</SegmentedControl>
-      <button className="primary" disabled={state.samples < 1 && state.stage !== 'done'} onClick={async () => { const b = await still.current?.png(); if (b) download('cathedral.png', b) }}>Save image</button>
-      <button onClick={onClose}>Back</button>
+      <Segmented label="Quality" value={quality} options={QUALITY} onChange={setQuality} />
+      <Button variant="primary" disabled={state.samples < 1 && state.stage !== 'done'} onClick={async () => { const b = await still.current?.png(); if (b) download('cathedral.png', b) }}>Save image</Button>
+      <Button onClick={onClose}>Back</Button>
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
 import { useEffect, useRef, useState } from 'react'
+import { Button, Chips, Facts, Modal, Notice, Slider } from '../ui/kit'
 import { openChart, surveyFile, type Chart } from './file'
 import type { Real } from './real'
 import { shadeChart, shadeWorld } from './relief'
@@ -31,16 +31,15 @@ export function RealPlace({ value, open, onOpen, onChange }: { value?: Real; ope
     setTimeout(() => { if (mine !== due.current) return; void (async () => { try { const r = value.credit.includes('your own file') ? fromChart(t) : await take({ name: value.name, lat: value.lat!, lon: value.lon!, turn: t }); if (mine === due.current) { setNote(''); onChange(r, 'turn') } } catch (e) { setNote(sorry(e)); setTurn(value.turn) } })() }, 160)
   }
   return <>
-    {value && <div className="turn real">
-      <b>{value.name}</b>
-      <p className="fact">{value.lat !== undefined ? `${Math.abs(value.lat).toFixed(4)}° ${value.lat < 0 ? 'S' : 'N'}, ${Math.abs(value.lon!).toFixed(4)}° ${value.lon! < 0 ? 'W' : 'E'}. ` : ''}The crossing stands on ground {value.base.toFixed(0)} m above the sea. {value.grain >= 15 ? `Heights were measured about ${value.grain} m apart here, so the ground is smoother than it is, and roofs and trees may have raised it.` : `Heights were measured about ${value.grain < 1.5 ? 1 : Math.round(value.grain)} m apart.`}</p>
-      <label className="bearing"><span>The altar points {WORDS[Math.round(turn / 45) % 8]}, {turn.toFixed(0)}°</span><input type="range" min={0} max={359} step={1} value={turn} disabled={!stays} onChange={e => point(Number(e.target.value))} /></label>
-      {!stays && <p className="fact">Open the file again to turn or move the church.</p>}
-      <button onClick={() => onOpen(true)}>Choose another spot</button>
-      {note && <p className="missing" role="status">{note}</p>}
+    {value && <div className="real">
+      <Facts items={[['Place', value.name], value.lat !== undefined && ['Crossing', `${Math.abs(value.lat).toFixed(4)}° ${value.lat < 0 ? 'S' : 'N'}, ${Math.abs(value.lon!).toFixed(4)}° ${value.lon! < 0 ? 'W' : 'E'}`], ['Above the sea', `${value.base.toFixed(0)} m`], ['Heights measured', `${value.grain < 1.5 ? 1 : Math.round(value.grain)} m apart`]]} />
+      {value.grain >= 15 && <p className="fact">The ground here is smoother than it is, and roofs and trees may have raised it.</p>}
+      {stays ? <Slider label="The altar points" show={`${WORDS[Math.round(turn / 45) % 8]}, ${turn.toFixed(0)}°`} min={0} max={359} step={1} value={turn} onChange={point} /> : <p className="fact">Open the file again to turn or move the church.</p>}
+      <Button onClick={() => onOpen(true)}>Choose another spot</Button>
+      {note && <Notice>{note}</Notice>}
       <p className="credit">{value.credit}</p>
     </div>}
-    <Dialog open={open} onOpenChange={onOpen}><DialogBackdrop /><DialogContent className="places">{open && <Seek value={value} turn={turn} onTake={r => { onChange(r); onOpen(false) }} />}</DialogContent></Dialog>
+    <Modal title="Build on real ground" about="Find a place, then press on the map where the crossing should stand. Drag to move and scroll to go closer." open={open} onOpen={onOpen}>{open && <Seek value={value} turn={turn} onTake={r => { onChange(r); onOpen(false) }} />}</Modal>
   </>
 }
 
@@ -53,16 +52,14 @@ function Seek({ value, turn, onTake }: { value?: Real; turn: number; onTake: (r:
   const search = async () => { if (!words.trim() || busy) return; setBusy(true); setNote(''); try { const l = await look(words); if (l.length === 1) go({ ...l[0], name: l[0].name.split(',')[0] }); else { setFound(l); if (!l.length) setNote('Nothing by that name was found.') } } catch (e) { console.error(e); setNote('The search could not be reached. You can type a latitude and longitude instead, such as 48.4478, 1.4878.') } finally { setBusy(false) } }
   const load = async (f?: File) => { if (!f) return; setBusy(true); setNote(''); try { const c = await openChart(f); setFile(c); setAt([0, 0]) } catch (e) { setNote(sorry(e)) } finally { setBusy(false) } }
   const build = async () => { setBusy(true); setNote(''); try { if (file) { const old = chart; chart = { c: file, e: at[0], n: at[1] }; try { onTake(fromChart(turn)) } catch (e) { chart = old; throw e } } else onTake(await take({ ...spot, turn })) } catch (e) { setNote(sorry(e)); setBusy(false) } }
-  return <>
-    <DialogTitle>Build on real ground</DialogTitle>
-    <DialogDescription>Find a place, then press on the map where the crossing should stand. Drag to move and scroll to go closer.</DialogDescription>
-    <form className="seek" onSubmit={e => { e.preventDefault(); void search() }}><input aria-label="Place, or latitude and longitude" placeholder="Town, address, or 48.4478, 1.4878" value={words} onChange={e => setWords(e.target.value)} /><button disabled={busy || !words.trim()}>Find</button><button type="button" disabled={busy} onClick={() => pick.current?.click()}>Open a GIS file</button><input ref={pick} type="file" accept=".tif,.tiff,.asc,.grd,.txt" hidden onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></form>
-    {found && found.length > 0 ? <ul className="found">{found.map(f => <li key={f.name + f.lat}><button onClick={() => go({ ...f, name: f.name.split(',')[0] })}>{f.name}</button></li>)}</ul> : <div className="begin">{PLACES.map(p => <button key={p.name} aria-pressed={!file && p.name === spot.name} onClick={() => go(p)}>{p.name}</button>)}</div>}
+  return <div className="places">
+    <form className="seek k-text" onSubmit={e => { e.preventDefault(); void search() }}><input aria-label="Place, or latitude and longitude" placeholder="Town, address, or 48.4478, 1.4878" value={words} onChange={e => setWords(e.target.value)} /><Button type="submit" disabled={busy || !words.trim()}>Find</Button><Button disabled={busy} onClick={() => pick.current?.click()}>Open a GIS file</Button><input ref={pick} type="file" accept=".tif,.tiff,.asc,.grd,.txt" hidden onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></form>
+    {found && found.length > 0 ? <ul className="found">{found.map(f => <li key={f.name + f.lat}><Button onClick={() => go({ ...f, name: f.name.split(',')[0] })}>{f.name}</Button></li>)}</ul> : <Chips label="Places to start from" value={file ? null : spot.name} options={PLACES.map(p => ({ value: p.name, label: p.name }))} onChange={n => go(PLACES.find(p => p.name === n)!)} />}
     {file ? <FileMap key={file.name} c={file} at={at} turn={turn} onSpot={setAt} /> : <WorldMap spot={spot} turn={turn} onSpot={(lat, lon) => setSpot(s => ({ name: s.name.startsWith('Near ') || /^-?\d/.test(s.name) ? s.name : `Near ${s.name}`, lat, lon }))} />}
-    <div className="foot"><span>{file ? `${file.name}, heights ${file.grain.toFixed(file.grain < 10 ? 1 : 0)} m apart` : `${spot.name}, ${spot.lat.toFixed(4)}, ${spot.lon.toFixed(4)}`}</span><DialogClose>Cancel</DialogClose><button className="primary" disabled={busy} onClick={() => void build()}>{busy ? 'Fetching' : 'Build here'}</button></div>
-    {note && <p className="missing" role="status">{note}</p>}
+    <div className="foot"><span>{file ? `${file.name}, heights ${file.grain.toFixed(file.grain < 10 ? 1 : 0)} m apart` : `${spot.name}, ${spot.lat.toFixed(4)}, ${spot.lon.toFixed(4)}`}</span><Button variant="primary" disabled={busy} onClick={() => void build()}>{busy ? 'Fetching' : 'Build here'}</Button></div>
+    {note && <Notice>{note}</Notice>}
     <p className="credit">{file ? 'Your file is read here in the browser and is not sent anywhere.' : <>Relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">Terrain Tiles</a> from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">many surveys</a>. Map and search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors. The words you search for are sent to OpenStreetMap.</>}</p>
-  </>
+  </div>
 }
 
 /** Dragging, pressing and scrolling, the same on both maps. */
@@ -96,12 +93,12 @@ function WorldMap({ spot, turn, onSpot }: { spot: Spot; turn: number; onSpot: (l
     let gone = false; const g = ready(ref.current!), draw = () => { if (gone) return; shadeWorld(g, W, H, eye, draw); const [x, y] = mercator(eye.lat, eye.lon, eye.z), [u, v] = mercator(spot.lat, spot.lon, eye.z); mark(g, u - x + W / 2, v - y + H / 2, turn, (256 * 2 ** eye.z) / (40075017 * Math.cos((spot.lat * Math.PI) / 180))) }
     draw(); return () => { gone = true }
   }, [eye, spot, turn, ref])
-  return <div className="map"><canvas ref={ref} {...on} aria-label="Map of the place" /><div className="near"><button aria-label="Closer" onClick={() => closer(1)}>+</button><button aria-label="Further" onClick={() => closer(-1)}>−</button></div></div>
+  return <div className="map"><canvas ref={ref} {...on} aria-label="Map of the place" /><div className="near"><Button aria-label="Closer" onClick={() => closer(1)}>+</Button><Button aria-label="Further" onClick={() => closer(-1)}>−</Button></div></div>
 }
 
 function FileMap({ c, at, turn, onSpot }: { c: Chart; at: [number, number]; turn: number; onSpot: (p: [number, number]) => void }) {
   const [eye, setEye] = useState({ e: 0, n: 0, k: Math.min(W / (2 * c.half[0]), H / (2 * c.half[1])) * 0.95 }), closer = (by: number, px = W / 2, py = H / 2) => setEye(q => { const k = Math.min(8, Math.max(0.0005, q.k * 2 ** by)), e = q.e + (px - W / 2) / q.k, n = q.n - (py - H / 2) / q.k; return { k, e: e - (px - W / 2) / k, n: n + (py - H / 2) / k } })
   const [ref, on] = useHands((dx, dy) => { const f = fit(ref.current); setEye(q => ({ ...q, e: q.e - (dx * f) / q.k, n: q.n + (dy * f) / q.k })) }, (px, py) => { const f = fit(ref.current); onSpot([eye.e + (px * f - W / 2) / eye.k, eye.n - (py * f - H / 2) / eye.k]) }, (by, x, y) => { const f = fit(ref.current); closer(by, x * f, y * f) })
   useEffect(() => { const g = ready(ref.current!); shadeChart(g, W, H, c, eye); mark(g, (at[0] - eye.e) * eye.k + W / 2, H / 2 - (at[1] - eye.n) * eye.k, turn, eye.k) }, [c, eye, at, turn, ref])
-  return <div className="map"><canvas ref={ref} {...on} aria-label="Map of your file" /><div className="near"><button aria-label="Closer" onClick={() => closer(1)}>+</button><button aria-label="Further" onClick={() => closer(-1)}>−</button></div></div>
+  return <div className="map"><canvas ref={ref} {...on} aria-label="Map of your file" /><div className="near"><Button aria-label="Closer" onClick={() => closer(1)}>+</Button><Button aria-label="Further" onClick={() => closer(-1)}>−</Button></div></div>
 }

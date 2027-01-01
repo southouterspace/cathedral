@@ -207,15 +207,17 @@ export class Sound {
   /**
    * Lets someone hear bells while choosing them, close by and without the echo. `one` strikes the first bell, `each` goes
    * through them, `peal` rings them together. Call it from a click: it wakes the sound if nothing has. A new hearing ends the last.
+   * `far` is how many metres off the listener stands. Air takes the high notes as it would. Loudness falls by half as
+   * many decibels as it would, so that a far bell can still be heard from a loudspeaker.
    */
-  previewBells(bells: Bell[], how: 'one' | 'peal' | 'each', open = 1): { stop: () => void } {
+  previewBells(bells: Bell[], how: 'one' | 'peal' | 'each', open = 1, far = 50): { stop: () => void } {
     this.endTrial()
     const trial = { over: false, gain: null as unknown as GainNode }, end = () => { if (this.trial === trial) this.endTrial(); else trial.over = true }
     void (async () => {
       this.trial = trial
       await this.wake(); if (trial.over || !this.ctx) return
-      const tone = this.ctx.createBiquadFilter(); trial.gain = this.ctx.createGain(); trial.gain.gain.value = 0.9
-      tone.type = 'lowpass'; tone.Q.value = 0.5; tone.frequency.value = 2500 * (18000 / 2500) ** Math.min(1, Math.max(0, open)); trial.gain.connect(tone); tone.connect(this.g.ceiling)
+      const tone = this.ctx.createBiquadFilter(); trial.gain = this.ctx.createGain(); trial.gain.gain.value = 0.9 * Math.sqrt(50 / Math.max(50, far))
+      tone.type = 'lowpass'; tone.Q.value = 0.5; tone.frequency.value = Math.min(2500 * (18000 / 2500) ** Math.min(1, Math.max(0, open)), far > 60 ? 800 * (2000 / far) ** 0.6 : 18000); trial.gain.connect(tone); tone.connect(this.g.ceiling)
       const tape = await this.tape('bells'), from = this.ctx.currentTime + 0.06; let last = 0
       for (const s of sample(bells, how, chance(bells.length + 7))) { if (!(await this.until(from + s.at - 0.6, trial))) return; this.strike(tape, bells[s.bell], s.hit, from + s.at, trial.gain); last = s.at }
       if (await this.until(from + last + 9, trial)) end()

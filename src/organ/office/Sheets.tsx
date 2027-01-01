@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import { STYLES, type OrganDesign } from '../design'
+import { calledOf, type OrganDesign } from '../design'
 import { Front } from '../Drawing'
 import type { Inside } from '../inside'
 import type { OrganLayout } from '../layout'
@@ -15,7 +15,7 @@ function Dim({ a, b, side, label }: { a: [number, number]; b: [number, number]; 
 function Sheet({ x, y, w, h, title, o, children }: { x: number; y: number; w: number; h: number; title: string; o: OrganDesign; children: ReactNode }) {
   const tight = w < 12.2, H = h + (tight ? 1.4 : 0.95)
   return <svg xmlns="http://www.w3.org/2000/svg" className="sheet" viewBox={`${x} ${y} ${w} ${H}`} width={`${(w * 20).toFixed(0)}mm`} height={`${(H * 20).toFixed(0)}mm`} role="img" aria-label={title}><style>{INK}</style><rect x={x} y={y} width={w} height={H} fill="#f1e9d6" />{children}
-    <g transform={`translate(${x + 0.3} ${y + h + 0.3})`}><text className="big" y=".2">{title}</text><text y=".47">Organ {STYLES[o.style].place}. Scale 1:50 when printed at full size.</text><g transform={`translate(${tight ? 0.1 : w - 5.9} ${tight ? 0.72 : 0.2})`}>{[0, 1, 2, 3, 4].map(i => <rect key={i} x={i} y="0" width="1" height=".09" style={{ fill: i % 2 ? '#f8f5ec' : '#33261a', stroke: '#33261a', strokeWidth: '.8px' }} />)}{[0, 1, 2, 3, 4, 5].map(i => <text key={i} className="small mid" x={i} y=".28">{i}{i === 5 ? ' m' : ''}</text>)}</g></g>
+    <g transform={`translate(${x + 0.3} ${y + h + 0.3})`}><text className="big" y=".2">{title}</text><text y=".47">Organ {calledOf(o)}. Scale 1:50 when printed at full size.</text><g transform={`translate(${tight ? 0.1 : w - 5.9} ${tight ? 0.72 : 0.2})`}>{[0, 1, 2, 3, 4].map(i => <rect key={i} x={i} y="0" width="1" height=".09" style={{ fill: i % 2 ? '#f8f5ec' : '#33261a', stroke: '#33261a', strokeWidth: '.8px' }} />)}{[0, 1, 2, 3, 4, 5].map(i => <text key={i} className="small mid" x={i} y=".28">{i}{i === 5 ? ' m' : ''}</text>)}</g></g>
   </svg>
 }
 

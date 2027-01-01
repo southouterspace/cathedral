@@ -5,6 +5,7 @@ import type { P2 } from '../build/mesh'
 import type { Analysis } from '../structure/analyse'
 import type { Section } from './controls'
 import { chosen, MODELS, type Model } from './begin'
+import { quiet, Status, Tile, Tiles } from './kit'
 
 const n = (v: number) => v.toFixed(2)
 const line = (p: P2[], closed = true) => `M${p.map(([x, y]) => `${n(x)} ${n(-y)}`).join('L')}${closed ? 'Z' : ''}`
@@ -39,9 +40,9 @@ export function Models({ section, design, now, judge, onChoose }: { section: Sec
   if (!list) return null
   const look = (m: Model) => setTried({ m, a: judge(m.patch) }), here = list.find(m => chosen(m, design)), m = tried?.m ?? here
   return <div className="models" onPointerLeave={() => setTried(null)}>
-    <div role="group" aria-label="Shapes to begin from">{list.map(x => <button key={x.name} aria-pressed={x === here} onPointerEnter={() => look(x)} onFocus={() => look(x)} onBlur={() => setTried(null)} onClick={() => { setTried(null); onChoose(x.patch) }}>
-      <svg viewBox="-22 -22 44 44" aria-hidden="true"><Picture section={section} d={{ ...design, ...x.patch }} /></svg>{x.name}</button>)}</div>
-    <p className="fact">{m?.note ?? 'A shape of your own. Point at a picture to see what it would change.'}
+    <Tiles label="Shapes to begin from" columns={4}>{list.map(x => <Tile key={x.name} aria-pressed={x === here} onPointerEnter={() => look(x)} onFocus={() => look(x)} onBlur={() => setTried(null)} onClick={() => { setTried(null); onChoose(x.patch) }}
+      picture={<svg viewBox="-22 -22 44 44" aria-hidden="true"><Picture section={section} d={{ ...design, ...x.patch }} /></svg>}>{x.name}</Tile>)}</Tiles>
+    <p className="fact">{quiet && tried && tried.m !== here ? null : m?.note ?? 'A shape of your own. Point at a picture to see what it would change.'}
       {tried && tried.m !== here && <> <Difference now={now} then={tried.a} /></>}</p>
   </div>
 }
@@ -52,5 +53,5 @@ function Difference({ now, then }: { now: Analysis; then: Analysis }) {
   const most = moves.sort((a, b) => Math.abs(Math.log(b.c.safety / b.was)) - Math.abs(Math.log(a.c.safety / a.was)))[0]
   const pick = then.status !== 'stands' ? { c: then.worst, was: now.checks.find(o => o.label === then.worst.label)?.safety ?? then.safety } : most
   if (!pick || !(Math.abs(Math.log(pick.c.safety / pick.was)) > 0.01)) return <>It changes no margin that matters.</>
-  return <><i data-status={pick.c.status} />{pick.c.label}: margin {pick.was.toFixed(2)} now, {pick.c.safety.toFixed(2)} with this.</>
+  return <><Status state={pick.c.status} />{pick.c.label}: margin {pick.was.toFixed(2)} now, {pick.c.safety.toFixed(2)} with this.</>
 }

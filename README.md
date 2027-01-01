@@ -19,6 +19,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
+| `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 
 `?flags=bay` turns it on in that browser and is remembered. `?flags=` turns everything off.
@@ -30,8 +31,37 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/build`: turns a design into stone. Everything is generated; there are no imported models.
 - `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
 - `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
-- `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
+- `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/guide` leads a newcomer from the first idea to a finished organ, on the shared layout in `src/guide`. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
+- `src/ui/kit`: the shared parts, which dress DialKit and UI SDK once for every panel. See below.
+
+## Building a panel
+
+Build it from `src/ui/kit` and add no buttons, menus, fields or notes of its own. `kit.test.ts` fails when one is made by hand.
+
+| Need | Use |
+| --- | --- |
+| The frame, with its name, tools and page of meanings | `Panel` |
+| A named control | `Row` around `Segmented` (up to five short choices), `Pick` (more), `Chips` (many short ones) |
+| On or off | `SwitchRow` |
+| The sliders of a part | `Dials`, then one `DialSheet` in the panel |
+| One number | `NumberField` to type it, `Slider` to drag it |
+| Words | `TextField` |
+| Choices known by their look | `Tiles` and `Tile`, or `OptionCard` where each needs a line of words |
+| An action | `Button`, `IconButton`; `Menu` for several that are seldom used |
+| Figures | `Facts` |
+| Something wrong, and its cure | `Notice`, `Status` |
+| Details few need | `Disclosure` |
+| A window or a whole screen | `Modal`, `Screen`, `Popover` |
+| Scripture and the Fathers | `Quote`, in the panel's `meaning` |
+
+Rules that keep it quiet:
+
+1. Say what a control is, not how it works. Explanations go in `hint` or `about`, and wait behind an (i).
+2. Show a figure as a figure, in `Facts`, never in a sentence.
+3. What is well needs no mark. Only what is at risk or failing takes a colour and words.
+4. One primary button on a screen. Gold is for the governing lines and for Scripture.
+5. Say at once what the hand needs now: what the tool it holds does, and why something would fall.
 
 ## What the structural model is, and is not
 
