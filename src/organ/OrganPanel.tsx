@@ -22,6 +22,7 @@ import { fifthOff, TEMPERS, thirdOff, type TemperId } from './tuning'
 import type { Tell } from './worklet'
 
 const Office = lazy(() => import('./office/Office').then(m => ({ default: m.Office })))
+const Guide = lazy(() => import('./guide/Guide').then(m => ({ default: m.Guide })))
 type Tab = 'begin' | 'stops' | 'voice' | 'wind' | 'case'
 const TABS: { id: Tab; name: string }[] = [{ id: 'begin', name: 'Begin' }, { id: 'stops', name: 'Stops' }, { id: 'voice', name: 'Pipes' }, { id: 'wind', name: 'Wind' }, { id: 'case', name: 'Case' }]
 const WORD = { stands: 'Good', risk: 'Take care', fails: 'Will not do' } as const
@@ -59,8 +60,11 @@ export interface OrganPanelProps { value: OrganDesign | null; church: BayDesign;
 
 /** Everything about the organ: stops to draw, pipes to scale and voice, wind, pitch and case, all heard in the church as it stands. */
 export function OrganPanel({ value, church, onChange, sound, space, onSee }: OrganPanelProps) {
-  if (!value) return <section className="organ"><div className="lead"><h2>Organ</h2><p>This church has no organ. Begin with one that is on record, and change whatever you like.</p></div><Styles church={church} now={null} onPick={onChange} /></section>
-  return <Workshop value={value} church={church} onChange={onChange} sound={sound} space={space} onSee={onSee} />
+  const [guided, setGuided] = useState(false), [draft, setDraft] = useState(false), [round, setRound] = useState(0), [was, setWas] = useState<OrganDesign | null>(null)
+  const open = <button className="draft" onClick={() => setGuided(true)}><b>New to organs?</b><small>Hear how one works, then build yours step by step</small></button>
+  const guide = guided && <Suspense fallback={null}><Guide church={church} sound={sound} space={space} canSee={!!onSee} onClose={() => setGuided(false)} onTake={(o, then) => { setWas(value); onChange(o); setRound(r => r + 1); setGuided(false); setDraft(then === 'office'); if (then === 'see') onSee?.() }} /></Suspense>
+  if (!value) return <section className="organ"><div className="lead"><h2>Organ</h2></div>{open}{guide}<p>Or begin with one on record.</p><Styles church={church} now={null} onPick={onChange} /></section>
+  return <>{guide}<Workshop key={round} value={value} church={church} onChange={onChange} sound={sound} space={space} onSee={onSee} guide={open} draft={draft} was={was} /></>
 }
 
 function Styles({ church, now, onPick }: { church: BayDesign; now: StyleId | null; onPick: (o: OrganDesign) => void }) {
@@ -70,8 +74,8 @@ function Styles({ church, now, onPick }: { church: BayDesign; now: StyleId | nul
   </div> })}</div>
 }
 
-function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPanelProps & { value: OrganDesign }) {
-  const [tab, setTab] = useState<Tab>('begin'), [turn, setTurn] = useState(0), [past, setPast] = useState<OrganDesign[]>([]), [hand, setHand] = useState<DivisionId>('great')
+function Workshop({ value: o, church, onChange, sound, space, onSee, guide, draft, was }: OrganPanelProps & { was: OrganDesign | null; value: OrganDesign; guide: ReactNode; draft: boolean }) {
+  const [tab, setTab] = useState<Tab>('begin'), [turn, setTurn] = useState(0), [past, setPast] = useState<OrganDesign[]>(was ? [was] : []), [hand, setHand] = useState<DivisionId>('great')
   const [picked, setPicked] = useState(''), [note, setNote] = useState(48), [seat, setSeat] = useState<Seat>('nave'), [piece, setPiece] = useState(''), [own, setOwn] = useState(false), [playing, setPlaying] = useState(''), [fetched, setFetched] = useState(1), [trouble, setTrouble] = useState('')
   const [drawn, setDrawn] = useState<Drawn>(() => whole(o, 'plenum')), [box, setBox] = useState(1), [told, setTold] = useState<Tell | null>(null), [plugged, setPlugged] = useState<string[] | null>(null)
   const plan = useMemo(() => lay(church), [church]), later = useDeferredValue(o), look = useMemo(() => checkOrgan(later, church, plan), [later, church, plan]), l = look.layout
@@ -120,7 +124,7 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
     if (on) { if (playing) halt(); if (only) { setTrying(true); make()?.draw({ stops: only, couplers: [], tremble: [] }) } down(k, d); return }
     up(k, d); if (only && !downs.current.size) { setTrying(false); player.current?.draw(drawn) }
   }
-  const [drafting, setDrafting] = useState(false), ear = standAt(seat, l, plan), far = Math.hypot(l.spot.x - ear.x, l.spot.y - 1.65, l.spot.z - ear.z), air = useMemo(() => (drafting ? space() : null) ?? DEFAULT_SPACE, [drafting, church]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [drafting, setDrafting] = useState(draft), ear = standAt(seat, l, plan), far = Math.hypot(l.spot.x - ear.x, l.spot.y - 1.65, l.spot.z - ear.z), air = useMemo(() => (drafting ? space() : null) ?? DEFAULT_SPACE, [drafting, church]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setDrawn(d => ({ ...d, stops: d.stops.includes(id) ? d.stops.filter(s => s !== id) : [...d.stops, id] }))
   const bad = look.findings.filter(f => f.status !== 'stands'), fine = look.findings.filter(f => f.status === 'stands')
   const ready = !!sound
@@ -140,7 +144,8 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
       {current && <p>{current.by}, {current.year}. {current.text}</p>}
       {fetched < 1 && <p role="status">Fetching the pipes, {Math.round(fetched * 100)}%</p>}{trouble && <p role="alert">{trouble}</p>}
     </div>
-    <button className="draft" onClick={() => setDrafting(true)}><b>Open the drawing office</b><small>Scales, mixtures, tuning, wind, chests, drawings and pipe lists</small></button>
+    <div style={{ display: 'grid' }} onClickCapture={() => { if (playing) halt() }}>{guide}</div>
+    <button className="draft" onClick={() => { halt(); setDrafting(true) }}><b>Open the drawing office</b><small>Scales, mixtures, tuning, wind, chests, drawings and pipe lists</small></button>
     {drafting && <Suspense fallback={null}><Office o={o} l={l} look={look} picked={chosen ? `${chosen.d.id}/${chosen.s.id}` : ''} note={note} onPick={setPicked} onNote={setNote} edit={n => choose(n, { ...drawn, stops: drawn.stops.filter(id => n.divisions.some(d => d.stops.some(s => s.id === id))), couplers: drawn.couplers.filter(i => i < n.couplers.length) })} put={onChange} mark={() => setPast(p => [...p.slice(-19), o])}
       undo={past.length ? undo : undefined} lit={d => new Set((told?.keys ?? []).filter(k => k.startsWith(`${d}:`)).map(k => Number(k.split(':')[1])))} playing={!!playing} ready={ready && !!current} onPlay={() => (playing ? halt() : void hear('piece', p => p.play(current!, own)))} perform={acts => { void hear('try', p => p.perform(acts)) }} trouble={trouble}
       key_={office} space={air} seat={seat} setSeat={setSeat} far={far} drawn={drawn.stops} onClose={() => { halt(); setDrafting(false) }} /></Suspense>}
@@ -152,7 +157,7 @@ function Workshop({ value: o, church, onChange, sound, space, onSee }: OrganPane
 
     <SegmentedControl value={tab} onValueChange={v => v && setTab(v as Tab)} aria-label="Part of the organ"><SegmentedControlIndicator />{TABS.map(t => <SegmentedControlItem key={t.id} value={t.id}>{t.name}</SegmentedControlItem>)}</SegmentedControl>
 
-    {tab === 'begin' && <><p className="intro">Six organs that are on record. Each is fitted to this church, and every part of it can be changed. Where the sources are silent, pitch, wind and scales are our choice.</p><Styles church={church} now={o.style} onPick={begin} /></>}
+    {tab === 'begin' && <><p className="intro">Six organs that are on record. Each is fitted to this church, and every part of it can be changed. Where the sources are silent, pitch, wind and scales are our choice.</p><Styles church={church} now={o.named ? null : o.style} onPick={begin} /></>}
 
     {tab === 'stops' && <>
       <p className="intro">Click a stop to draw it, even while a piece is playing with your stops. Its name opens it under Pipes.</p>

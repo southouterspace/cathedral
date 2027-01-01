@@ -42,6 +42,8 @@ export interface OrganDesign {
   /** The organ it was begun from. */
   style: StyleId
   place: Place
+  /** What it is called in its papers, when it was not begun from an organ on record, and the words of its dedication. */
+  named?: string; words?: string
   /** Pitch of a′ in hertz, and how the notes are tempered. */
   a: number; temper: TemperId
   /** A tuning of one's own, which then stands in place of `temper`. */
@@ -171,6 +173,7 @@ export function mendOrgan(x: unknown): OrganDesign | null {
   const has = (id: unknown) => divisions.some(d => d.id === id), t = o.own, mine = t && Array.isArray(t.cents) && t.cents.length === 12 && t.cents.every(v => typeof v === 'number' && Number.isFinite(v)) ? { own: { name: String(t.name ?? 'My own').slice(0, 60), since: 0, about: String(t.about ?? '').slice(0, 200), cents: [...t.cents] } } : {}
   return {
     style, place: near(o.place, ['west', 'nest', 'choir'] as const, base.place), a: num('a', o.a, base.a), temper: near(o.temper, Object.keys(TEMPERS) as TemperId[], base.temper), wind: num('wind', o.wind, base.wind),
+    ...(typeof o.named === 'string' && o.named.trim() ? { named: o.named.slice(0, 80) } : {}), ...(typeof o.words === 'string' && o.words.trim() ? { words: o.words.slice(0, 160) } : {}),
     bellows: num('bellows', o.bellows, base.bellows), bellowsArea: num('bellowsArea', o.bellowsArea, base.bellowsArea), give: num('give', o.give, base.give), ...mine, ...(o.action === 'lever' ? { action: 'lever' as const } : {}), divisions,
     couplers: (Array.isArray(o.couplers) ? o.couplers : []).filter(q => q && has(q.on) && has(q.adds) && q.on !== q.adds).map(q => ({ on: q.on, adds: q.adds, ...(q.up ? { up: Math.max(-12, Math.min(12, Math.round(q.up))) } : {}) })),
     case: { towers: near(c.towers, [3, 5, 7] as const, base.case.towers), middle: near(c.middle, ['high', 'low'] as const, base.case.middle), front: num('front', c.front, base.case.front), crown: near(c.crown, ['pinnacles', 'pediment', 'lantern'] as const, base.case.crown), wings: typeof c.wings === 'boolean' ? c.wings : base.case.wings, gilding: num('gilding', c.gilding, base.case.gilding), carving: num('carving', c.carving, base.case.carving), back: typeof c.back === 'boolean' ? c.back : base.case.back, ...(typeof c.deep === 'number' && Number.isFinite(c.deep) ? { deep: clampOrgan('deep', c.deep) } : {}) },
@@ -181,4 +184,6 @@ export function mendOrgan(x: unknown): OrganDesign | null {
 export const pipesOf = (d: Division, s: Stop, key: number) => (key < Math.max(d.from, s.from ?? 0) || key > Math.min(d.to, s.to ?? 127) ? [] : ranksAt(s, key - C2))
 export const LOW = C2
 export const windOf = (o: OrganDesign, d: Division) => d.wind ?? o.wind
+/** How an organ is called, after the word “organ”. */
+export const calledOf = (o: OrganDesign) => o.named ?? STYLES[o.style].place
 export const temperOf = (o: OrganDesign): Temper => o.own ?? TEMPERS[o.temper]
