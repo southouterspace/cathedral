@@ -15,7 +15,7 @@ const grid = (x0: number, x1: number, z0: number, z1: number, step: number) => {
 }
 /** Where the figures are taken. The heights are those of the trade: 0.85 m for a book in the hand, 1.2 m for a seated face, 1.6 m for a standing one. */
 export function survey(s: Church): Plane[] {
-  const l = s.plan, g = l.g, zA = altarZ(l), R = g.D * 0.75, flat = (q: ReturnType<typeof grid>, up: number) => ({ ...q, at: q.at.map(([x, z]) => [x, footAt(s, x, z) + up, z] as [number, number, number]) }), UP: [number, number, number] = [0, 1, 0]
+  const l = s.plan, g = l.g, zA = altarZ(s), R = g.D * 0.75, flat = (q: ReturnType<typeof grid>, up: number) => ({ ...q, at: q.at.map(([x, z]) => [x, footAt(s, x, z) + up, z] as [number, number, number]) }), UP: [number, number, number] = [0, 1, 0]
   const nave = grid(-(g.a - R), g.a - R, l.corner, l.west - 0.8, 1.6), side = (k: number) => grid(...((k > 0 ? [g.a + R, g.outer - 0.9] : [-(g.outer - 0.9), -(g.a + R)]) as [number, number]), l.corner, l.west - g.L, 1.9), a = side(-1), b = side(1)
   const choir = l.choir > 1 ? [-1, 1].flatMap(k => Array.from({ length: 8 }, (_, i): [number, number, number] => { const x = k * (g.a - g.D * 0.72 - 1.9), z = -(l.corner + 0.9 + (i / 7) * Math.max(1, (l.choir - 1) * g.L - 1.8)); return [x, footAt(s, x, z) + 1.3, z] })) : []
   const vault = grid(-g.a * 0.85, g.a * 0.85, l.corner, l.corner + Math.max(1, l.nave - 1) * g.L, 1.95), face = grid(-l.towerOut, l.towerOut, 1, g.wallTop, 2.4), y = footAt(s, 0, zA)
@@ -32,10 +32,10 @@ export function survey(s: Church): Plane[] {
   ]
 }
 export function eyes(s: Church): Eye[] {
-  const l = s.plan, g = l.g, E: [number, number, number] = [0, 0.05, -1], y = footAt(s, 0, altarZ(l)), far = [0.15, 0.5, 0.85].map(f => l.corner + f * (l.west - l.corner))
+  const l = s.plan, g = l.g, E: [number, number, number] = [0, 0.05, -1], y = footAt(s, 0, altarZ(s)), far = [0.15, 0.5, 0.85].map(f => l.corner + f * (l.west - l.corner))
   const seat = (x: number, z: number): [number, number, number] => [x, footAt(s, x, z) + 1.2, z]
   return [
     ...far.flatMap((z, i) => [0.3, -0.55].map(u => ({ name: ['Front of the nave', 'Middle of the nave', 'Back of the nave'][i], at: seat(u * g.a, z), look: E }))),
-    { name: 'South aisle', at: seat(g.a + g.A / 2, far[1]), look: E }, { name: 'The priest at the altar', at: [0, y + 1.65, altarZ(l) + 1.1], look: [0, 0.02, 1] },
+    { name: 'South aisle', at: seat(g.a + g.A / 2, far[1]), look: E }, { name: 'The priest at the altar', at: [0, y + 1.65, altarZ(s) + 1.1], look: [0, 0.02, 1] },
   ]
 }

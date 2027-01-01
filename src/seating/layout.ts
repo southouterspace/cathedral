@@ -4,6 +4,7 @@ import { labyrinthAt } from '../build/surfaces'
 import { opensAt } from '../chapels/beside'
 import type { BayDesign } from '../model/params'
 import { piers, type Plan } from '../model/plan'
+import { platformOf } from '../sanctuary/place'
 import type { Kind, SeatingDesign } from './design'
 import { stallsOf } from './stalls'
 
@@ -44,7 +45,7 @@ const clearOf = (rounds: Round[], squares: Square[], x0: number, x1: number, z0:
 
 /** Whether the altar can be seen from a place on the floor, past the piers, the stone screen and the backs of the stalls. Heads are not counted. */
 export function sightOf(d: BayDesign, l: Plan) {
-  const g = l.g, zA = -l.east + g.a * 0.12, zS = -g.a - 0.1, gap = ((g.a - g.D * 0.45) / 7) * 0.78, screened = d.choirScreen === 'screen', stalls = stallsOf(d, l), round = piers(d, l)
+  const g = l.g, zA = altarOf(l, d), zS = -g.a - 0.1, gap = ((g.a - g.D * 0.45) / 7) * 0.78, screened = d.choirScreen === 'screen', stalls = stallsOf(d, l), round = piers(d, l)
   return (x: number, z: number) => {
     const at = (w: number) => x + ((0 - x) * (w - z)) / (zA - z), dx = -x, dz = zA - z, long = Math.hypot(dx, dz)
     if (screened && z > zS && Math.abs(at(zS)) > gap) return false
@@ -52,7 +53,7 @@ export function sightOf(d: BayDesign, l: Plan) {
     return round.every(([px, pz, r]) => { const t = ((px - x) * dx + (pz - z) * dz) / (long * long); return t <= 0 || t >= 1 || Math.hypot(x + dx * t - px, z + dz * t - pz) > r * 0.9 })
   }
 }
-export const altarOf = (l: Plan) => -l.east + l.g.a * 0.12
+export const altarOf = (l: Plan, d: BayDesign) => platformOf(d, l.east, l.g.a).z
 
 /** The doors through which people leave, with the clear width of each. */
 export function doorsOf(d: BayDesign, l: Plan): Door[] {
@@ -85,7 +86,7 @@ export function seat(s: SeatingDesign, d: BayDesign, l: Plan): Seats {
   return r
 }
 function place(s: SeatingDesign, d: BayDesign, l: Plan): Seats {
-  const g = l.g, sees = sightOf(d, l), zA = altarOf(l), lab = labyrinthAt(d, l), spots = greatSpots(d, l), wells: Square[] = (l.crypt?.wells ?? []).map(w => ({ x0: w.x0 - 0.9, x1: w.x1 + 0.9, z0: w.z0 - 0.9, z1: w.z1 + 0.9 }))
+  const g = l.g, sees = sightOf(d, l), zA = altarOf(l, d), lab = labyrinthAt(d, l), spots = greatSpots(d, l), wells: Square[] = (l.crypt?.wells ?? []).map(w => ({ x0: w.x0 - 0.9, x1: w.x1 + 0.9, z0: w.z0 - 0.9, z1: w.z1 + 0.9 }))
   const rounds: Round[] = [...piers(d, l).map(([x, z, r]): Round => [x, z, r + 0.4]), ...spots.map((p): Round => [p.x, p.z, p.form === 'altar' ? 2.4 : 1.5]), ...(lab.r && s.maze === 'clear' ? [[0, lab.z, lab.r + 0.6] as Round] : []), ...(l.nave > 3 ? [[g.a * 0.52, l.west - g.L * 0.62, 2.2] as Round] : [])]
   const seatAt = (x: number, z: number): Seat => ({ x, z, sees: sees(x, z), far: Math.hypot(x, z - zA) }), blocks: Block[] = []
   for (const b of bands(s, l, d)) {

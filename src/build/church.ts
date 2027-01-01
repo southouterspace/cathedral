@@ -20,6 +20,8 @@ import { ways } from '../heights/plan'
 import { keepsStraight, lopsided, mirrored, waveOf, type Wave } from '../wave/wave'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
+import { sanctuary } from '../sanctuary/build'
+import { platformOf } from '../sanctuary/place'
 import { clergy, furniture } from '../seating/build'
 import { seat } from '../seating/layout'
 import { sweepRib } from '../masonry/stones'
@@ -167,7 +169,8 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   // ---- Where the people and the clergy sit
   const sat = d.seating ? seat(d.seating, d, l) : null, chairs = sat ? make('clergy', [{ x: 0, z: 0, turn: 0, id: 'clergy' }], ({ p }) => clergy(d.seating!, sat, l, p, coarse)) : []
   if (sat) for (const f of furniture(d.seating!, sat, coarse)) make(f.name, f.at, f.work)
-  const fitted = chairs.length ? { ...furnished, steps: [...furnished.steps, ...chairs] } : furnished
+  const altar = d.sanctuary ? make('sanctuary', [{ x: 0, z: 0, turn: 0, id: 'sanctuary' }], sanctuary) : null
+  const fitted = { steps: [...furnished.steps, ...chairs, ...(altar?.steps ?? [])], lamps: [...(altar?.lamps ?? []), ...furnished.lamps], ...(altar ? { altar: platformOf(d, l.east, g.a).z } : {}) }
 
   const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248)
   const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }

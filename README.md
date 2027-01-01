@@ -24,6 +24,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
+| `sanctuary` | The altar and everything round it: steps, curtains or canopy, altarpiece, cross and candles, where the Sacrament is kept, relics, ambo, rail, floor, an altar for the people, and a guide for someone who is no liturgist (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `lighting` | Electric light within and without: uplights for the vaults, lanterns, altar and outside lights, in groups and scenes, with measured levels, glare and light lost to the sky (brings `church` and `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |

@@ -11,6 +11,9 @@ import { clamp } from '../model/store'
 import { numberSymbol, PARTS, SYMBOLS, symbolsOf, type SymbolPart } from '../model/symbols'
 import { judgeChurch } from '../structure/church'
 import { isHidden, making } from '../structure/core'
+import { checkSanctuary, later, stoneOf } from '../sanctuary/check'
+import { SANCTUARY_DEFAULT, schemeOf, SCHEMES, SPAN as ALTAR, type SanctuaryDesign, type Size } from '../sanctuary/design'
+import { arrange } from '../sanctuary/layout'
 import { checkSeats } from '../seating/check'
 import { SEATING_DEFAULT, SPAN as SEATS, type SeatingDesign } from '../seating/design'
 import { seat } from '../seating/layout'
@@ -131,6 +134,28 @@ export const seating = defineTool<Work, SeatingDesign>({
   facts: w => { const q = seated(w); return { holds: q.all, seats: q.seats, standing: q.standing, onTheStoneBench: q.ledge, wheelchairs: q.wheels, singersInTheChoir: q.stalls, clergy: q.clergy, seatsThatSeeTheAltar: q.sees, furthestSeatMetres: Math.round(q.furthest), seatsGivenUpForTheLabyrinth: q.maze } },
 })
 
+const long = (k: Size, label: string, about?: string): Measure<SanctuaryDesign> => ({ kind: 'number', label, period: [ALTAR[k][0], ALTAR[k][1]], ...(k === 'columns' || k === 'lamps' ? { whole: true } : { unit: 'm' }), ...(about ? { about } : {}) })
+const among = (label: string, ...options: [value: string, label: string][]): Measure<SanctuaryDesign> => ({ kind: 'choice', label, options: options.map(([value, label]) => ({ value, label })) })
+const laid = (w: Work) => { const d = built(w); return { d, q: arrange(w.sanctuary, d, lay(d)) } }
+export const sanctuary = defineTool<Work, SanctuaryDesign>({
+  name: 'sanctuary', title: 'The altar and everything round it', about: 'The altar, its steps, what honours it, where the Sacrament is kept, and what the ministers need. Lengths are metres. The number of steps and of candles is set with the tool church, as altarSteps and altarCandles.',
+  measures: createMeasures<SanctuaryDesign>({
+    form: among('Shape of the altar', ['block', 'Plain and solid'], ['arches', 'Solid, with saints under arches'], ['columns', 'A table on columns']), stone: among('Stone', ['limestone', 'Limestone'], ['marble', 'White marble'], ['dark', 'Dark marble']), front: among('Its front', ['bare', 'Bare stone'], ['cloth', 'A cloth of the day’s colour'], ['gold', 'A plate of beaten gold']),
+    colour: among('Colour of the day', ['white', 'White: Christmas, Easter, Our Lady'], ['red', 'Red: Pentecost, Apostles, martyrs'], ['green', 'Green: ordinary Sundays'], ['violet', 'Violet: Advent and Lent'], ['black', 'Black: the dead, Good Friday'], ['gold', 'Cloth of gold: the greatest feasts']),
+    wide: long('wide', 'Width'), deep: long('deep', 'Depth'), high: long('high', 'Height'), slab: long('slab', 'Thickness of the table'), columns: long('columns', 'Columns in front, where it stands on columns'), forward: long('forward', 'Distance west of the apse'),
+    before: long('before', 'Top step before the altar', 'At least 1.07, to kneel on.'), beside: long('beside', 'Top step at its ends'), back: long('back', 'Top step behind it'), tread: long('tread', 'Depth of a step'), rise: long('rise', 'Height of a step'),
+    over: among('Over the altar', ['none', 'Nothing'], ['curtains', 'Curtains between columns with angels'], ['ciborium', 'A stone canopy on four pillars']), overHigh: long('overHigh', 'Height of the columns, or of the canopy to its eaves'), behind: among('Behind the altar', ['none', 'Nothing, so that the apse is seen'], ['retable', 'A low retable of gilded arches'], ['winged', 'A painted altarpiece with wings, later than the period'], ['dossal', 'A hanging cloth']), backHigh: long('backHigh', 'Height of what is behind it'),
+    cross: among('The cross', ['altar', 'On the altar'], ['rod', 'On a rod behind it'], ['hung', 'Hung over it']), crossHigh: long('crossHigh', 'Height of the cross'), lights: among('The candles', ['altar', 'On the altar'], ['floor', 'On tall sticks beside it']), standards: { kind: 'choice', label: 'Two great candles at the foot of the steps', options: yes },
+    sacrament: among('Where the Blessed Sacrament is kept', ['hung', 'Above the altar in a dove, the way of the period'], ['tabernacle', 'In a tabernacle on the altar, later'], ['tower', 'In a tower of stone to the north, later'], ['chapel', 'In the chapel behind the apse']), towerHigh: long('towerHigh', 'Height of the tower'), lamps: long('lamps', 'Lamps before the Sacrament', 'An uneven number.'),
+    relics: among('The relics', ['sealed', 'Sealed in the stone'], ['seen', 'Seen under the table'], ['raised', 'In a shrine raised behind the altar']), credence: { kind: 'choice', label: 'Side table for the bread and wine', options: yes }, piscina: { kind: 'choice', label: 'Basin that drains into the ground', options: yes },
+    ambo: among('Ambo', ['none', 'None'], ['one', 'One, to the north'], ['two', 'One for the Gospel and one for the Epistle']), rail: among('Rail', ['none', 'None'], ['brass', 'Brass'], ['stone', 'Marble, where the people kneel, later than the period']), paving: among('Its floor', ['church', 'As the rest of the church'], ['tiles', 'Glazed tiles'], ['rounds', 'Rounds of coloured marble']),
+    lent: { kind: 'choice', label: 'The veil of Lent before the altar', options: yes }, people: { kind: 'choice', label: 'An altar for the people in the nave', options: yes },
+  }, SANCTUARY_DEFAULT), get: w => w.sanctuary, put: (w, s) => ({ ...w, sanctuary: s }),
+  models: SCHEMES.map(x => ({ id: x.id, name: x.name, about: `${x.note}${x.later ? ` ${x.later}` : ''} It asks for altarSteps ${x.church.altarSteps} and altarCandles ${x.church.altarCandles} in the tool church.`, patch: { ...x.design } })),
+  judge: w => { const { d, q } = laid(w); return checkSanctuary(w.sanctuary, q, d).map((f): Finding => ({ id: f.id, label: f.label, grade: f.state, why: f.say, ...(f.fix ? { fix: f.fix.label } : {}) })) },
+  facts: w => { const { d, q } = laid(w), s = stoneOf(w.sanctuary); return { follows: schemeOf(w.sanctuary, d.altarSteps, d.altarCandles)?.id ?? 'its own', tableOverTheNaveMetres: Number((q.up + q.table).toFixed(2)), floorBeforeTheStepsMetres: Number(q.floor.toFixed(2)), stoneTonnes: Number((s.all / 1000).toFixed(1)), laterThanThePeriod: later(w.sanctuary).join(' ') } },
+})
+
 export { begin, built, towersOf, type Work }
 /** Every tool on one church, what the whole already teaches, and how it is met on foot. */
-export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, tracery, story, seating], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }
+export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, tracery, story, seating, sanctuary], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }

@@ -1,5 +1,6 @@
 import { opensAt } from '../chapels/beside'
 import { numbered } from '../chapels/design'
+import { platformOf } from '../sanctuary/place'
 import { stallsOf } from '../seating/stalls'
 import * as THREE from 'three'
 import { crossBays, great } from './great'
@@ -33,7 +34,7 @@ function labyrinth(b: MeshBuilder, x: number, z: number, R: number) {
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.PI / 6, cx = x + Math.sin(a) * core * 0.6, cz = z + Math.cos(a) * core * 0.6; ribbon(b, circle(core * 0.33, 24, 0, cx, cz).map(p => [p[0], p[2]] as [number, number]).concat([[cx + core * 0.33, cz]]), line, y) }
 }
 
-export interface Fitted { steps: Step[]; lamps: Lamp[] }
+export interface Fitted { steps: Step[]; lamps: Lamp[]; /** Where the high altar stands along the church, once its sanctuary has been designed. */ altar?: number }
 
 /** Everything the liturgy needs: altar, rood, stalls, lights and floor. */
 export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
@@ -48,9 +49,11 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     steps.push({ x0: -g.a, x1: g.a, z0: -l.east, z1: c.front, y: c.raise }, { x0: -g.a, x1: g.a, z0: -l.east - g.a, z1: -l.east + 0.01, y: c.raise, r: l.apothem })
   }
 
-  const n = Math.round(d.altarSteps), rise = 0.17, tread = 0.42, zA = -l.east + g.a * 0.12, half = Math.min(3.1, g.a * 0.42)
+  const n = Math.round(d.altarSteps), rise = 0.17, tread = 0.42, zA = platformOf(d, l.east, g.a).z, half = Math.min(3.1, g.a * 0.42)
   aloft(() => {
-  // ---- High altar, raised on its steps, facing west down the whole church
+  // ---- High altar, unless a sanctuary has been designed, which is built by itself
+  if (!d.sanctuary) {
+  // High altar, raised on its steps, facing west down the whole church
   for (let i = 0; i < n; i++) {
     const o = (n - 1 - i) * tread, s = { x0: -half - o, x1: half + o, z0: zA - 1.5 - o * 0.5, z1: zA + 1.9 + o, y: (i + 1) * rise }
     p.get('fitting', coarse ? 'dressed' : 'marble').box([s.x0, i * rise, s.z0], [s.x1, s.y, s.z1], true); steps.push({ ...s, y: s.y + up })
@@ -93,6 +96,8 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
     for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2; p.get('fitting', 'iron').sweep([[Math.cos(a0) * 0.24, ly + 0.07, lz + Math.sin(a0) * 0.24], [0, ly + 1.5, lz]], [Math.sin(a0), 0, -Math.cos(a0)], [[-0.008, 0], [0, 0.01], [0.008, 0], [0, -0.01]], false) }
     p.get('fitting', 'iron').lathe([[0.012, ly + 1.45], [0.012, g.H - 0.4 - up]], 0, lz, 5)
     lamps.push({ x: 0, y: y + 2.4 + up, z: zA + 0.7, power: 1 }, { x: 0, y: ly + up, z: lz, power: 0.35 })
+  }
+
   }
 
   // ---- Choir stalls: two rows on each side, the back one under canopies
@@ -221,7 +226,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       // Interlaced circles of coloured stone before the altar, as laid at Westminster in 1268.
       const disc = (cx: number, cz: number, r: number, f: 'gold' | 'marble' | 'dark', yy: number) => { const b = p.get('floor', f), c = circle(r, 40, yy, cx, cz); for (let i = 0; i < 40; i++) b.quad([cx, yy, cz], c[(i + 1) % 40], c[i], [cx, yy, cz]) }
       const put = (cz: number, S: number) => { p.get('floor', 'marble').quad([-S, 0.005, cz + S], [S, 0.005, cz + S], [S, 0.005, cz - S], [-S, 0.005, cz - S]); for (const [a, b, r] of [[0, 0, 0.42], [0.62, 0.62, 0.27], [-0.62, 0.62, 0.27], [0.62, -0.62, 0.27], [-0.62, -0.62, 0.27]]) { disc(a * S, cz + b * S, r * S, 'gold', 0.007); disc(a * S, cz + b * S, r * S * 0.9, 'dark', 0.009); disc(a * S, cz + b * S, r * S * 0.62, 'gold', 0.011); disc(a * S, cz + b * S, r * S * 0.55, 'marble', 0.013); disc(a * S, cz + b * S, r * S * 0.26, 'dark', 0.015) } }
-      put(0, g.a * 0.5); aloft(() => put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26)))
+      put(0, g.a * 0.5); if (!d.sanctuary || d.sanctuary.paving === 'church') aloft(() => put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26)))
     }
     const lab = labyrinthAt(d, l)
     if (lab.r) labyrinth(dark, 0, lab.z, lab.r)

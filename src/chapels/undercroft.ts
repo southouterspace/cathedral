@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { walled, type Yard } from '../build/front'
 import type { MeshBuilder, P2, Vec3 } from '../build/mesh'
-import { shaft } from '../build/pieces'
+import { shaft, type Part } from '../build/pieces'
 import { archPoints, foil, opening, ribProfile } from '../build/shapes'
 import { face } from '../heights/cut'
 import { buildFlight } from '../heights/vice'
@@ -26,12 +26,12 @@ function block(b: MeshBuilder, r: number, y0: number, y1: number, x: number, z: 
   b.box([x - s, y0 + h * 0.42, z - s], [x + s, y1 - slab, z + s]); b.frustum([x, z], [s * 1.02, s * 1.02], y1 - slab, [s * 1.22, s * 1.22], y1)
 }
 /** A casket for relics in the shape of a small church, gilded, with a row of arches along it. Its length runs across. */
-function casket(y: Yard, x: number, v: number, z: number, long: number) {
-  const { p, coarse } = y, g = p.get('fitting', 'gold'), h = long * 0.36, d = long * 0.22, w = long / 2
+export function casket(y: Yard, x: number, v: number, z: number, long: number, part: Part = 'crypt') {
+  const { p, coarse } = y, g = p.get(part === 'crypt' ? 'fitting' : part, 'gold'), h = long * 0.36, d = long * 0.22, w = long / 2
   g.box([x - w - 0.05, v, z - d - 0.05], [x + w + 0.05, v + 0.07, z + d + 0.05]); g.box([x - w, v + 0.07, z - d], [x + w, v + h, z + d])
   for (const k of [1, -1]) { face(g, [[x - w - 0.04, v + h, z + k * (d + 0.03)], [x + w + 0.04, v + h, z + k * (d + 0.03)], [x + w + 0.04, v + h * 1.75, z], [x - w - 0.04, v + h * 1.75, z]], [0, 1, k]); face(g, [[x + k * w, v + h, z - d], [x + k * w, v + h, z + d], [x + k * w, v + h * 1.75, z], [x + k * w, v + h * 1.75, z]], [k, 0, 0]) }
   if (coarse) return
-  const n = 6, a = (2 * w) / n, blue = p.get('crypt', 'azure')
+  const n = 6, a = (2 * w) / n, blue = p.get(part, 'azure')
   for (const k of [1, -1]) for (let i = 0; i < n; i++) {
     const c = x - w + a * (i + 0.5), q = a * 0.34, arch: P2[] = [[c - q, v + 0.11], ...archPoints(q, q, v + h - q - 0.05, 5, c), [c + q, v + 0.11]]
     blue.slabZ(walled(arch, []), k > 0 ? z + d - 0.002 : z - d - 0.006, k > 0 ? z + d + 0.006 : z - d + 0.002)
