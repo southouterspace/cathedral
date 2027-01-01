@@ -7,12 +7,12 @@ import { analyse, type Analysis, type PartId } from './analyse'
 /** Every part is brought a little past the line between "at risk" and "stands". */
 const TARGET = 1.55
 
-interface Knob { key: keyof BayDesign; step: number; most: number; add?: number; dear: number; helps: PartId[] }
+export interface Knob { key: keyof BayDesign; step: number; most: number; add?: number; dear: number; helps: PartId[] }
 /**
  * What a master mason would reach for, and how dear each is. The figure, the storeys, the windows and the arches are
  * never touched: the design stays the player's, and only the thickness of things changes. `most` ends the period's range.
  */
-const KNOBS: Knob[] = [
+export const KNOBS: Knob[] = [
   { key: 'pierDiameter', step: 0.1, most: 8, dear: 1, helps: ['pier', 'ground', 'wall', 'crossing', 'tower'] },
   { key: 'wallThickness', step: 0.1, most: 8, dear: 1.2, helps: ['wall', 'pier'] },
   { key: 'crossingPier', step: 0.05, most: 2.2, dear: 0.4, helps: ['crossing', 'ground'] },

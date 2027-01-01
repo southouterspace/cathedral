@@ -1,0 +1,52 @@
+import * as THREE from 'three'
+import { build } from '../build/church'
+import { toneOf } from '../build/stone'
+import { derive, type BayDesign } from '../model/params'
+
+/** Ways to look at a church without a graphics card: enough to judge its shape, not its light or its glass. */
+export const SIGHTS = { west: 'From the south-west, outside', front: 'The west front, square on', side: 'The south side, square on', choir: 'From the south-east, behind the altar', nave: 'Standing in the nave, looking east', up: 'Standing at the crossing, looking up', section: 'Cut across the nave' } as const
+export type Sight = keyof typeof SIGHTS
+export interface Picture { w: number; h: number; /** Red, green and blue. */ rgb: Uint8Array }
+type V3 = [number, number, number]
+const TONE: Record<string, V3> = { limestone: [226, 214, 190], sandstone: [208, 176, 138], brick: [172, 104, 78], tufa: [214, 200, 172], oak: [122, 88, 58], lead: [124, 134, 142], paving: [186, 176, 158], gold: [214, 172, 74], dark: [70, 66, 62], bronze: [126, 98, 58] }
+
+export function see(d: BayDesign, sight: Sight, w = 720, h = 720): Picture {
+  const b = build(d, 'church', 5, true), g = derive(d), l = b.plan, top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248), mid = (l.west - l.far) / 2, long = l.length
+  const far = (from: V3, to: V3, wide: number): { eye: V3; to: V3; fov: number; near: number } => { const k = 2000; const n = Math.hypot(...from); return { eye: [to[0] + (from[0] / n) * k, to[1] + (from[1] / n) * k, to[2] + (from[2] / n) * k], to, fov: (2 * Math.atan(wide / 2 / k) * 180) / Math.PI, near: 1 } }
+  const tall = Math.max(top * 1.08, (long * h) / w)
+  const cam = { west: { eye: [long * 1.05, top * 0.3, l.west + long * 0.95] as V3, to: [0, top * 0.46, mid + long * 0.12] as V3, fov: 42, near: 1 }, choir: { eye: [long * 0.6, top * 0.3, -l.far - long * 0.5] as V3, to: [0, top * 0.26, mid - long * 0.1] as V3, fov: 46, near: 1 },
+    front: far([0, 0, 1], [0, top * 0.5, 0], top * 1.08), side: far([1, 0, 0], [0, Math.min(top * 0.5, tall * 0.5), mid], tall * 1.04), nave: { eye: [0, 1.7, l.west - 4] as V3, to: [0, g.H * 0.42, -l.east] as V3, fov: 62, near: 0.3 },
+    up: { eye: [0, 1.7, 4] as V3, to: [0, g.H, -2] as V3, fov: 75, near: 0.3 }, section: { ...far([0, 0, 1], [0, g.H * 0.68, 0], g.H * 1.5), near: 2000 - (l.corner + g.L * 1.5) } }[sight]
+  const view = new THREE.Matrix4().lookAt(new THREE.Vector3(...cam.eye), new THREE.Vector3(...cam.to), sight === 'up' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)).setPosition(...cam.eye).invert(), f = h / 2 / Math.tan((cam.fov * Math.PI) / 360)
+  const deep = new Float32Array(w * h).fill(Infinity), rgb = new Uint8Array(w * h * 3), sun = new THREE.Vector3(0.62, 0.62, 0.48).normalize(), inside = sight === 'nave' || sight === 'up'
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 3, t = y / h; rgb[o] = inside ? 205 : 172 + 50 * t; rgb[o + 1] = inside ? 216 : 190 + 38 * t; rgb[o + 2] = inside ? 228 : 210 + 18 * t }
+  for (const s of Object.values(b.groups)) for (const at of s.at) {
+    const m = new THREE.Matrix4().makeRotationY(at.turn).setPosition(at.x, 0, at.z), turn = new THREE.Matrix3().setFromMatrix4(m), mv = view.clone().multiply(m).elements
+    for (const p of s.pieces) {
+      const P = p.geometry.attributes.position.array, N = p.geometry.attributes.normal.array, I = p.geometry.index!.array, base: V3 = p.finish === 'glass' ? (inside ? [92, 122, 176] : [58, 74, 96]) : TONE[toneOf(s.d ?? d, p.part, p.finish)] ?? [200, 190, 172], q = new Float32Array(P.length), n = new THREE.Vector3()
+      for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) q[i + k] = mv[k] * P[i] + mv[4 + k] * P[i + 1] + mv[8 + k] * P[i + 2] + mv[12 + k]
+      for (let t = 0; t < I.length; t += 3) {
+        // What crosses the near plane is cut there, which is also how the section is made.
+        const a = [I[t], I[t + 1], I[t + 2]].map(i => [q[i * 3], q[i * 3 + 1], -q[i * 3 + 2]] as V3), poly: V3[] = []
+        if (a.every(v => v[2] <= cam.near)) continue
+        for (let k = 0; k < 3; k++) { const u = a[k], v = a[(k + 1) % 3]; if (u[2] > cam.near) poly.push(u); if (u[2] > cam.near !== v[2] > cam.near) { const c = (cam.near - u[2]) / (v[2] - u[2]); poly.push([u[0] + (v[0] - u[0]) * c, u[1] + (v[1] - u[1]) * c, cam.near]) } }
+        const S = poly.map(v => [w / 2 + (v[0] / v[2]) * f, h / 2 - (v[1] / v[2]) * f, 1 / v[2]] as V3), i = I[t] * 3
+        n.set(N[i], N[i + 1], N[i + 2]).applyMatrix3(turn); const lit = inside ? 0.5 + 0.22 * n.y + 0.2 * Math.abs(n.x) + 0.14 * n.z : 0.42 + 0.5 * Math.max(0, n.dot(sun)) + 0.12 * n.y
+        for (let k = 1; k + 1 < S.length; k++) fill(S[0], S[k], S[k + 1], base, lit)
+      }
+    }
+  }
+  function fill(a: V3, b: V3, c: V3, base: V3, lit: number) {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(area) < 1e-6) return
+    const x0 = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))), x1 = Math.min(w - 1, Math.floor(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))), y1 = Math.min(h - 1, Math.floor(Math.max(a[1], b[1], c[1])))
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const u = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area, v = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area, t = 1 - u - v; if (u < 0 || v < 0 || t < 0) continue
+      const z = 1 / (u * a[2] + v * b[2] + t * c[2]), o = y * w + x; if (z >= deep[o]) continue
+      deep[o] = z; for (let k = 0; k < 3; k++) rgb[o * 3 + k] = Math.min(255, Math.max(0, base[k] * lit * 1.12))
+    }
+  }
+  // A line of ink wherever one thing stands clear of what is behind it.
+  const ink = rgb.slice(), scale = Math.max(top, g.H) * 0.012
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const o = y * w + x, z = deep[o], step = Math.max(...[1, -1, w, -w].map(k => Math.min(deep[o + k], z + 1e3) - z)); if (z < Infinity && step > scale * (inside ? Math.max(0.3, z / 40) : 1)) for (let k = 0; k < 3; k++) ink[o * 3 + k] = rgb[o * 3 + k] * 0.45 }
+  return { w, h, rgb: ink }
+}
