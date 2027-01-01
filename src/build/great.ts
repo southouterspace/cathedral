@@ -36,7 +36,7 @@ export function greatSpots(d: BayDesign, l: Plan): Spot[] {
   return all.map(s => {
     const across = Math.abs(Math.abs(s.turn) - Math.PI / 2) < 0.01, along = across ? s.x : s.z, i = Math.floor((Math.abs(along) - l.corner) / L), mid = Math.sign(along) * (l.corner + (i + 0.5) * L)
     if (across ? keepsStraight(d, l, mid, 0) : keepsStraight(d, l, 0, mid)) return s
-    const by = leastSwell(w, AGAINST[s.form][0], 0, AGAINST[s.form][1], along - mid)
+    const by = leastSwell(w, AGAINST[s.form][0], 0, AGAINST[s.form][1], Math.sign(along) * (along - mid))
     return across ? { ...s, z: s.z + Math.sign(s.z) * by } : { ...s, x: s.x + Math.sign(s.x) * by }
   })
 }

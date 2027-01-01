@@ -60,8 +60,13 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
     while (weak('crypt') && design.chapels.crypt === 'hall' && design.chapels.column < COLUMNS.most - 1e-6) { const was = design, before = left; turn({ column: Math.min(COLUMNS.most, Number((design.chapels.column + COLUMNS.step).toFixed(2))) }); if (left >= before) { take(was); break } }
     while (weak('niche') && design.chapels.statues === 'cut' && design.chapels.depth > 0.25) turn({ depth: Math.max(0.25, Number((design.chapels.depth - 0.05).toFixed(2))) })
   }
-  // A waved wall leans by the difference between its two waves, so the top is drawn in towards the foot.
-  while ((analysis.checks.find(c => c.part === 'aisle')?.safety ?? 9) < TARGET && Math.abs(design.waveTop - design.waveFoot) > 0.05) take({ ...design, waveTop: Number((design.waveTop - Math.sign(design.waveTop - design.waveFoot) * 0.1).toFixed(2)) })
+  // A waved wall leans by the difference between its two edges and by its bow. Each step draws in whichever helps most.
+  const crest = (a: Analysis) => a.checks.find(c => c.part === 'aisle')?.safety ?? 9, trim = (v: number) => (Math.abs(v) < 0.1 ? 0 : Number((v * 0.92).toFixed(2)))
+  for (let i = 0; i < 80 && crest(analysis) < TARGET; i++) {
+    const apart = design.waveTop - design.waveFoot, near: Partial<BayDesign>[] = [...(Math.abs(apart) > 0.05 ? [{ waveTop: Number((design.waveTop - Math.sign(apart) * 0.1).toFixed(2)) }] : []), ...(design.waveBow ? [{ waveBow: trim(design.waveBow) }] : []), { waveFoot: trim(design.waveFoot), waveTop: trim(design.waveTop) }]
+    const [best] = near.map(p => ({ p, s: crest(judge({ ...design, ...p })) })).sort((a, b) => b.s - a.s)
+    take({ ...design, ...best.p })
+  }
   const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
   for (let turn = 0; turn < 26 && left > 0; turn++) {
     const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), barred = [design.pierCore, design.vaultCore, design.buttressCore, design.towerCore, design.flyerCore, design.waveCore], use = KNOBS.filter(k => k.helps.some(p => weak.has(p)) && (k.key !== 'rebar' || barred.some(c => c !== 'solid' && c !== 'tendons')) && (k.key !== 'squeeze' || barred.includes('tendons')))

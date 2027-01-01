@@ -89,8 +89,20 @@ export interface BayDesign {
   /** How far the wall swells outwards between its buttresses, at the ground and at its head. Below 0 it swells inwards. */
   waveFoot: number
   waveTop: number
-  /** Swells in a bay. */
+  /** Swells in a bay, at the foot and at the top. */
   waveCount: number
+  waveCountTop: number
+  /** How far the crests are slid along the wall, away from the crossing, in hundredths of what the bay allows. */
+  waveSlideFoot: number
+  waveSlideTop: number
+  /** From -100, narrow crests, to 100, broad ones. */
+  waveBreadth: number
+  /** 0 sends every swell the same way, 100 sends them out and in by turns. */
+  waveBoth: number
+  /** Length beside each pier line where the wall stays straight. */
+  waveRest: number
+  /** How far the uprights bow out at half their height. */
+  waveBow: number
 
   // ---- What stands unseen inside. The faces are stone and wood whatever is chosen here; see structure/core.ts.
   /** The heart of the piers and of the wall above them. */
@@ -212,7 +224,7 @@ export const DEFAULT: BayDesign = {
   vaultRise: 1.25, webThickness: 0.8, ribDepth: 1.1, vaultStone: 'limestone',
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
-  waveFoot: 0, waveTop: 0, waveCount: 1, waveCore: 'solid',
+  waveFoot: 0, waveTop: 0, waveCount: 1, waveCountTop: 1, waveSlideFoot: 0, waveSlideTop: 0, waveBreadth: 0, waveBoth: 0, waveRest: 1.5, waveBow: 0, waveCore: 'solid',
   pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2, squeeze: 2, hiddenSteel: 'ordinary', roofGuard: 'none', moveJoints: 'none', quake: 0, fireFor: 0, lasts: 0,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,

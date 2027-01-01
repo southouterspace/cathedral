@@ -97,7 +97,11 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'waves', group: 'Outside', name: 'Waved walls', note: 'Outer walls of the aisles that swell between their buttresses, by one measure at the foot and another at the top.', controls: [
       { key: 'waveFoot', label: 'Wave at the foot', kind: 'length', range: [-2, 4, 0.1], later: true }, { key: 'waveTop', label: 'Wave at the top', kind: 'length', range: [-2, 4, 0.1], later: true },
-      { key: 'waveCount', label: 'Waves in a bay', kind: 'count', range: [1, 3], later: true }, { key: 'waveCore', label: 'Inside', kind: 'choice', options: cast.filter(c => c.value !== 'concrete') },
+      { key: 'waveCount', label: 'Waves at the foot', kind: 'count', range: [1, 4], later: true }, { key: 'waveCountTop', label: 'Waves at the top', kind: 'count', range: [1, 4], later: true },
+      { key: 'waveSlideFoot', label: 'Slide of the foot', kind: 'number', range: [-100, 100, 1], unit: '%', free: true }, { key: 'waveSlideTop', label: 'Slide of the top', kind: 'number', range: [-100, 100, 1], unit: '%', free: true },
+      { key: 'waveBreadth', label: 'Breadth of crests', kind: 'number', range: [-100, 100, 1], unit: '%', free: true }, { key: 'waveBoth', label: 'Out and in by turns', kind: 'number', range: [0, 100, 1], unit: '%', free: true },
+      { key: 'waveRest', label: 'Straight at buttresses', kind: 'length', range: [0, 6, 0.1], later: true }, { key: 'waveBow', label: 'Bow of the uprights', kind: 'length', range: [-2, 2, 0.1], later: true },
+      { key: 'waveCore', label: 'Inside', kind: 'choice', options: cast.filter(c => c.value !== 'concrete') },
     ],
   },
   {
