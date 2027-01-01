@@ -25,6 +25,6 @@ switch (verb) {
   case 'act': { const r = shop.act(given()); if (r.ok) writeFileSync(file, JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name: 'Cathedral', ...shop.now() }, null, 1)); say(r); break }
   case 'reach': { const q = given() as { tool: string; measure: string }; say(shop.reach(q.tool, q.measure)); break }
   case 'meaning': say(shop.meaning(text)); break
-  case 'see': { if (!(text in SIGHTS)) { say({ error: `Ways to look: ${JSON.stringify(SIGHTS)}` }); break } const out = to ?? `${text}.png`; writeFileSync(out, png(see(shop.now().design, text as Sight))); say({ picture: out }); break }
+  case 'see': { if (!(text in SIGHTS)) { say({ error: `Ways to look: ${JSON.stringify(SIGHTS)}` }); break } const out = to ?? `${text}.png`; writeFileSync(out, png(see(shop.now(), text as Sight))); say({ picture: out }); break }
   default: say({ error: 'The calls are look, try, act, reach, meaning and see.' })
 }

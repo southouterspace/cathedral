@@ -65,6 +65,11 @@ export function createMeasures<D extends object>(fields: Record<string, Measure<
     fields, find, set,
     read: x => { const src = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, out = { ...base } as Record<string, unknown>; for (const k of keys) { if (!Object.hasOwn(src, k)) continue; const t = take(k, fields[k].kind === 'number' && typeof src[k] === 'string' ? NaN : src[k]); if (t.value !== undefined) out[k] = t.value } return out as D },
     beyond: d => keys.filter(k => { const f = fields[k], v = at(d, k); return f.kind === 'number' && typeof v === 'number' && !f.idle?.(d) && (v < f.period[0] || v > f.period[1]) }),
-    describe: (d, want = keys) => want.map(k => { const f = fields[k], why = f.idle?.(d), v = at(d, k); return f.kind === 'choice' ? { key: k, label: f.label, value: v, options: f.options.map(o => o.value), ...(why ? { idle: why } : {}) } : { key: k, label: f.label, value: v, period: f.period, ...(f.hard ? { limits: f.hard } : {}), ...(f.unit ? { unit: f.unit } : {}), ...(why ? { idle: why } : {}) } }),
+    describe: (d, want = keys) => want.map(k => { const f = fields[k], why = f.idle?.(d), v = at(d, k); return f.kind === 'choice' ? { key: k, label: f.label, value: v, options: f.options.map(o => o.value), ...(why ? { idle: why } : {}) } : { key: k, label: f.label, value: v, period: f.period, ...(f.hard ? { limits: f.hard } : {}), ...(f.unit ? { unit: f.unit } : {}), ...(f.about ? { about: f.about } : {}), ...(why ? { idle: why } : {}) } }),
   }
 }
+
+/** The same measures as the shared kit's dials take them, for a panel. */
+export const dialsOf = <D extends object>(m: Measures<D>, section?: string) => Object.entries(m.fields).filter(([, f]) => !section || f.section === section).map(([key, f]) => (f.kind === 'choice'
+  ? { key, label: f.label, kind: 'choice', options: f.options.map(({ value, label }) => ({ value, label })) }
+  : { key, label: f.label, kind: f.whole ? 'count' : f.metres ? 'length' : 'number', range: [f.period[0], f.period[1], f.step ?? (f.whole ? 1 : (f.period[1] - f.period[0]) / 100)] as const }))

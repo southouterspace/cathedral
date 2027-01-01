@@ -20,7 +20,7 @@ npx vite-node tools/craft.ts -- church.json try '[{"tool":"church","action":"set
 npx vite-node tools/craft.ts -- church.json act '[...]'                            # the same steps, kept: all of them or none
 npx vite-node tools/craft.ts -- church.json reach '{"tool":"church","measure":"vaultHeight"}'  # how far it can go and still stand
 npx vite-node tools/craft.ts -- church.json meaning '12'                           # what a number, part or word has meant, with sources
-npx vite-node tools/craft.ts -- church.json see nave nave.png                      # west, front, side, choir, nave, up, section
+npx vite-node tools/craft.ts -- church.json see nave nave.png                      # west, front, side, choir, east, porch, towers, nave, bay, altar, up, section, plan
 ```
 
 | Step | What it does |
@@ -29,16 +29,18 @@ npx vite-node tools/craft.ts -- church.json see nave nave.png                   
 | `{"tool","action":"set","values":{…}}` | Sets measures, by key or label. `"only":"frame: nave, pier 3, north side"` shapes one part alone |
 | `{"tool","action":"alike","only"}` | Makes that part like its neighbours again |
 | `{"tool","action":"draw","line","to"}` | Moves a line of the geometry to one of its `rests`, or to a number. What hangs from it follows |
+| `{"tool","action":"aim","measure","fact","to","times"}` | Changes one measure until a fact is that number, or that many times another: `"fact":"lengthMetres","to":6,"times":"insideWidthMetres"` |
 | `{"tool","action":"mend","keep":[…]}` | Finds the least thickening that makes everything stand, and leaves `keep` alone |
 
 Work in this order.
 
-1. Write down what the brief fixes: measures, proportions, meanings. Those go in `keep` when you mend.
+1. Write down what the brief fixes, and what it stands on: soil and storm wind decide how high and how slender it may be. If nobody names them, choose, and say so. List measures, proportions, meanings. Those go in `keep` when you mend.
 2. Begin from the nearest model, then set the plan and draw the proportions. Put many changes in one call.
 3. Judge. A margin of 1 is the edge of collapse and 1.5 is safe. `trouble` lists what does not stand, with why and what helps.
 4. Mend, then look again at what it changed.
-5. See it, from outside and from the nave, and look at the picture before you call it done. Proportion is judged by eye.
-6. Report the final numbers from `look`, and anything that is beyond the period or does not stand. Never claim more than it says.
+5. Put `meaning` beside each number you choose. The pictures show shape, without the light or the colour of the glass.
+6. See it, from outside and from the nave, and look at the picture before you call it done. Proportion is judged by eye.
+7. Report the final numbers from `look`, and anything that is beyond the period or does not stand. Never claim more than it says.
 
 A meaning is given only with its source. Where `meaning` finds nothing, say that the sources are silent.
 
@@ -49,7 +51,7 @@ Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix sear
 | Need | Behavior |
 | --- | --- |
 | Numbers and choices: names, period, limits, units, reading a damaged file | `createMeasures(fields, base)` |
-| Findings in one form, and what changed between two | `Finding`, `compare`, `need` in `judge.ts` |
+| Findings in one form, and what changed between two | `finding(id, label, margin, why, fix)`, `compare`, `need` in `judge.ts` |
 | The least change that makes it sound | `mend`, or `knobs` on the tool |
 | How far a measure can go | `reach` |
 | Undo | `createHistory` |

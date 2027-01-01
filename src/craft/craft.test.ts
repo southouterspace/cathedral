@@ -5,7 +5,9 @@ import { judgeChurch } from '../structure/church'
 import { repair } from '../structure/repair'
 import { begin, church, openChurch } from './church'
 import { createHistory } from './history'
-import { createMeasures } from './measures'
+import { createMeasures, dialsOf } from './measures'
+import type { Dial } from '../ui/kit/Dials'
+import { see } from './sight'
 import { mend } from './solve'
 
 const beauvais = PRESETS.find(p => p.id === 'beauvais')!.design
@@ -53,4 +55,18 @@ describe('the church', () => {
   })
   test('meanings come from the sources or not at all', () => { const s = openChurch(); expect(JSON.stringify(s.meaning('12'))).toContain('source'); expect(s.meaning('dragon')).toHaveProperty('error') })
   test('what it makes opens in the app', () => { const s = openChurch(), w = s.now(); expect(fromFile(JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, name: 'x', ...w }))?.design).toEqual(w.design) })
+  test('trouble in the bells does not stop the mending of the stone, and is told', () => {
+    const s = openChurch({ ...begin(beauvais), belfry: { ...begin(beauvais).belfry, timber: 0.15, largest: 2.7 } }); expect(s.judge().some(f => f.id.startsWith('belfry.') && f.grade !== 'stands')).toBe(true)
+    const r = s.act([{ tool: 'church', action: 'mend' }]); expect(r.findings.trouble.some(f => f.id.startsWith('church.'))).toBe(false); expect(r.said.at(-1)).toContain('elsewhere'); expect(s.reach('church', 'naveBays')).toHaveProperty('most')
+  })
+  test('a new beginning forgets parts shaped alone', () => { const s = openChurch(); s.act([{ tool: 'church', action: 'set', only: 'frame: nave, pier 3, north side', values: { pierShafts: 8 } }, { tool: 'church', action: 'begin', model: 'chartres' }]); expect(s.now().design.own).toBe('') })
+  test('aims one measure at a proportion', () => {
+    const s = openChurch(), r = s.act([{ tool: 'church', action: 'aim', measure: 'chapelDepth', fact: 'lengthMetres', to: 4.3, times: 'insideWidthMetres' }]), f = church.facts!(s.now()); expect(r.error).toBeUndefined(); expect(Number(f.lengthMetres) / Number(f.insideWidthMetres)).toBeCloseTo(4.3, 2)
+    expect(s.act([{ tool: 'church', action: 'aim', measure: 'chapelDepth', fact: 'lengthMetres', to: 900 }]).error).toContain('within the period')
+  })
+  test('the towers are judged and shown as they are built', () => {
+    const s = openChurch(), was = s.now().belfry; s.act([{ tool: 'belfry', action: 'set', values: { top: 'openwork', rows: 2 } }, { tool: 'belfry', action: 'set', only: 'tower: north', values: { top: 'lead' } }]); expect(s.now().belfry).toMatchObject({ top: 'openwork', north: { top: 'lead' } })
+    const a = see({ ...s.now(), belfry: was }, 'towers', 90, 90).rgb, b = see(s.now(), 'towers', 90, 90).rgb; expect(a.reduce((n, v, i) => n + Number(v !== b[i]), 0)).toBeGreaterThan(300)
+  }, 60_000)
+  test('a panel can take the same measures', () => { const d: Dial[] = dialsOf(church.measures, 'pier'); expect(d.find(x => x.key === 'pierDiameter')?.range?.slice(0, 2)).toEqual([3, 8]) })
 })

@@ -2,6 +2,10 @@
 export type Grade = 'stands' | 'risk' | 'fails'
 export interface Finding { id: string; label: string; /** 1 is the edge and 1.5 is safe. Left out where nothing is measured. */ margin?: number; grade: Grade; why: string; fix?: string }
 const RANK = { fails: 0, risk: 1, stands: 2 } as const
+/** A finding from its margin: under 1 it fails, and under 1.5 it is at risk. */
+export const finding = (id: string, label: string, margin: number, why: string, fix?: string): Finding => { const m = Number.isFinite(margin) ? Math.min(20, Math.max(0, margin)) : margin === Infinity ? 20 : 0, grade = m < 1 ? 'fails' : m < 1.5 ? 'risk' : 'stands'; return { id, label, margin: m, grade, why, ...(fix && grade !== 'stands' ? { fix } : {}) } }
+/** Trouble that was there already, and is no worse, is let be: whoever shapes one thing cannot always mend another. */
+export const letBe = (was: Finding[], now: Finding[], mine: (f: Finding) => boolean = () => false): Finding[] => now.map(f => { const p = was.find(w => w.id === f.id); return !mine(f) && p && p.grade !== 'stands' && RANK[f.grade] >= RANK[p.grade] && (f.margin ?? 0) >= (p.margin ?? 0) - 1e-6 ? { ...f, grade: 'stands', margin: 20 } : f })
 export const worst = (all: Finding[]): Finding | undefined => all.reduce<Finding | undefined>((p, c) => (!p || RANK[c.grade] < RANK[p.grade] || (c.grade === p.grade && (c.margin ?? 99) < (p.margin ?? 99)) ? c : p), undefined)
 export const gradeOf = (all: Finding[]): Grade => worst(all)?.grade ?? 'stands'
 /** How far a design is from sound, as one number. 0 is sound, and trouble moved from one part to the next is still trouble. */
