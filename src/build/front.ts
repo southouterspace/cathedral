@@ -4,8 +4,7 @@ import type { Tower } from '../belfry/design'
 import { buttressHalf, clearOf as clearThrough, crownOf, G, openingsOf, stageAt, type Crown, type Opening } from '../belfry/stage'
 import type { Fit } from '../chapels/design'
 import { lay, type Plan } from '../model/plan'
-import { MATERIALS } from '../structure/materials'
-import { stoneOf } from './stone'
+import { rockAt } from '../masonry/quarries'
 import { cutSlab, hollow, mass, pierce } from '../heights/cut'
 import { drumOf, HALF, towerLevels, towerStair, transeptStair, ways, type TowerStair } from '../heights/plan'
 import { buildStair, type Hands } from '../heights/turret'
@@ -344,12 +343,12 @@ function rowsOf(d: BayDesign, l: Plan, id: Side) { const { floor, top, half } = 
 function crownFor(d: BayDesign, l: Plan, id: Side) {
   const s = stageAt(d.stage!, id), { half } = bells(l), t = d.heights ? towerStair(d, l, ways(d, l), 1) : null, roof = s.top === 'pyramid' || s.top === 'saddle'
   // A walk must stay open round the foot, and the stair needs room to come out.
-  return crownOf(s, l.spire, half, t ? (roof ? Math.min(drumOf(half), t.trim - 0.6) : drumOf(half) - 0.2) : roof ? half - 0.5 : half * 0.84, MATERIALS[stoneOf(d, 'tower')].density)
+  return crownOf(s, l.spire, half, t ? (roof ? Math.min(drumOf(half), t.trim - 0.6) : drumOf(half) - 0.2) : roof ? half - 0.5 : half * 0.84, rockAt(d, 'wall').density)
 }
 
 /** The towers as whoever hangs the bells needs to know them, in world metres. */
 export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
-  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true), density = MATERIALS[stoneOf(d, 'tower')].density
+  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true), density = rockAt(d, 'wall').density
   const plain: Opening = { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise }, wide = 2 * half * 0.86
   const old: Crown = l.spire > 2 ? { kind: 'stone', drum: 0, spire: l.spire, wide, weight: 0.83 * 4 * (wide / 2) * 0.46 * l.spire * density * G, middle: l.spire / 3, sail: 1, shell: 0.46 } : { kind: 'flat', drum: 0, spire: 0, wide: 0, weight: 0, middle: 0, sail: 0, shell: 0 }
   const own = (id: 'north' | 'south') => { if (!d.stage) return { spire: l.spire, openings: [plain], clear: 1, crown: old }; const s = stageAt(d.stage, id), openings = rowsOf(d, l, id), crown = crownFor(d, l, id); return { spire: crown.drum + crown.spire, openings, clear: clearThrough(s, openings[0]), crown } }

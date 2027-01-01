@@ -21,7 +21,9 @@ import { senses, trials } from '../structure/trials'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
 import type { MasonryDesign } from '../masonry/design'
-import { paintSurface } from '../view/surfaces'
+import { grained } from '../masonry/grained'
+import { quarry } from '../masonry/quarries'
+import { paintSurface, type Surface } from '../view/surfaces'
 import { paintWindow } from '../view/glass'
 import { SOLID, type BayDesign } from '../model/params'
 import type { TraceryPlan } from '../build/shapes'
@@ -48,6 +50,7 @@ export const jobs = {
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
+  grained: (s: Surface, tile: number, id: string, polished: boolean) => { const c = grained(s, tile, quarry(id)!, polished); return [c, [c.buffer] as ArrayBuffer[]] as const },
   surface: (id: SurfaceId, m?: MasonryDesign) => { const s = paintSurface(id, m); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
   shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(withStage(d, belfry), cause, codes, scope, belfry); return [s, s.transfer] as const },
 }

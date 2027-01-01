@@ -4,7 +4,7 @@ import { lay } from '../model/plan'
 import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
 import type { Side } from './beside'
-import { MATERIALS } from '../structure/materials'
+import { rockAt } from '../masonry/quarries'
 import { carried, SHALLOW } from '../structure/crypt'
 import type { Check } from '../structure/analyse'
 import { layCrypt, type Crypt, type CryptKind } from './crypt'
@@ -36,7 +36,7 @@ const ABOUT: Record<CryptKind, string> = {
 const OLDER = 'Out of period in a wholly new Gothic church, says Viollet-le-Duc: from the late 12th century the saints were moved up beside the altars. Older crypts were kept, as at Chartres. Pilgrims went down by one stair and came up by the other.'
 /** What stands below, in figures. */
 function Below({ c, design }: { c: Crypt; design: BayDesign }) {
-  const stone = MATERIALS[design.pierStone === 'oak' ? 'limestone' : design.pierStone], b = carried(c, design, stone), high = `${(c.crown - c.floor).toFixed(1)} m`, deep = `${(-c.floor).toFixed(1)} m down`
+  const stone = rockAt(design, 'wall'), b = carried(c, design, stone), high = `${(c.crown - c.floor).toFixed(1)} m`, deep = `${(-c.floor).toFixed(1)} m down`
   if (c.ring) return <Facts items={[['Length', `${(2 * (c.west - c.east - c.ring.ro) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2).toFixed(0)} m`], ['Width and height', `${(c.half * 2).toFixed(1)} m by ${high}`], ['Floor', `${deep}, ${c.down} steps`]]} />
   if (c.kind !== 'hall') return <Facts items={[['Room', `${(c.half * 2).toFixed(1)} m square, ${high} high`], ['Floor', deep]]} />
   return <Facts items={[['Columns', `${c.columns.length} in ${c.aisles} aisles`], ['Height', high], ['Floor', deep], ['Choir raised', `${c.raise.toFixed(1)} m, ${c.count} steps`], ['Load on each column', `${(b.load / 9810).toFixed(0)} t`], [`What its ${stone.name.toLowerCase()} can bear`, `${b.columns.toFixed(1)} times that`]]} />

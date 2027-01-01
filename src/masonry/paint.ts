@@ -50,6 +50,6 @@ export function paintMasonry(id: Painted, m: MasonryDesign): Surface {
     o.h = face * (0.0035 + (t - 0.5) * 0.0016 + mark + (edge - 1) * 0.002 - pit * 0.0008) + (1 - face) * proud + (g - 0.5) * wear
     const c = 0.8 + (at || id === 'voussoir' ? (t - 0.5) * 0.09 : 0) + (g - 0.5) * 0.18 - pit * 0.06 + (mark - 0.0006) * 30 * face, k = Math.min(1, c * (m.pointing === 'recessed' ? 0.84 + 0.16 * face : 1)), gone = 1 - face, sand = 0.93 + (noise(u, v, 256, seed + 21) - 0.5) * 0.14
     o.r = Math.min(1, k * (1.02 + (t2 - 0.5) * 0.03) * face + lime[0] * sand * gone); o.g = Math.min(1, k * face + lime[1] * sand * gone); o.b = Math.min(1, k * (0.965 - (t2 - 0.5) * 0.045) * face + lime[2] * sand * gone)
-    o.rough = dry + g * 0.14
+    o.rough = dry + g * 0.14; o.block = face * (0.2 + 0.8 * hash(n, 9, seed))
   })
 }

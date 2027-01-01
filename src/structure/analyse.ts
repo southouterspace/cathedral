@@ -1,6 +1,7 @@
 import { archY, derive, m, vaultY, type BayDesign } from '../model/params'
 import { areaAt, clearAt, coreIn, isPlain, meanArea } from '../model/shaft'
 import { barred, caseWeight, flyerCore, holds, massCore, onPiles, pierCore, PILE, quick, ribCore, steadiness, TIE, wallCore, type Core, type Limit } from './core'
+import { rockAt } from '../masonry/quarries'
 import { graded } from '../masonry/strength'
 import { MATERIALS, SOILS } from './materials'
 import { crownFit, geometricSafety, loadMoments, strutFit, thrustRange, type ArchStrip } from './thrust'
@@ -64,8 +65,8 @@ function resultants(joints: Joint[], fixed: Load[], critical = Infinity) {
 export function analyse(d: BayDesign, shake = 0): Analysis {
   const g = derive(d)
   // Joints, mortar and what fills the heart of the work change what the stone can bear.
-  const shape = coreIn(d), laid = d.masonry, vaultMat = graded(MATERIALS[d.vaultStone], laid), pierMat = graded(MATERIALS[d.pierStone], laid, 2 * Math.max(shape.foot, shape.top), true), flyMat = graded(MATERIALS[d.buttressStone], laid), butMat = graded(MATERIALS[d.buttressStone], laid, g.bw)
-  const wallMat = graded(d.pierStone === 'oak' ? MATERIALS.limestone : MATERIALS[d.pierStone], laid, g.tw)
+  const shape = coreIn(d), laid = d.masonry, vaultMat = graded(rockAt(d, 'web'), laid), pierMat = graded(rockAt(d, 'pier'), laid, 2 * Math.max(shape.foot, shape.top), true), flyMat = graded(rockAt(d, 'buttress'), laid), butMat = graded(rockAt(d, 'buttress'), laid, g.bw)
+  const wallMat = graded(rockAt(d, 'wall'), laid, g.tw)
   const inPier = pierCore(d, clearAt(shape, 0.5)), carries = d.flyerCore !== 'ornament', tie = TIE[d.roofFrame]
   const checks: Check[] = [], lines: Line[] = [], within: Analysis['within'] = []
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => {

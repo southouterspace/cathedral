@@ -169,7 +169,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   Object.entries(readOwn(d.own)).forEach(([key, patch], i) => {
     const [set, id] = key.split('|') as [OwnSet, string], home = Object.keys(groups).find(k => baseOf(k) === set && !k.startsWith('own ') && groups[k].at.some(p => p.id === id)); if (!home) return
     const from = groups[home], n = from.at.findIndex(p => p.id === id), chapel = [...rooms.values()].find(r => r.at === from.at)
-    const mine = { ...d, ...patch }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) } }), [place] = from.at.splice(n, 1), pane = `own ${i}`
+    const mine: BayDesign = { ...d, ...patch, ...(patch.pierStone && d.masonry ? { masonry: { ...d.masonry, stonePier: '' } } : {}) }, bay = buildBay(mine, coarse, { dims: { ...g, D: coreOf(d, patch), pinnacle: m(mine.pinnacleHeight) } }), [place] = from.at.splice(n, 1), pane = `own ${i}`
     const y = yard(); if (chapel) opened(bay, chapel.south)({ ...y, d: mine, fit: chapel.fit })
     const pieces = (chapel ? y.p.build() : bay[set]).map(p => (p.finish === 'glass' ? { ...p, pane } : p))
     if (pieces.some(p => p.pane === pane)) { windows[pane] = chapel ? shapeBeside(mine, g, l.beside!).window : set === 'aisle' ? bay.aisleWindow : bay.window; alone[pane] = { pane: set === 'aisle' ? 'aisle' : 'window', turn: chapel ? turns[place.pane!] : place.pane ?? n } }

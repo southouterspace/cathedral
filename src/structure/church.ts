@@ -9,6 +9,7 @@ import { AIR, analyse, LEAD_ROOF, statusOf, used, type Analysis, type Check, typ
 import { chapelCheck, cryptChecks } from './crypt'
 import { caseWeight, fill, type Core, holds, pierCore, pressed, pileLimit, PILE, quick } from './core'
 import { MATERIALS, SOILS } from './materials'
+import { rockAt } from '../masonry/quarries'
 import { graded } from '../masonry/strength'
 import { INNER } from './hidden.materials'
 import { box, cage, heft, lattice, props, round, strut } from './section'
@@ -26,7 +27,7 @@ const aloft = (y: number) => Math.max(0.6, (Math.max(5, y) / 40) ** 0.3)
  * by hand methods, in the storm and with the bells ringing, and says how near its load comes to the edge of the stone.
  */
 export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d), shake = 0): { checks: Check[]; ground: number } {
-  const g = l.g, checks: Check[] = [], pierMat = graded(MATERIALS[d.pierStone], d.masonry, g.D, true), wallMat = graded(d.pierStone === 'oak' ? MATERIALS.limestone : MATERIALS[d.pierStone], d.masonry, g.tw), vaultMat = graded(MATERIALS[d.vaultStone], d.masonry)
+  const g = l.g, checks: Check[] = [], pierMat = graded(rockAt(d, 'pier'), d.masonry, g.D, true), wallMat = graded(rockAt(d, 'wall'), d.masonry, g.tw), vaultMat = graded(rockAt(d, 'web'), d.masonry)
   const add = (part: PartId, label: string, safety: number, why: string, close: string, fix: string) => { const s = Number.isFinite(safety) ? Math.min(20, Math.max(0, safety)) : 20, status = statusOf(s); checks.push({ part, label, safety: s, status, why: status === 'risk' ? close : why, fix }) }
   const q = 0.5 * AIR * (d.wind / 3.6) ** 2, half = g.D * 0.5 * 1.25
 
@@ -38,7 +39,7 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d),
   const inCross = pierCore(d, 2 * R), top = bayWall + vault + roof + fleche / 4, N = top + (inCross ? caseWeight(area, inCross, pierMat.density) : area * pierMat.density * G) * g.spring
   // The arcades of both arms lean on the pier where nothing leans back. It bends between the floor and the great arches.
   const span = l.cornerBay.arcHalf * 2, push = (bayWall * span) / (8 * Math.max(0.5, l.cornerBay.arcadeRise)), at = g.capital, bend = (push * at * Math.max(0, g.spring - at)) / Math.max(1, g.spring)
-  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = graded(MATERIALS[d.pierStone], d.masonry, 2 * R, true).strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
+  const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = graded(rockAt(d, 'pier'), d.masonry, 2 * R, true).strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
   if (inCross) add('crossing', 'Crossing piers', cross, cross < 1 ? `Two arms and the vault come down on each great pier, and ${d.pierCore === 'tendons' ? 'the tendons in it give way' : 'its core gives way'}.` : `${d.pierCore === 'tendons' ? 'Tendons in each great pier press its stones together, and it holds' : 'A core in each great pier holds'} the walls of two arms and the push of their arcades.`, `${d.pierCore === 'tendons' ? 'Their pressed stones' : 'Their cores'} are worked to ${used(cross)} of what they can bear.`, 'Make the crossing piers thicker.')
   else add('crossing', 'Crossing piers', cross,
     cross < 1 ? (crush < stable ? 'Two arms and the vault come down on each great pier, and the stone crushes.' : 'The arcades of two arms push on each great pier from below, and nothing pushes back. It bows into the crossing until it opens.') : 'The great piers hold the walls of two arms and the push of their arcades.',
@@ -58,12 +59,12 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d),
   const M = (face * free) / 2 + blow * (free + arm) + bell + shake * (shaft * (free / 2) + cone * (free + (c0.drum + spire) * 0.3)), W = shaft + cone + hung, off = M / W, tip = b / 2 / Math.max(off, b * 0.025)
   // Lower down each corner stands on a leg, and the two inner legs are piers of the nave.
   const below = cored ? skinned(d, b, tower.wall, tower.density) * (tower.base - g.triTop) : ring * (tower.base - g.triTop) * tower.density * G, legs = W + below, legArea = (Math.PI / 4) * (half * 2) ** 2 * 1.15, leg = legs / 4 + M / (2 * b) + bayWall * 0.75 + (LEAD_ROOF * g.L * g.a) / 2
-  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (graded(MATERIALS.limestone, d.masonry, tower.wall).strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
+  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (graded(d.masonry?.stoneWall ? rockAt(d, 'wall') : MATERIALS.limestone, d.masonry, tower.wall).strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
   if (cored) {
     // The core is a square tube, or four steel corners, tied down into the legs; and the legs run on to the ground with cores of their own.
     // The church holds the legs on every side, so they are given only a small share of the bending.
     const c = shaftCore(d, b, tower.wall), lean = euler(c, 2 * (free + spire / 3)) / W, tube = holds(quick(c), W * 0.9, M, lean)
-    const l = tied ? pressed(d, d.pierStone, half * 2, half * 2, true) : fill(d.towerCore as 'steel', d, half * 2, half * 2, true), over = quick(l), pull = legs / 4 - M / (2 * b), foot = Math.min(holds(over, leg, M * 0.04, euler(l, g.spring) / leg), holds(over, pull, M * 0.04)), s = Math.min(tube, foot)
+    const l = tied ? pressed(d, 'pier', half * 2, half * 2, true) : fill(d.towerCore as 'steel', d, half * 2, half * 2, true), over = quick(l), pull = legs / 4 - M / (2 * b), foot = Math.min(holds(over, leg, M * 0.04, euler(l, g.spring) / leg), holds(over, pull, M * 0.04)), s = Math.min(tube, foot)
     add('tower', 'West towers', s, s < 1 ? (tube < foot ? `The storm bends the towers until the ${tied ? 'tendons' : 'bars'} in their walls give way.` : `The ${tied ? 'legs' : 'cores of the legs'} under the towers give way.`) : `${tied ? 'Tendons run down inside the walls and hold them' : 'A frame inside the walls holds them'} down in a wind of ${Math.round(d.wind)} km an hour${bell ? ', with the bells ringing' : ''}.`, `The storm works the ${tied ? (tube < foot ? 'pressed stone of their walls' : 'pressed stone of their legs') : tube < foot ? 'cores of their walls' : 'cores of their legs'} to ${used(s)} of what they can bear.`, tube < foot ? 'Thicken the tower walls, or build them lower.' : 'Make the nave piers thicker, or the towers lower.')
   }
   const names: [number, string, string, string][] = [
@@ -109,8 +110,8 @@ function shaftCore(d: BayDesign, b: number, wall: number): Core {
   if (d.towerCore === 'tendons') return pressedTube(d, b, wall)
   return d.towerCore === 'steel' ? { cut: lattice(b - f - 0.1, b - f - 0.1, Math.min(1.1, Math.max(0.2, b / 9))), mat: INNER.steelS355 } : { cut: box(b - f, b - f, { wall: t, bar: d.rebar / 100 }), mat: INNER.concreteC50 }
 }
-const pressedTube = (d: BayDesign, b: number, wall: number): Core => { const c = pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, b, b); return { ...c, cut: { ...c.cut, wall } } }
-const spireCore = (d: BayDesign, wide: number, shell: number): Core => (d.towerCore === 'tendons' ? { cut: round(wide, { wall: shell, squeeze: d.squeeze }), mat: pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, 1, 1).mat } : d.towerCore === 'steel' ? { cut: cage(wide * 0.92, 8, Math.max(0.15, wide / 20)), mat: INNER.steelS355 } : { cut: round(wide - 2 * m(d.facing), { wall: SHELL, bar: d.rebar / 100 }), mat: INNER.concreteC50 })
+const pressedTube = (d: BayDesign, b: number, wall: number): Core => { const c = pressed(d, 'wall', b, b); return { ...c, cut: { ...c.cut, wall } } }
+const spireCore = (d: BayDesign, wide: number, shell: number): Core => (d.towerCore === 'tendons' ? { cut: round(wide, { wall: shell, squeeze: d.squeeze }), mat: pressed(d, 'wall', 1, 1).mat } : d.towerCore === 'steel' ? { cut: cage(wide * 0.92, 8, Math.max(0.15, wide / 20)), mat: INNER.steelS355 } : { cut: round(wide - 2 * m(d.facing), { wall: SHELL, bar: d.rebar / 100 }), mat: INNER.concreteC50 })
 /** Weight of a metre of cored tower, N: stone on both faces, and the core between them. */
 const skinned = (d: BayDesign, b: number, wall: number, density: number) => { const c = shaftCore(d, b, wall); return ((d.towerCore === 'tendons' ? 0 : 4 * b * 2 * m(d.facing) * density) + heft(c.cut) * c.mat.density) * G }
 

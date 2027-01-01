@@ -10,3 +10,6 @@
 .mason .sheet, .mason .face { max-height: 54vh; } .mason .two > section > .k-row { max-width: 360px; }
 .mason .bigmini { border-radius: 10px; background: #12161c; padding: 30px; } .mason .bigmini .mini { height: 300px; }
 @media (max-width: 860px) { .lodge .leaf { padding: 16px; } .lodge .pair, .lodge .pair.wide { grid-template-columns: minmax(0, 1fr); } }
+.swatch { display: block; width: 100%; height: auto; border-radius: 7px; } .lodge .stones { gap: 10px; } .lodge .keep { position: sticky; top: 0; } .lodge .keep header { display: grid; gap: 2px; } .lodge .keep h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; } .lodge .keep a { color: inherit; } .lodge .keep .row { justify-content: start; }
+.palette { display: grid; gap: 2px; } .palette button { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 4px 8px 4px 4px; border: 0; border-radius: 8px; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; } .palette button:hover, .palette button[aria-pressed='true'] { background: rgb(255 255 255 / .06); } .palette i { display: block; height: 32px; border-radius: 7px; }
+@media (max-width: 860px) { .lodge .stones { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } .lodge .keep { position: static; order: -1; } }
