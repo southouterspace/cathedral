@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from
 import type { P2 } from '../build/mesh'
 import { linesOf, MOST, type Stroke, type Tracery } from './design'
 import { bendAt, bendTo, farFrom, moved, pathOf, snapPoint, snapRadius, strokeAt, usual, type Spot } from './hand'
+import { addStroke, bringBack, goneAt, middleOf, pieceAt, removeStroke, rubOut, setStroke } from './moves'
 import { Frame, line, Stone } from './Rose'
 import { solve, turns, within } from './solve'
 
@@ -20,44 +21,41 @@ export function Board({ value: t, tool, held, diagram, onHold, onDraft, onDone }
   const act = useRef<{ kind: 'new' | 'grip' | 'rub'; grip: Grip; from: Tracery; i: number; start: P2; now: Tracery; moved: boolean } | null>(null)
   const s = useMemo(() => solve(t), [t]), whole = useMemo(() => turns(t), [t]), mine = held && 'line' in held ? t.strokes[held.line] : undefined, cell = held && 'cell' in held ? s.cells.find(c => within(held.cell, c.outline)) : undefined
   const place = (e: { clientX: number; clientY: number }): P2 => { const m = svg.current!.getScreenCTM()!.inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return [p.x, -p.y] }, reach = (px: number) => px * (2.12 / Math.max(200, Math.min(svg.current!.clientWidth, svg.current!.clientHeight)))
-  const withLine = (d: Tracery, i: number, k: Stroke): Tracery => ({ ...d, strokes: d.strokes.map((x, j) => (j === i ? k : x)) })
   /** The line with one handle brought to a point. Snapping looks at the design without that line, so that it is not drawn to itself. */
   const drag = (d: Tracery, i: number, g: Grip, p: P2, near: number, free: boolean) => {
-    const k = d.strokes[i], rest: Tracery = { ...d, strokes: d.strokes.filter((_, j) => j !== i) }, bare = act.current ? (bases.current?.d === d ? bases.current.s : (bases.current = { d, s: solve(rest, 0.4) }).s) : solve(rest, 0.4)
+    const k = d.strokes[i], rest: Tracery = removeStroke(d, i), bare = act.current ? (bases.current?.d === d ? bases.current.s : (bases.current = { d, s: solve(rest, 0.4) }).s) : solve(rest, 0.4)
     if (k.kind === 'circle') {
-      if (g === 'r') { const r = Math.min(2, Math.max(0.02, Math.hypot(p[0] - k.c[0], p[1] - k.c[1]))), q = free ? { r, why: '' } : snapRadius(rest, bare, k.c, r, near); setSpot({ p, why: q.why }); return withLine(d, i, { ...k, r: q.r }) }
-      const q = free ? { p, why: '' } : snapPoint(rest, bare, p, near); setSpot(q); return withLine(d, i, { ...k, c: q.p })
+      if (g === 'r') { const r = Math.min(2, Math.max(0.02, Math.hypot(p[0] - k.c[0], p[1] - k.c[1]))), q = free ? { r, why: '' } : snapRadius(rest, bare, k.c, r, near); setSpot({ p, why: q.why }); return setStroke(d, i, { ...k, r: q.r }) }
+      const q = free ? { p, why: '' } : snapPoint(rest, bare, p, near); setSpot(q); return setStroke(d, i, { ...k, c: q.p })
     }
-    if (g === 'bend') { setSpot(null); return withLine(d, i, { ...k, bend: bendTo(k, p) }) }
+    if (g === 'bend') { setSpot(null); return setStroke(d, i, { ...k, bend: bendTo(k, p) }) }
     const q = free ? { p, why: '' } : snapPoint(rest, bare, p, near); setSpot(q); if (same(q.p, g === 'a' ? k.b : k.a)) return d
-    return withLine(d, i, { ...k, [g]: q.p })
+    return setStroke(d, i, { ...k, [g]: q.p })
   }
   const bases = useRef<{ d: Tracery; s: ReturnType<typeof solve> } | null>(null)
   /** Rubs out the piece under the hand, or brings it back. */
-  const edgeAt = (p: P2, near: number) => { let best = near, hit: P2[] | null = null; for (const e of s.edges) if (!e.rim) { const d = farFrom(p, e.path); if (d < best) { best = d; hit = e.path } } return hit }
-  const goneAt = (p: P2, near: number) => s.rubbed.find(r => farFrom(p, r.path) < near)
-  const rub = (d: Tracery, p: P2, near: number) => { const e = edgeAt(p, near); return e && d.rubbed.length < MOST.rubbed ? { ...d, rubbed: [...d.rubbed, e[e.length >> 1]] } : d }
+  const rub = (d: Tracery, p: P2, near: number) => { const e = pieceAt(s, p, near); return e ? rubOut(d, e) : d }
 
   const down = (e: PointerEvent) => {
     if (e.button) return
     const p = place(e), near = reach(e.pointerType === 'mouse' ? 11 : 20); svg.current!.setPointerCapture(e.pointerId); bases.current = null
     const g = (e.target as Element).getAttribute('data-grip') as Grip | null
     if (g && held && 'line' in held) { act.current = { kind: 'grip', grip: g, from: t, i: held.line, start: p, now: t, moved: false }; return }
-    if (tool === 'rub') { const back = goneAt(p, near), now = back ? { ...t, rubbed: t.rubbed.filter((_, i) => i !== back.by) } : rub(t, p, near); act.current = { kind: 'rub', grip: 'c', from: t, i: back ? 1 : 0, start: p, now, moved: now !== t }; if (now !== t) onDraft(now); return }
+    if (tool === 'rub') { const back = goneAt(s, p, near), now = back ? bringBack(t, back.by) : rub(t, p, near); act.current = { kind: 'rub', grip: 'c', from: t, i: back ? 1 : 0, start: p, now, moved: now !== t }; if (now !== t) onDraft(now); return }
     if (tool === 'pick') {
       const hit = strokeAt(t, p, near)
       // The copy that was touched becomes the one that is held.
-      if (hit) { const now = withLine(t, hit.i, hit.as); onHold({ line: hit.i }); onDraft(now); act.current = null; return }
+      if (hit) { const now = setStroke(t, hit.i, hit.as); onHold({ line: hit.i }); onDraft(now); act.current = null; return }
       const c = s.cells.find(c => within(p, c.outline)); onHold(c ? { cell: [c.disc.x, c.disc.y] } : null); return
     }
     if (t.strokes.length >= MOST.strokes) return
-    const q = e.altKey ? p : snapPoint(t, s, p, near).p, k: Stroke = tool === 'circle' ? { kind: 'circle', c: q, r: Math.min(usual(t), 1) } : { kind: 'curve', a: q, b: [q[0], q[1] + 0.02], bend: 0 }, from = { ...t, strokes: [...t.strokes, k] }
+    const q = e.altKey ? p : snapPoint(t, s, p, near).p, k: Stroke = tool === 'circle' ? { kind: 'circle', c: q, r: Math.min(usual(t), 1) } : { kind: 'curve', a: q, b: [q[0], q[1] + 0.02], bend: 0 }, from = addStroke(t, k)
     act.current = { kind: 'new', grip: tool === 'circle' ? 'r' : 'b', from, i: t.strokes.length, start: p, now: from, moved: false }
   }
   const move = (e: PointerEvent) => {
     const p = place(e), near = reach(e.pointerType === 'mouse' ? 11 : 20), a = act.current
     if (!a) {
-      if (tool === 'rub') { const g = goneAt(p, near)?.path ?? edgeAt(p, near), mid = g && g[g.length >> 1]; setOver(mid ? [g, ...s.edges.map(x => x.path).concat(s.rubbed.map(x => x.path)).filter(x => whole.some(f => { const q = f(mid); return farFrom(q, x) < 0.006 }))] : []) }
+      if (tool === 'rub') { const g = goneAt(s, p, near)?.path ?? pieceAt(s, p, near), mid = g && middleOf(g); setOver(mid ? [g, ...s.edges.map(x => x.path).concat(s.rubbed.map(x => x.path)).filter(x => whole.some(f => { const q = f(mid); return farFrom(q, x) < 0.006 }))] : []) }
       else if (tool === 'pick') { const h = strokeAt(t, p, near); setOver(h ? whole.map(f => pathOf(moved(h.as, f))) : []) }
       else { setOver([]); setSpot(e.altKey ? null : snapPoint(t, s, p, near)) }
       return
@@ -79,7 +77,7 @@ export function Board({ value: t, tool, held, diagram, onHold, onDraft, onDone }
   const all = useMemo(() => (diagram ? linesOf(t).flatMap(k => whole.map(f => line(pathOf(moved(k, f))))).join('') : ''), [diagram, t, whole])
   return <div className="board" data-tool={tool}>
     <Frame ref={svg} role="application" aria-label="Drawing of the rose window" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { if (!act.current) { setOver([]); setSpot(null) } }}>
-      <Stone s={s} />
+      <Stone s={s} t={t} fine={act.current ? 280 : 720} />
       {all && <path d={all} className="diagram" />}
       {cell && s.cells.filter(c => c.kin === cell.kin).map((c, i) => <path key={i} d={line(c.outline, true)} className="kin" data-on={c === cell} />)}
       {s.loose.length > 0 && <path d={s.loose.map(p => line(p)).join('')} className="loose" />}
