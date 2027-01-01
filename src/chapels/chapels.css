@@ -10,3 +10,9 @@
 .chapels .missing { font-size: 12px; line-height: 1.45; color: #e0a63c; margin: 0; }
 .chapels .fact { margin: 0; }
 .chapels h3 { margin: 6px 0 0; }
+.chapels .stands { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 12.5px; }
+.chapels .stands li { display: flex; gap: 8px; align-items: baseline; }
+.chapels .stands span { display: grid; gap: 2px; }
+.chapels .stands b { font-weight: 500; }
+.chapels .thick { display: grid; gap: 4px; font-size: 12px; }
+.chapels .thick input { width: 100%; accent-color: var(--gold); }

@@ -6,6 +6,7 @@ import { belfryTowers } from '../build/front'
 import { m, type BayDesign } from '../model/params'
 import { lay } from '../model/plan'
 import { AIR, analyse, LEAD_ROOF, statusOf, used, type Analysis, type Check, type PartId } from './analyse'
+import { chapelCheck, cryptChecks } from './crypt'
 import { caseWeight, fill, type Core, holds, pierCore, pileLimit, PILE, quick } from './core'
 import { MATERIALS, SOILS } from './materials'
 import { INNER } from './hidden.materials'
@@ -118,9 +119,15 @@ export const bellsIn = (d: BayDesign, b: BelfryDesign | null | undefined): Belfr
 
 /** One bay and everything the whole church adds to it. */
 export function analyseChurch(d: BayDesign, bells: BelfryLoad[] = []): Analysis {
-  const a = analyse(d), { checks: more, ground } = churchChecks(d, bells), soil = SOILS[d.soil].name
+  const a = analyse(d), l = lay(d), { checks: more, ground } = churchChecks(d, bells, l), soil = SOILS[d.soil].name
   const checks = [...a.checks.map(c => (c.part !== 'ground' || ground >= c.safety ? c : { ...c, safety: ground, status: statusOf(ground),
     why: ground < 1 ? `${soil} cannot carry the towers and the crossing. They sink deeper than the nave and tear away from it.` : ground < 1.5 ? `Under the towers and the crossing the foundations press on it with ${used(ground)} of what ${soil.toLowerCase()} can carry, so they may sink deeper than the nave.` : c.why })), ...more]
+  // What is dug beside the footings, and what is hollowed out of the chapel walls.
+  if (d.chapels) {
+    const i = checks.findIndex(c => c.part === 'ground'), c = checks[i], under = SOILS[d.soil].bearing, dug = cryptChecks(d, l, under / a.checks.find(x => x.part === 'ground')!.safety, under / c.safety), cut = chapelCheck(d, l)
+    if (dug.ground < c.safety) checks[i] = { ...c, safety: dug.ground, status: statusOf(dug.ground) }
+    checks.push(...dug.checks, ...(cut ? [cut] : []))
+  }
   // A pier or a wall that was shaped by itself may be weaker than its neighbours, and one is enough.
   for (const [key, patch] of Object.entries(readOwn(d.own))) {
     const place = key.split('|')[1], alone = analyse({ ...d, ...patch }).checks.filter(c => c.part === 'pier' || c.part === 'wall')

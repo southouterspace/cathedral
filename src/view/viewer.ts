@@ -28,7 +28,7 @@ import type { Tiles } from './tiles'
 import type { Analysis, PartId } from '../structure/analyse'
 import { fall, Materials, STATUS_COLOR } from './materials'
 import { Heaven, meadow } from './heaven'
-import { pits } from '../chapels/crypt'
+import { pits, sunk } from '../chapels/crypt'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
 import { tread } from '../heights/tread'
@@ -288,8 +288,8 @@ export class Viewer {
 
   private dug = ''
   /** Opens the ground over a crypt. */
-  private dig(s: Shape) {
-    const c = s.scope === 'church' ? s.plan.crypt : null, holes = c ? pits(c, s.plan) : [], key = holes.flat().map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
+  private dig(s: Shape, fallen = false) {
+    const c = s.scope === 'church' ? s.plan.crypt : null, holes = c ? [...pits(c, s.plan), ...(fallen && c.ring ? [sunk(c, s.plan)] : [])] : [], key = holes.flat().map(p => p.map(v => v.toFixed(2)).join()).join(' '); if (key === this.dug) return
     this.dug = key; this.ground.geometry.dispose()
     const disc = new THREE.Shape(Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * 400, Math.sin(a) * 400) })); for (const h of holes) disc.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
     this.ground.geometry = new THREE.ShapeGeometry(disc).rotateX(-Math.PI / 2)
@@ -406,7 +406,7 @@ export class Viewer {
       if (c.stone) { c.stone.visible = on; c.stone.material = drawing ? M.drawn : broken ? M.rubble : M.stone }
       if (c.depth) c.depth.visible = on && !drawing && !broken
       if (c.glass) { c.glass.visible = on; c.glass.material = drawing ? M.drawnGlass : M.pane(broken) }
-      if (c.flame) c.flame.visible = on && !drawing
+      if (c.flame) c.flame.visible = on && !drawing && !broken
     }
     this.ground.visible = this.view === 'model' || this.view === 'walk'
     this.wires.visible = wire; this.saints.group.visible = !drawing && !wire && !(down && (this.crash!.cause === 'tower' || this.crash!.cause === 'spire'))
@@ -438,7 +438,7 @@ export class Viewer {
   setOverlays(o: { forces: boolean; geometry: boolean; within: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.showWithin = o.within; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
-    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire' }
+    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire', crypt: 'crypt', footing: 'crypt', niche: 'chapel' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
       const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)
@@ -963,7 +963,7 @@ export class Viewer {
       const n = r.tag.length, mix = new Float32Array(n * 9); for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) { mix[i * 9 + j] = r.chunk[i * 4 + j]; mix[i * 9 + 4 + j] = r.seed[i * 4 + j] } mix[i * 9 + 8] = r.tag[i] }
       const piece = new THREE.InterleavedBuffer(mix, 9); g.setAttribute('chunk', new THREE.InterleavedBufferAttribute(piece, 4, 0)); g.setAttribute('chunkSeed', new THREE.InterleavedBufferAttribute(piece, 4, 4)); g.setAttribute('chunkKind', new THREE.InterleavedBufferAttribute(piece, 1, 8))
       // One bay goes first and pulls its neighbours after it.
-      const church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
+      const church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : cause === 'footing' ? -(this.bay!.plan.corner + this.bay!.plan.east) / 2 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
       const wait = (far: number) => (!church || own ? 0 : far > reach ? 1e6 : far * 0.055)
       const spot = new THREE.InstancedInterleavedBuffer(new Float32Array(at.flatMap((p, i) => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn), wait(Math.hypot(p.x, p.z - from)), p.pane ?? i])), 6, 1), of = (name: string, size: number, off: number) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(spot, size, off))
       of('place', 4, 0); of('wait', 1, 4); of('pick', 1, 5)
@@ -971,13 +971,23 @@ export class Viewer {
     }
     this.send(true)
     for (const k of this.crash.sets) { const c = this.sets.get(k); if (!c) continue; if (c.stone && w.stone[k]) c.stone.geometry = ground(w.stone[k]!, k); if (c.glass && w.glass[k]) c.glass.geometry = ground(w.glass[k]!, k) }
-    fall.time.value = 0; this.dress(); this.lines(); this.invalidate(4)
+    fall.time.value = 0; fall.low.value = this.bay.plan?.crypt?.floor ?? 0; if (cause === 'crypt' || cause === 'footing') { this.dig(this.bay, true); this.watch(cause) }
+    this.dress(); this.lines(); this.invalidate(4)
+  }
+  /** Brings the eye to where a crypt falls in, which no one could see from outside. */
+  private watch(cause: PartId) {
+    const c = this.bay!.plan.crypt; if (!c || this.view !== 'model') return
+    const { g, corner, far } = this.bay!.plan
+    // The choir that slides into its crypt is best seen from the south-east, outside.
+    if (cause === 'footing') { this.orbit.target.set(0, g.H * 0.35, -corner); this.persp.position.set(g.H * 1.7, g.H * 1.5, -far - g.H * 1.1); this.orbit.update(); this.closeup = false; this.mood(); return }
+    const x = c.ring ? (c.ring.ri + c.ring.ro) / 2 : 0, from = c.ring ? c.front + 2 : Math.max(c.start, -g.a) + corner * 0.6, up = Math.min(g.arcadeTop * 0.55, 7)
+    this.orbit.target.set(x, c.floor, c.west - (c.kind === 'shrine' ? 1.6 : 7)); this.persp.position.set(x * 0.94, up, from); this.orbit.update(); this.closeup = true; this.mood()
   }
   reset() {
     if (!this.crash) return
     this.crash = null; fall.time.value = 0; this.wreck = null
     for (const c of this.sets.values()) c.key = ''
-    this.muster(this.bay!)
+    this.muster(this.bay!); this.dig(this.bay!)
     this.dress(); this.lines(); this.castSun(); this.invalidate(4)
   }
   get fallen() { return !!this.crash }
