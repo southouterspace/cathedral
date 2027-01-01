@@ -7,6 +7,9 @@ import { wgslTagFn } from 'three-mesh-bvh/webgpu'
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
 import { nearLamps } from './company'
 import type { Viewer } from './viewer'
+import { electric } from '../lighting/light'
+import { isHung, isOutside } from '../lighting/design'
+import { intensity, peak, tint } from '../lighting/photometry'
 import type { GlassLight } from './materials'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -49,6 +52,19 @@ function stain(tracer: WebGPUPathTracer, g: GlassLight) {
  */
 const BALANCE = new THREE.Color(0.76, 1.2, 0.94)
 
+/** The fittings that do most for this picture, on the eye's own side of the walls. The tracer picks one light at a time, so each one more brings noise. */
+const MOST_LIGHTS = 200
+function electricLights(v: Viewer): (THREE.SpotLight | THREE.PointLight)[] {
+  const eye = v.persp.position, look = v.persp.getWorldDirection(new THREE.Vector3()), at = new THREE.Vector3(), unit = electric?.unit.value ?? 0
+  return v.burning().filter(({ l }) => isOutside(l.station) !== v.inChurch).map(({ l, v: share }) => { at.set(...l.at).addScaledVector(new THREE.Vector3(...l.aim), 6).sub(eye); const far = Math.max(8, at.length()); return { l, share, worth: (l.lumens * share * (at.dot(look) > -6 ? 1 : 0.1)) / far } }).sort((a, b) => b.worth - a.worth).slice(0, MOST_LIGHTS).map(({ l, share }) => {
+    const c = new THREE.Color(...tint(l.kelvin)), cd = ((l.lumens * share) / 1000) * unit
+    if (isHung(l.fixture) || l.fixture === 'bollard') { const p = new THREE.PointLight(c, (1000 / (4 * Math.PI)) * cd, 0, 2); p.position.set(...l.at); return p }
+    // The cone holds the same greatest strength, and fades from half its beam to where the beam has all but ended.
+    const top = peak(l.web); let edge = 0.05; while (edge < l.web.reach && intensity(l.web, edge, Math.PI / 2) > top * 0.06) edge += 0.02
+    const s = new THREE.SpotLight(c, top * cd, 0, Math.min(1.5, edge), 0.85, 2); s.position.set(...l.at); s.target.position.set(...l.at).addScaledVector(new THREE.Vector3(...l.aim), 5); return s
+  })
+}
+
 export class Still {
   private tracer: WebGPUPathTracer
   private raf = 0
@@ -66,16 +82,16 @@ export class Still {
   }
 
   async start(samples: number, denoise: boolean) {
-    const { v, tracer, scene } = this, inside = v.view === 'walk', G = v.materials.glass
+    const { v, tracer, scene } = this, inside = v.inChurch, G = v.materials.glass, w = electric?.within.value, shining = !inside && !!w && Math.max(w.r, w.g, w.b) > G.sky.value * 0.2
     v.suspended = true
     v.renderer.toneMapping = THREE.AgXToneMapping; v.renderer.toneMappingExposure = v.exposureNow * 1.05
     const panes = new Map<number, THREE.MeshStandardMaterial>()
     for (const { matrix, piece, pick } of v.stones()) {
       let material = await v.materials.still(v.currentDesign, piece.part, piece.finish)
       if (this.stopped) return
-      if (piece.finish === 'glass' && inside) {
+      if (piece.finish === 'glass' && (inside || shining)) {
         const layer = v.layer(piece.pane ?? 'window', (piece.turn ?? 0) + pick)
-        if (!panes.has(layer)) { const map = G.picture(layer), m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: BALANCE, emissiveMap: map, emissiveIntensity: 1.7 * G.sky.value }); panes.set(layer, m); this.own.push(m, map) }
+        if (!panes.has(layer)) { const map = G.picture(layer), m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.25, emissive: inside ? BALANCE : electric!.within.value, emissiveMap: map, emissiveIntensity: inside ? 1.7 * G.sky.value : 1 }); panes.set(layer, m); this.own.push(m, map) }
         material = panes.get(layer)!
       }
       const m = new THREE.Mesh(piece.geometry, material)
@@ -88,6 +104,12 @@ export class Still {
       const s = m.material as THREE.MeshStandardMaterial; this.own.push(s, ...[s.map, s.normalMap, s.roughnessMap].filter(t => !!t)); scene.add(m)
     }
     if (inside) for (const l of [...v.bay!.fitted.lamps.filter(l => !l.small).slice(0, 4), ...nearLamps(v.bay, v.persp.position)]) { const p = new THREE.PointLight('#ffb066', l.power * 26, 0, 2); p.position.set(l.x, l.y, l.z); scene.add(p) }
+    // A lens shines as the live view draws it. It casts no light of its own: the lights below do that, so nothing is counted twice.
+    for (const f of v.litFittings()) {
+      const relief = electric!.relief.value as number, s = new THREE.MeshStandardMaterial(f.shines ? { color: 0, emissive: f.colour, emissiveIntensity: 1.2 * relief, side: THREE.DoubleSide } : { color: f.colour, roughness: f.metal ? 0.42 : 0.8, metalness: f.metal ? 0.55 : 0 }), b = new THREE.Mesh(f.geometry, s)
+      b.matrixAutoUpdate = false; b.matrix.copy(f.matrix); b.matrixWorld.copy(f.matrix); (b as N).visibleToShadowRays = false; scene.add(b); this.own.push(s)
+    }
+    electricLights(v).forEach(l => scene.add(l, ...('target' in l ? [l.target] : [])))
     if (!inside) {
       const soil = new THREE.Mesh(v.earth() ?? new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2).translate(0, -0.04, 0), new THREE.MeshStandardMaterial({ color: '#8b8a6c', roughness: 1 }))
       this.own.push(soil.geometry, soil.material); scene.add(soil)
