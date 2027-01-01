@@ -116,12 +116,12 @@ export class Gloom {
 }
 
 /** Shared by every material while the building falls. */
-export const fall = { time: uniform(0) as N, on: uniform(0) as N }
+export const fall = { time: uniform(0) as N, on: uniform(0) as N, /** Floor of the crypt, for what falls into it. */ low: uniform(0) as N }
 
 /** Moves each stone as a body: it waits, drops, tumbles and comes to rest in the heap. */
 const falling = Fn(() => {
-  const c = attribute('chunk', 'vec4'), r = attribute('chunkSeed', 'vec4'), kind = attribute('chunkKind', 'float')
-  const t = max(fall.time.sub(c.w).sub(attribute('wait', 'float')), 0), rest = r.w.mul(2.2).add(0.15)
+  const c = attribute('chunk', 'vec4'), r = attribute('chunkSeed', 'vec4'), tag = attribute('chunkKind', 'float'), deep = tag.greaterThan(3.5), kind = deep.select(tag.sub(4), tag)
+  const t = max(fall.time.sub(c.w).sub(attribute('wait', 'float')), 0), rest = deep.select(r.w.mul(1.1).add(fall.low), r.w.mul(2.2)).add(0.15)
   const drop = min(t.mul(t).mul(4.9), max(c.y.sub(rest), 0)), land = max(c.y.sub(rest), 0).div(4.9).sqrt()
   const air = min(t, land), spin = air.mul(r.z.mul(2.2).add(0.4))
   const axis = vec3(r.x.sub(0.5), 0.15, r.y.sub(0.5)).normalize(), loose = smoothstep(0, 0.22, t)

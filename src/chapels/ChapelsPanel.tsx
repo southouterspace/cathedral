@@ -8,8 +8,10 @@ import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
 import type { Side } from './beside'
 import { MATERIALS } from '../structure/materials'
-import { burden, layCrypt, type Crypt, type CryptKind } from './crypt'
-import { CHAPELS_DEFAULT, commonOf, fitOf, SPAN, type ChapelsDesign, type Fit } from './design'
+import { carried, SHALLOW } from '../structure/crypt'
+import type { Check } from '../structure/analyse'
+import { layCrypt, type Crypt, type CryptKind } from './crypt'
+import { CHAPELS_DEFAULT, COLUMNS, commonOf, fitOf, SPAN, type ChapelsDesign, type Fit } from './design'
 import { besides, missing } from './room'
 import './chapels.css'
 
@@ -35,10 +37,10 @@ const ABOUT: Record<CryptKind, string> = {
 }
 /** What stands below, in figures. */
 function Below({ c, design }: { c: Crypt; design: BayDesign }) {
-  const stone = MATERIALS[design.pierStone === 'oak' ? 'limestone' : design.pierStone], b = burden(c, stone.strength), high = (c.crown - c.floor).toFixed(1), deep = (-c.floor).toFixed(1)
-  if (c.ring) return <p className="fact">{(2 * (c.west - c.east - c.ring.ro) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2).toFixed(0)} m from end to end, {(c.half * 2).toFixed(1)} m wide and {high} m high. The floor is {deep} m down, by {c.down} steps, so the footings of the piers beside it must go as deep. Those at Chartres are about 5 m wide and over 220 m long.</p>
-  if (!b) return <p className="fact">{(c.half * 2).toFixed(1)} m square and {high} m high, its floor {deep} m down.</p>
-  return <p className="fact">{c.columns.length} columns in {c.aisles} aisles, {high} m from floor to vault. The choir stands {c.raise.toFixed(1)} m above the nave, up {c.count} steps, and the floor below is {deep} m down. By a hand estimate each column carries {(b.load / 9810).toFixed(0)} tonnes, and its {stone.name.toLowerCase()} could bear {b.margin.toFixed(0)} times as much.</p>
+  const stone = MATERIALS[design.pierStone === 'oak' ? 'limestone' : design.pierStone], b = carried(c, design, stone), high = (c.crown - c.floor).toFixed(1), deep = (-c.floor).toFixed(1)
+  if (c.ring) return <p className="fact">{(2 * (c.west - c.east - c.ring.ro) + (Math.PI * (c.ring.ri + c.ring.ro)) / 2).toFixed(0)} m from end to end, {(c.half * 2).toFixed(1)} m wide and {high} m high. The floor is {deep} m down, by {c.down} steps, which is below the usual footings of the piers beside it. Those at Chartres are about 5 m wide and over 220 m long.</p>
+  if (c.kind !== 'hall') return <p className="fact">{(c.half * 2).toFixed(1)} m square and {high} m high, its floor {deep} m down.</p>
+  return <p className="fact">{c.columns.length} columns in {c.aisles} aisles, {high} m from floor to vault. The choir stands {c.raise.toFixed(1)} m above the nave, up {c.count} steps, and the floor below is {deep} m down. Each column carries {(b.load / 9810).toFixed(0)} tonnes, and its {stone.name.toLowerCase()} could bear {b.columns.toFixed(1)} times as much.</p>
 }
 
 const WHERE: [Side, string][] = [['none', 'None'], ['nave', 'Nave'], ['choir', 'Choir'], ['both', 'Both']]
@@ -52,7 +54,7 @@ function Sliders({ value, onChange }: { value: Fit; onChange: (p: Partial<Fit>) 
 }
 
 /** What the chapels hold and how their niches are shaped, all together or one by one. */
-export function ChapelsPanel({ value, design: church, onChange, onSaints, onCrypt }: { value: ChapelsDesign; design: BayDesign; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void; onCrypt?: () => void }) {
+export function ChapelsPanel({ value, design: church, checks = [], onChange, onSaints, onCrypt }: { value: ChapelsDesign; design: BayDesign; /** How the crypt and the hollowed walls stand, from the strength check. */ checks?: Check[]; onChange: (f: (v: ChapelsDesign) => ChapelsDesign) => void; onSaints: () => void; onCrypt?: () => void }) {
   // The church comes without its chapels, whose choices are kept apart from it.
   const design = useMemo(() => ({ ...church, chapels: value }), [church, value]), l = useMemo(() => lay(design), [design]), [picked, setPicked] = useState(''), rooms = useMemo(() => besides(l), [l]), apse = l.chapels ? Array.from({ length: l.sides }, (_, i) => ({ key: `${i + 1}`, name: i ? `Chapel ${i + 1}` : 'The Lady chapel' })) : [], one = [...apse, ...rooms].some(x => x.key === picked) ? picked : '', beside = rooms.some(x => x.key === one), { alone } = value, fit: Fit = one ? fitOf(value, one) : commonOf(value)
   // What a chapel shares with the others is not written down for it, so that it still follows them.
@@ -73,8 +75,13 @@ export function ChapelsPanel({ value, design: church, onChange, onSaints, onCryp
     <div className="turn"><span>Crypt</span>
       <SegmentedControl value={value.crypt} onValueChange={v => v && onChange(c => ({ ...c, crypt: v as CryptKind }))} aria-label="Crypt"><SegmentedControlIndicator />{CRYPT.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
       <p className="fact">{ABOUT[value.crypt]}</p>{l.crypt && <Below c={l.crypt} design={design} />}</div>
+    {checks.length > 0 && <ul className="stands" aria-label="How they stand">{checks.map(c => <li key={c.part}><i data-status={c.status} /><span><b>{c.label}: margin {c.safety > 9.9 ? 'over 10' : c.safety.toFixed(1)}</b><small>{c.why}{c.status !== 'stands' && ` ${c.fix}`}</small></span></li>)}</ul>}
     {l.crypt?.kind === 'hall' && <div className="turn"><span>Heads of its columns</span>
       <SegmentedControl value={value.heads} onValueChange={v => v && onChange(c => ({ ...c, heads: v as ChapelsDesign['heads'] }))} aria-label="Heads of its columns"><SegmentedControlIndicator />{[['block', 'Rounded blocks'], ['leaves', 'Leaves']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
+    {l.crypt?.kind === 'hall' && <label className="thick"><span>Thickness of its columns <b>{Math.round(value.column * 100)} cm</b></span><input type="range" min={COLUMNS.least} max={COLUMNS.most} step={COLUMNS.step} value={value.column} onChange={e => { const column = Number(e.target.value); onChange(c => ({ ...c, column })) }} /></label>}
+    {l.crypt && design.foundation !== 'piles' && <div className="turn"><span>Footings of the piers beside it</span>
+      <SegmentedControl value={value.footings} onValueChange={v => v && onChange(c => ({ ...c, footings: v as ChapelsDesign['footings'] }))} aria-label="Footings of the piers beside it"><SegmentedControlIndicator />{[['deep', 'Down to its floor'], ['shallow', 'As they were']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
+      <p className="fact">Without a crypt they go about {SHALLOW} m down. Soil left under a footing leans on the wall of the room dug beside it.</p></div>}
     {l.crypt?.kind === 'ring' && <div className="turn"><span>Length of the galleries</span>
       <SegmentedControl value={value.gallery} onValueChange={v => v && onChange(c => ({ ...c, gallery: v as ChapelsDesign['gallery'] }))} aria-label="Length of the galleries"><SegmentedControlIndicator />{[['choir', 'Under the choir'], ['whole', 'Under the nave too']].map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl></div>}
     {l.crypt && onCrypt && <button className="more" onClick={onCrypt}>Go down into it</button>}
