@@ -3,7 +3,7 @@ import type { BayDesign } from '../model/params'
 import { lay } from '../model/plan'
 import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
-import { Button, Disclosure, Facts, Heading, Notice, Panel, Pick, quiet, Row, Segmented, Slider, Status, SwitchRow } from '../ui/kit'
+import { Button, Chips, Disclosure, Facts, Heading, Notice, Panel, Pick, quiet, Row, Segmented, Slider, Status, SwitchRow } from '../ui/kit'
 import { checkSeats } from './check'
 import { MOST_WHEELS, SEATING_DEFAULT, SPAN, type Kind, type SeatingDesign } from './design'
 import { Floor, type Spot } from './Drawing'
@@ -46,7 +46,7 @@ export function SeatingPanel({ value, church, seats, at, onChange, onChurch, onS
     <Floor d={church} l={l} seats={seats} chosen={named} spot={spot?.block === named ? spot : null} onChoose={s => { setNamed(s.block); setSpot(s) }} />
     <Row label="Part of the floor" hint="Click the plan to choose one, and a seat in it. Bright seats see the high altar, and dim ones do not. People in front are not counted."><Pick label="Part of the floor" value={block ? named : ''} options={[{ value: '', label: 'All of it' }, ...seats.blocks.map(b => ({ value: b.id, label: `${b.name}${value.alone[b.id] ? ', on its own' : ''}` }))]} onChange={v => { setNamed(v); setSpot(null) }} /></Row>
     {block && <>
-      <Segmented label={block.name} value={value.alone[named] ?? 'same'} options={[{ value: 'same', label: 'As the rest' }, { value: 'open', label: 'Open' }, { value: 'benches', label: 'Benches' }, { value: 'chairs', label: 'Chairs' }, { value: 'clear', label: 'Empty' }]} onChange={shape} />
+      <Chips label={block.name} value={value.alone[named] ?? 'same'} options={[{ value: 'same', label: 'As the rest' }, { value: 'open', label: 'Open' }, { value: 'benches', label: 'Benches' }, { value: 'chairs', label: 'Chairs' }, { value: 'clear', label: 'Empty' }]} onChange={shape} />
       <Facts items={[block.standing > 0 && ['Standing', `up to ${block.standing}`], block.rows.length > 0 && ['Seats', block.rows.reduce((t, r) => t + r.count, 0)], block.wheels.length > 0 && ['Wheelchairs', block.wheels.length], here && ['From this seat', `${here.far.toFixed(0)} m, altar ${here.sees ? 'in sight' : 'hidden'}`]]} />
       {onSit && spot && <Button onClick={() => onSit(spot.x, spot.z, spot.sitting)}>{spot.sitting ? 'Sit here' : 'Stand here'}</Button>}
     </>}
