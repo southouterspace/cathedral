@@ -19,6 +19,9 @@ npx vite-node tools/craft.ts -- church.json look '{"tool":"church","section":"pi
 npx vite-node tools/craft.ts -- church.json try '[{"tool":"church","action":"set","values":{"naveSpan":50}}]'   # what it would do; keeps nothing
 npx vite-node tools/craft.ts -- church.json act '[...]'                            # the same steps, kept: all of them or none
 npx vite-node tools/craft.ts -- church.json reach '{"tool":"church","measure":"vaultHeight"}'  # how far it can go and still stand
+npx vite-node tools/craft.ts -- church.json weigh '{"tool":"church","measure":"pierCore"}'    # every option side by side: margins, stone to cut, pieces to lift, light, echo. Give "values" for a number
+npx vite-node tools/craft.ts -- church.json weigh '{"ways":[{"name":"granite","steps":[...]},{"name":"marble","steps":[...]}]}'  # whole ways of building side by side
+npx vite-node tools/craft.ts -- church.json matter                                 # everything it may be made of; with a word, all about one: strength, where it may go, who built with it
 npx vite-node tools/craft.ts -- church.json meaning '12'                           # what a number, part or word has meant, with sources
 npx vite-node tools/craft.ts -- church.json see nave nave.png                      # west, front, side, choir, east, porch, towers, nave, bay, altar, up, section, plan
 npx vite-node tools/craft.ts -- church.json see 'aisle nave 3 south' w.png         # stands before a window, a statue or a surface, by its id
@@ -49,6 +52,17 @@ Work in this order.
 6. See it, from outside and from the nave, and look at the picture before you call it done. Proportion is judged by eye.
 7. Report the final numbers from `look`, and anything that is beyond the period or does not stand. Never claim more than it says.
 
+## Choose what it is made of
+
+Beauty of stone and wood comes first. Engineering is there to let them go higher, and no one should see it.
+
+1. Ask the place what it must bear, and set it: `soil`, `wind`, `quake` (hundredths of gravity), `fireFor` (minutes) and `lasts` (years). The last three are 0 until you set them, and then nothing is judged. If nobody names the place, choose one and say so.
+2. Ask `matter` for what there is. Choose the stone for its colour and carving, then `weigh` it against the others.
+3. `weigh` what stands inside each part. `tendons` leave the stone itself as the structure, so try them before `concrete` or `steel`, which turn the stone into a face.
+4. `weigh` the squeeze of the tendons too. They help where something bends the stone, and use up strength where it already bears much, such as the legs of a tower.
+5. Each trouble has its own remedy: bearings for the ground (`foundation: isolated`), `roofGuard` for fire, `hiddenSteel: stainless` for the years, `moveJoints` for heat and cold.
+6. Report these as estimates by hand. `src/structure/trials.sources.md` says what they leave out.
+
 ## Furnish it
 
 Settle the stone first: bays decide how many windows there are.
@@ -77,6 +91,8 @@ Do not write ranges, clamps, readers, undo, part-by-part overrides or a fix sear
 | Lines that rest at simple ratios | `lines` on the tool |
 | Shapes to begin from, with sources | `models` on the tool |
 | What it has meant | `meanings` on the tool |
+| What it may be made of, with sources | `matter` on the tool |
+| Choices side by side | `weigh`, which every tool has once it has `judge` and `facts` |
 | Places that hold things from a library | `places` on the tool: spots, shelf, put, clear. `furnish.ts` has three |
 | All of it, for people and agents alike | `defineTool`, then `createWorkshop({ tools, start })` |
 

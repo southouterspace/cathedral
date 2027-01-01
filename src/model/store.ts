@@ -23,9 +23,10 @@ const readMosaic = (x: unknown): Placement[] => (Array.isArray(x) ? x : []).slic
 const extrasIn = (x: { belfry?: unknown; mosaic?: unknown; organ?: unknown; heights?: unknown; chapels?: unknown; land?: unknown } | null | undefined): Extras => ({ ...(x?.organ === null ? { organ: null } : x?.organ ? { organ: mendOrgan(x.organ) ?? undefined } : {}), ...(x?.belfry && typeof x.belfry === 'object' ? { belfry: readBelfry(x.belfry) } : {}), ...(x?.mosaic ? { mosaic: readMosaic(x.mosaic) } : {}), ...(x?.heights && typeof x.heights === 'object' ? { heights: readHeights(x.heights) } : {}), ...(x?.chapels && typeof x.chapels === 'object' ? { chapels: readChapels(x.chapels) } : {}), ...(x?.land && typeof x.land === 'object' ? { land: readLand(x.land) } : {}) })
 
 const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
-  scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'oak'],
+  scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'],
   vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'], ribShape: ['roll', 'keel', 'chamfer'],
-  pierCore: ['solid', 'concrete', 'steel'], vaultCore: ['solid', 'concrete'], flyerCore: ['solid', 'concrete', 'ornament'], buttressCore: ['solid', 'concrete'], towerCore: ['solid', 'concrete', 'steel'], roofFrame: ['oak', 'glulam', 'steel'], foundation: ['footings', 'piles'],
+  pierCore: ['solid', 'concrete', 'steel', 'tendons'], vaultCore: ['solid', 'concrete', 'tendons'], flyerCore: ['solid', 'concrete', 'tendons', 'ornament'], buttressCore: ['solid', 'concrete', 'tendons'], towerCore: ['solid', 'concrete', 'steel', 'tendons'], roofFrame: ['oak', 'glulam', 'steel'], foundation: ['footings', 'piles', 'isolated'],
+  hiddenSteel: ['ordinary', 'stainless'], roofGuard: ['none', 'divided'], moveJoints: ['none', 'hidden'],
   statueStone: [...FINISHES], statueInside: [...FINISHES],
   choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], crosses: ['yes', 'no'], great: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
 }
@@ -34,7 +35,7 @@ const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
   naveSpan: [8, 160], aisleSpan: [6, 90], bayLength: [6, 90], vaultHeight: [20, 500], figureLow: [0.05, 0.75], figureMid: [0.22, 0.78], figureHigh: [0.25, 0.95], arcadeShare: [0.15, 0.7], triforiumShare: [0.03, 0.35], pierDiameter: [0.5, 30], pierShafts: [0, 32],
   shaftDiameter: [0.2, 6], arcadeRise: [1, 4], wallThickness: [0.5, 30], mouldings: [1, 8], triforiumArches: [1, 16], triforiumRise: [1, 4], lights: [1, 12], foils: [3, 24], windowWidth: [0.1, 0.96],
   windowRise: [1, 4], tracery: [0.05, 3], vaultRise: [1, 4], webThickness: [0.1, 8], ribDepth: [0.2, 8], flyerTiers: [0, 5], flyerDepth: [0.3, 20], flyerWidth: [0.3, 20], flyerSlope: [5, 70], flyerReach: [0, 1],
-  buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], facing: [0.15, 3], rebar: [0.3, 6], wind: [0, 400],
+  buttressDepth: [1, 90], buttressWidth: [0.5, 30], pinnacleHeight: [0, 120], footingSpread: [0.5, 8], facing: [0.15, 3], rebar: [0.3, 6], squeeze: [0.2, 8], quake: [0, 120], fireFor: [0, 480], lasts: [0, 5000], wind: [0, 400],
   naveBays: [1, 24], choirBays: [0, 12], transeptBays: [0, 8], apseSides: [3, 17], chapelDepth: [0, 4], portalDepth: [1, 30], portalOrders: [1, 12], portalGable: [0, 3], roseSize: [0.2, 1], rosePetals: [3, 48], roseRings: [0, 2], kings: [0, 60],
   towerHeight: [60, 700], belfryLights: [1, 6], towerWall: [1, 16], spireHeight: [0, 700], crossingPier: [0.6, 4], flecheHeight: [0, 500], leafRows: [0, 6], leafCount: [3, 48], leafCurl: [0, 4], capitalSize: [0.2, 3], baseSize: [0.1, 4], ringSize: [0, 4], stringSize: [0, 4],
   crockets: [0, 3], barRoll: [0, 4], statueAge: [0, 1], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],

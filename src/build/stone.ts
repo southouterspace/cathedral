@@ -5,7 +5,8 @@ export type SurfaceId = 'ashlar' | 'dressed' | 'web' | 'paving' | 'lead' | 'bric
 /** The order fixes each part's, surface's and colour's number in the packed geometry. */
 export const PARTS: Part[] = ['pier', 'arcade', 'triforium', 'window', 'wall', 'vault', 'flyer', 'buttress', 'roof', 'floor', 'aisle', 'tower', 'portal', 'rose', 'crossing', 'chapel', 'fitting', 'spire', 'figure', 'stair', 'crypt']
 export const LAYERS: SurfaceId[] = ['ashlar', 'dressed', 'web', 'paving', 'lead', 'brick', 'oak']
-export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame', 'bronze', 'tin', 'azure'] as const
+export const TONES = ['limestone', 'sandstone', 'brick', 'tufa', 'oak', 'lead', 'paving', 'gold', 'linen', 'marble', 'dark', 'wax', 'iron', 'flame', 'bronze', 'tin', 'azure', 'granite', 'milan'] as const
+/** 'milan' is marble built in courses, as at Milan. 'marble' is a polished slab without joints. */
 export type Tone = (typeof TONES)[number]
 
 /** Finishes that bring their own colour, whatever the church is built of. */
@@ -16,7 +17,7 @@ export const surfaceFor = (stone: Stone | 'tufa', finish: Finish): SurfaceId =>
 export const stoneOf = (d: BayDesign, part: Part) =>
   part === 'pier' || part === 'arcade' ? d.pierStone : part === 'vault' ? d.vaultStone : part === 'buttress' || part === 'flyer' ? d.buttressStone : d.pierStone === 'oak' ? 'limestone' : d.pierStone
 
-export const toneOf = (d: BayDesign, part: Part, finish: Finish): Tone => OWN[finish] ?? stoneOf(d, part)
+export const toneOf = (d: BayDesign, part: Part, finish: Finish): Tone => { const s = stoneOf(d, part); return OWN[finish] ?? (s === 'marble' ? 'milan' : s) }
 
 /** One number carries everything the single stone shader must know about a vertex. */
 export const kindOf = (d: BayDesign, part: Part, finish: Finish) =>

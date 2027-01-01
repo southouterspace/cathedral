@@ -7,7 +7,7 @@ export const m = (pieds: number) => pieds * PIED
 
 import type { StatueFinish } from './finishes'
 
-export type Stone = 'limestone' | 'sandstone' | 'brick' | 'oak'
+export type Stone = 'limestone' | 'sandstone' | 'brick' | 'granite' | 'marble' | 'oak'
 export type Soil = 'rock' | 'gravel' | 'sand' | 'clay'
 export type Scheme = 'quadratum' | 'triangulum' | 'free'
 
@@ -58,7 +58,7 @@ export interface BayDesign {
   vaultRise: number
   webThickness: number
   ribDepth: number
-  vaultStone: Exclude<Stone, 'oak'> | 'tufa'
+  vaultStone: 'limestone' | 'sandstone' | 'brick' | 'tufa'
 
   flyerTiers: number
   flyerDepth: number
@@ -74,20 +74,36 @@ export interface BayDesign {
 
   // ---- What stands unseen inside. The faces are stone and wood whatever is chosen here; see structure/core.ts.
   /** The heart of the piers and of the wall above them. */
-  pierCore: 'solid' | 'concrete' | 'steel'
-  vaultCore: 'solid' | 'concrete'
+  pierCore: 'solid' | 'concrete' | 'steel' | 'tendons'
+  vaultCore: 'solid' | 'concrete' | 'tendons'
   /** Flyers may also carry nothing but themselves. */
-  flyerCore: 'solid' | 'concrete' | 'ornament'
-  buttressCore: 'solid' | 'concrete'
+  flyerCore: 'solid' | 'concrete' | 'tendons' | 'ornament'
+  buttressCore: 'solid' | 'concrete' | 'tendons'
   /** West towers and their spires. */
-  towerCore: 'solid' | 'concrete' | 'steel'
+  towerCore: 'solid' | 'concrete' | 'steel' | 'tendons'
   /** The frame of the roof, above the vaults and under the lead. */
   roofFrame: 'oak' | 'glulam' | 'steel'
-  foundation: 'footings' | 'piles'
+  foundation: 'footings' | 'piles' | 'isolated'
   /** Thickness of the stone round a core. */
   facing: number
   /** Share of a concrete core that is steel bar, in hundredths. */
   rebar: number
+  /** How hard tendons press the stones together, MPa. */
+  squeeze: number
+  /** What every bar, tendon and column hidden in the church is made of. */
+  hiddenSteel: 'ordinary' | 'stainless'
+  /** Mist, detection and walls that stop a fire in the roof space. */
+  roofGuard: 'none' | 'divided'
+  /** Joints that let a long church move, behind a pier or a buttress. */
+  moveJoints: 'none' | 'hidden'
+
+  // ---- What the church is asked to come through. 0 asks nothing, and then nothing is judged; see structure/trials.ts.
+  /** Shaking of the rock below, in hundredths of gravity. */
+  quake: number
+  /** Minutes that a fire may burn before anything falls. */
+  fireFor: number
+  /** Years it must serve before what is hidden has to be opened up. */
+  lasts: number
 
   soil: Soil
   footingSpread: number
@@ -170,7 +186,7 @@ export const DEFAULT: BayDesign = {
   vaultRise: 1.25, webThickness: 0.8, ribDepth: 1.1, vaultStone: 'limestone',
   flyerTiers: 2, flyerDepth: 3, flyerWidth: 3, flyerSlope: 38, flyerReach: 0.88,
   buttressDepth: 15, buttressWidth: 6, pinnacleHeight: 16, buttressStone: 'limestone',
-  pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2,
+  pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2, squeeze: 2, hiddenSteel: 'ordinary', roofGuard: 'none', moveJoints: 'none', quake: 0, fireFor: 0, lasts: 0,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
   portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,

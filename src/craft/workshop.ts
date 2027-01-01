@@ -17,6 +17,9 @@ export interface Item { id: string; name: string; shelf: string; text: string; s
 /** Places, and the library of what may go in them. */
 export interface Places<W> { how: string; spots: (w: W) => Spot[]; shelf: () => Item[]; /** What may be said of the manner of it. */ with?: Measures<object>; put: (w: W, at: string[], what: string[], more: Record<string, unknown>) => W; clear: (w: W, at: string[]) => W }
 
+/** What something is made of: what it weighs and bears, where a design may use it, who has built with it, and what Scripture says of it. */
+export interface Matter { id: string; name: string; seen: boolean; about: string; density?: number; /** MPa that may be relied on. */ bears?: number; source: string; uses: { tool: string; measure: string; value: string }[]; built?: { text: string; source: string }; meaning?: { text: string; source: string } }
+
 export interface Meaning { title: string; text: string; source: string; quote?: string; /** The sources were searched and say nothing. */ silent?: true }
 
 /** One instrument of design. Everything but its measures may be left out. `W` is the whole work, and `D` the part of it that this shapes. */
@@ -28,7 +31,7 @@ export interface Tool<W, D extends object> {
   judge?: (w: W) => Finding[]
   /** What can be read off the design but not set. */
   facts?: (w: W) => Record<string, string | number>
-  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]; places?: Places<W>
+  models?: Model[]; lines?: (w: W) => Line<D>[]; apart?: Apart<D>; knobs?: Knob[]; places?: Places<W>; matter?: Matter[]
   /** What it has meant, each with its source. Asked by a part, a number, or words. */
   meanings?: (ask: string) => Meaning[]
 }
@@ -120,6 +123,38 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
       }
     }
   }
+  /** Takes each way by itself from where the work stands now, keeps none, and sets them side by side. */
+  function weigh(q: { tool: string; measure: string; values?: unknown[] } | { ways: { name: string; steps: Step[] }[] }): unknown {
+    try {
+      const w = past.now(), own = 'measure' in q ? `${q.tool}.` : '', lowest = (f: Finding[]) => worst(f.filter(x => x.id.startsWith(own))) ?? worst(f), was = judge(w); let ways: { name: string; now?: true; steps: Step[] }[]
+      if ('ways' in q && q.ways !== undefined) { if (!Array.isArray(q.ways) || !q.ways.length || !q.ways.every(x => x && Array.isArray(x.steps))) throw new Refused('Give ways as [{"name":…,"steps":[…]}].'); ways = q.ways.map(x => ({ name: String(x.name), steps: x.steps })) }
+      else {
+        const o = q as { tool: string; measure: string; values?: unknown[] }, t = toolOf(o.tool), k = t.measures.find(o.measure), f = k && t.measures.fields[k]; if (!k || !f) throw new Refused(`There is no measure called ${o.measure}. Nearest: ${nearest(String(o.measure), Object.keys(t.measures.fields)).join(', ')}.`)
+        const values = o.values ?? (f.kind === 'choice' ? f.options.map(x => x.value) : undefined); if (!Array.isArray(values) || !values.length) throw new Refused(`${f.label} is a number. Name the values to weigh.`)
+        ways = values.map(v => ({ name: String(v), ...(t.get(w)[k] === v ? { now: true as const } : {}), steps: [{ tool: t.name, action: 'set', values: { [k]: v } }] }))
+      }
+      if (ways.length > 24) throw new Refused('Weigh 24 at most.')
+      const told = ways.map(({ name, now, steps }) => {
+        try {
+          let x = w; const said: string[] = []
+          for (const s of steps) { if (!('tool' in s)) throw new Refused('A way cannot undo or redo.'); if (!allow(s)) throw new Refused('This step needs a person.'); const r = step(x, s); x = r.w; said.push(...r.said) }
+          const found = judge(x), low = lowest(found), facts = Object.assign({}, ...all.map(t => t.facts?.(x) ?? {})) as Record<string, string | number>
+          return { name, now, facts, out: { grade: gradeOf(found), margin: round(low?.margin), worst: low?.label, trouble: found.filter(f => f.grade !== 'stands').map(f => f.label), margins: Object.fromEntries(found.filter(f => compare(was, [f]).some(c => c.id === f.id && c.to !== undefined)).map(f => [f.id, round(f.margin)])) } }
+        } catch (e) { if (e instanceof Refused) return { name, now, facts: {} as Record<string, string | number>, out: { error: e.message } }; throw e }
+      })
+      // Only what the ways differ in is worth setting side by side.
+      const here = Object.assign({}, ...all.map(t => t.facts?.(w) ?? {})) as Record<string, string | number>, differ = [...new Set(told.flatMap(x => Object.keys(x.facts)))].filter(k => told.some(x => x.facts[k] !== here[k] && !('error' in x.out)))
+      return { now: { grade: gradeOf(was), margin: round(lowest(was)?.margin), worst: lowest(was)?.label, facts: Object.fromEntries(differ.map(k => [k, here[k]])) }, ways: told.map(x => ({ name: x.name, ...(x.now ? { now: true } : {}), ...x.out, ...('error' in x.out ? {} : { facts: Object.fromEntries(differ.map(k => [k, x.facts[k]])) }) })) }
+    } catch (e) { if (e instanceof Refused) return { error: e.message }; throw e }
+  }
+  /** What the work is made of and might be. Without a word it lists them all. */
+  function matter(ask = '') {
+    const w = past.now(), p = ask.trim().toLowerCase(), stuff = all.flatMap(t => t.matter ?? []), used = (x: Matter) => x.uses.filter(u => all.find(t => t.name === u.tool)?.get(w)[u.measure] === u.value).map(u => `${u.tool}.${u.measure}`)
+    if (!p) return stuff.map(x => ({ id: x.id, name: x.name, seen: x.seen, density: x.density, bears: x.bears, nowIn: used(x) }))
+    const named = stuff.filter(x => x.id.toLowerCase() === p || x.name.toLowerCase() === p), hits = named.length ? named : stuff.filter(x => JSON.stringify(x).toLowerCase().includes(p))
+    return hits.length ? hits.map(x => ({ ...x, nowIn: used(x), ...(x.meaning ? {} : { meaning: { silent: true } }) })) : { error: `Nothing here is made of "${ask}". There are ${stuff.map(x => x.id).join(', ')}.` }
+  }
+
   /** Takes the steps in order. All are kept, or none. */
   function run(steps: Step[], keep: boolean): Done {
     const before = past.now(), was = judge(before), report = (w: W, said: string[], kept: boolean, error?: string): Done => { const now = judge(w), low = worst(now); return { ok: !error, ...(error ? { error } : {}), kept, said, findings: { grade: gradeOf(now), margin: round(low?.margin), worst: low?.label, shifted: compare(was, now), trouble: now.filter(f => f.grade !== 'stands').map(f => ({ ...f, margin: round(f.margin) })) } } }
@@ -158,7 +193,7 @@ export function createWorkshop<W>({ tools, start, allow = () => true }: { tools:
   return {
     /** Where to stand to see a place, by its id. */
     before: (id: string) => { for (const t of all) { const s = t.places?.spots(past.now()).find(s => s.id === id || s.group === id); if (s) return s.view?.() } return undefined },
-    now: past.now, judge: () => judge(past.now()), look,
+    now: past.now, judge: () => judge(past.now()), look, weigh, matter,
     act: (steps: Step[]) => run(steps, true),
     /** As `act`, and then everything is as it was. */
     try: (steps: Step[]) => run(steps, false),

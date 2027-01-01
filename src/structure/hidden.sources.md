@@ -25,6 +25,6 @@ The player chooses what is inside each part. The face stays stone or wood, and t
 - "Highest vault" and "Widest nave" move that one figure and leave every thickness as drawn, until some part falls below 1.5.
 
 ## Not checked
-- Earthquake, temperature, building stages, fatigue, fire, rust, shear, and the joints between castings.
+- Building stages, fatigue, shear, and the joints between castings. Earthquake, fire, rust and heat are judged by hand in `trials.ts`, and only when they are asked for; see `trials.sources.md`.
 - The roof's own timbers, whichever frame is chosen.
 - This is a design tool for a game. It is not a basis for building.

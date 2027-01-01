@@ -17,7 +17,7 @@ const png = ({ w, h, rgb }: Picture) => {
 }
 const [file, verb = 'look', text = '', to] = process.argv.slice(2).filter(a => a !== '--')
 const say = (x: unknown) => console.log(JSON.stringify(x))
-if (!file) { say({ error: 'Name a file, then look, try, act, reach, meaning or see.' }); process.exit(1) }
+if (!file) { say({ error: 'Name a file, then look, try, act, weigh, reach, matter, meaning, teaches or see.' }); process.exit(1) }
 const saved = existsSync(file) ? fromFile(readFileSync(file, 'utf8')) : null, fresh = begin(saved?.design), shop = openChurch(saved ? { design: saved.design, belfry: saved.belfry ?? fresh.belfry, chapels: saved.chapels ?? fresh.chapels, mosaic: saved.mosaic ?? [] } : fresh)
 // What no tool here shapes, such as the organ and the land, is handed on untouched.
 const { name: _name, design: _design, ...rest } = saved ?? { name: '', design: null }
@@ -27,6 +27,8 @@ switch (verb) {
   case 'try': say(shop.try(given())); break
   case 'act': { const r = shop.act(given()); if (r.ok) writeFileSync(file, JSON.stringify({ app: 'cathedral', kind: 'bay', version: 1, units: 'pieds du roi, 0.3248 m', name: saved?.name ?? 'Cathedral', ...rest, ...shop.now() }, null, 1)); say(r); break }
   case 'reach': { const q = given() as { tool: string; measure: string }; say(shop.reach(q.tool, q.measure)); break }
+  case 'weigh': say(shop.weigh(given())); break
+  case 'matter': say(shop.matter(text)); break
   case 'meaning': say(shop.meaning(text)); break
   case 'teaches': say(shop.teaches()); break
   case 'see': {
@@ -35,5 +37,5 @@ switch (verb) {
     if (!stand || (typeof stand === 'object' && ![stand.from, stand.to].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)))) { say({ error: 'Name a way to look, the id of a window, a statue or a surface, or give {"from":[x,y,z],"to":[x,y,z],"wide":55}.', ways: SIGHTS }); break }
     const out = to ?? `${text.replace(/[^\w]+/g, '-').slice(0, 40)}.png`; writeFileSync(out, png(see(shop.now(), stand, 900, 900, await paintFor(shop.now())))); say({ picture: out, ...(typeof stand === 'object' ? { eye: stand } : {}) }); break
   }
-  default: say({ error: 'The calls are look, try, act, reach, meaning, teaches and see.' })
+  default: say({ error: 'The calls are look, try, act, weigh, reach, matter, meaning, teaches and see.' })
 }

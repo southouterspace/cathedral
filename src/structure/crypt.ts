@@ -49,7 +49,7 @@ const check = (part: PartId, label: string, safety: number, why: string, close: 
 export function cryptChecks(d: BayDesign, l: Plan, press: number, most: number): Dug {
   const c = l.crypt; if (!c) return { checks: [], ground: Infinity }
   const stone = MATERIALS[d.pierStone === 'oak' ? 'limestone' : d.pierStone], { load, vault, columns } = carried(c, d, stone), k = SIDEWAYS[d.soil], soil = SOILS[d.soil], deep = -c.floor
-  const t = c.kind === 'hall' ? l.g.a + 0.15 - c.half : WALL, springs = Math.max(0.3, vault.spring - c.floor), piles = d.foundation === 'piles', left = d.chapels?.footings === 'shallow' && !piles
+  const t = c.kind === 'hall' ? l.g.a + 0.15 - c.half : WALL, springs = Math.max(0.3, vault.spring - c.floor), piles = d.foundation !== 'footings', left = d.chapels?.footings === 'shallow' && !piles
   const wall = bank(t, deep, k, vault, springs, stone.density), worst = Math.min(vault.safety, wall, columns), room = c.kind === 'ring' ? 'galleries' : 'crypt'
   const names: [number, string, string, string][] = [
     [vault.safety, 'The vaults of the crypt are too thin for the floor and the altar on them.', `The load on the floor above brings the vaults ${used(vault.safety)} of the way to falling in.`, d.altarSteps > 3 ? 'Take away steps of the high altar.' : 'Choose another crypt.'],
