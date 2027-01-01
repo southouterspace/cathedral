@@ -4,6 +4,9 @@ import type { BayDesign } from '../model/params'
 import { readSaints, writeSaints } from '../model/saints'
 import { STATUES } from '../model/statues'
 import type { Viewer } from '../view/viewer'
+import { Button, Heading, IconButton, Pick, quiet, Quote, Row } from './kit'
+
+const WHO = [...STATUES.map(x => ({ value: x.id as string, label: x.name })), { value: 'none', label: 'No one' }]
 
 /** Who stands in each place, what they are made of, and how to know them. */
 export function SaintsPanel({ viewer, chosen, onChoose, design, onChange }: { viewer: Viewer; chosen: string | null; onChoose: (id: string | null) => void; design: BayDesign; onChange: (p: Partial<BayDesign>) => void }) {
@@ -14,19 +17,17 @@ export function SaintsPanel({ viewer, chosen, onChoose, design, onChange }: { vi
   const put = (p: { who?: string; finish?: StatueFinish } | null) => { if (!s) return; const own = readSaints(design.saints); if (p) own.set(s.id, { ...own.get(s.id), ...p }); else own.delete(s.id); onChange({ saints: writeSaints(own) }) }
   const step = (by: number) => { const i = list.findIndex(x => x.id === chosen); onChoose(list[(i + by + list.length) % list.length]?.id ?? null) }
   return (
-    <section className="saints">
-      <div className="row"><button onClick={() => step(-1)} aria-label="Previous place">‹</button><b>{s ? s.where : `${list.length} places`}</b><button onClick={() => step(1)} aria-label="Next place">›</button></div>
+    <div className="saints">
+      <div className="row"><IconButton icon="left" label="Previous place" onClick={() => step(-1)} /><b>{s ? s.where : `${list.length} places`}</b><IconButton icon="right" label="Next place" onClick={() => step(1)} /></div>
       {s && <>
-        <label>Who stands here<select value={s.who} onChange={e => put({ who: e.target.value })}>
-          {STATUES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="none">No one</option>
-        </select></label>
-        <label>Made of<select value={s.finish} onChange={e => put({ finish: e.target.value as StatueFinish })}>{FINISHES.map(f => <option key={f} value={f}>{FINISH_NAMES[f]}</option>)}</select></label>
-        <div className="row"><button onClick={() => viewer.visit(s.id)}>Look closely</button>{s.own && <button onClick={() => put(null)}>As it was</button>}</div>
-        {saint && <><h3>How to know {saint.name.replace(/^(Our Lady).*/, '$1')}</h3>{saint.feast && <p className="fact">Feast: {saint.feast}</p>}
-          {saint.attributes.map(a => <blockquote key={a.what}><b>{a.what}</b><span>{a.meaning}</span><cite>{a.source}</cite></blockquote>)}</>}
+        <Row label="Who stands here"><Pick label="Who stands here" value={s.who} options={WHO} onChange={who => put({ who })} /></Row>
+        <Row label="Made of"><Pick label="Made of" value={s.finish} options={FINISHES.map(f => ({ value: f, label: FINISH_NAMES[f] }))} onChange={finish => put({ finish })} /></Row>
+        <div className="row"><Button onClick={() => viewer.visit(s.id)}>Look closely</Button>{s.own && <Button onClick={() => put(null)}>As it was</Button>}</div>
+        {saint && <><Heading>{`How to know ${saint.name.replace(/^(Our Lady).*/, '$1')}`}</Heading>{saint.feast && <p className="fact">Feast: {saint.feast}</p>}
+          {saint.attributes.map(a => <Quote key={a.what} title={a.what} text={a.meaning} source={a.source} />)}</>}
       </>}
-      {!s && <p className="fact">Click a statue in the building, or step through the places here.</p>}
-      {design.saints && <button className="more" onClick={() => onChange({ saints: '' })}>Put every saint back in their usual place</button>}
-    </section>
+      {!s && !quiet && <p className="fact">Click a statue in the building, or step through the places here.</p>}
+      {design.saints && <Button onClick={() => onChange({ saints: '' })}>Put every saint back in their usual place</Button>}
+    </div>
   )
 }

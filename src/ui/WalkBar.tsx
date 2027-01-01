@@ -1,5 +1,3 @@
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useEffect, useRef, useState } from 'react'
 import type { OrganDesign } from '../organ/design'
 import type { OrganPlayer } from '../organ/player'
@@ -11,9 +9,10 @@ import type { Reading } from '../view/procession'
 import type { Led, Viewer } from '../view/viewer'
 import { STOP_NAMES } from '../heights/ascent'
 import { sunDirection, type SkyTime } from '../view/sun'
+import { Button, IconButton, Menu, Modal, Pick, quiet } from './kit'
 
 const MUSIC: { id: Music; name: string }[] = [{ id: 'bells', name: 'Bells' }, { id: 'organ', name: 'Organ' }, { id: 'chant', name: 'Chant' }]
-const WHY = (Object.keys(OCCASIONS) as Occasion[]).map(value => ({ value, label: OCCASIONS[value].title }))
+const WHY = (Object.keys(OCCASIONS) as Occasion[]).map(value => ({ value, label: OCCASIONS[value].title, note: `${OCCASIONS[value].about} ${OCCASIONS[value].source}.` }))
 const clock = (h: number) => `${Math.floor(h % 24)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
 /** The picture itself, as clear as if one stood on a ladder. Nothing is shown for a scene that is not drawn yet. */
@@ -25,15 +24,9 @@ function Medallion({ id }: { id: string }) {
 
 /** Whose playing, singing and ringing is heard. Their licences ask that they be named. */
 function Recordings({ open, onOpen }: { open: boolean; onOpen: (o: boolean) => void }) {
-  return <Dialog open={open} onOpenChange={onOpen}>
-    <DialogBackdrop />
-    <DialogContent>
-      <DialogTitle>Recordings</DialogTitle>
-      <DialogDescription>Everything heard in the church was sung, played or rung by someone.</DialogDescription>
+  return <Modal title="Recordings" about="Everything heard in the church was sung, played or rung by someone." open={open} onOpen={onOpen}>
       <ul className="credits">{CREDITS.map(c => <li key={c.what + c.title + c.source}><small>{c.what}</small><b><a href={c.source} target="_blank" rel="noreferrer">{c.title}</a></b><span>{c.by}. <a href={c.terms} target="_blank" rel="noreferrer">{c.licence}</a></span><p>{c.changes}</p></li>)}</ul>
-      <DialogClose>Close</DialogClose>
-    </DialogContent>
-  </Dialog>
+  </Modal>
 }
 
 /** Everything a walker may want, kept to one quiet strip that leaves with the pointer. */
@@ -70,20 +63,14 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring, organ }: { 
         {(read?.more ?? 0) > 1 && <small>Press E for the next scene in this window</small>}</div>
     </figure>}
     <div className="walkbar" data-quiet={locked || !!led}>
-      {led ? <><button onClick={() => viewer.skip(-1)} aria-label="Previous stop">‹</button><button className="primary" onClick={() => viewer.lead(null)}>Walk by myself</button><button onClick={() => viewer.skip(1)} aria-label="Next stop">›</button></>
-        : <><button className="primary" onClick={() => lead('way')}>Lead me in</button><button onClick={() => lead('tale')}>Tell me the story</button>{high && <button onClick={() => lead('climb')}>Take me up</button>}</>}
-      {high && !led && <Select items={high.stops.map((id, i) => ({ value: String(i), label: STOP_NAMES[id] }))} value={null} onValueChange={v => v !== null && viewer.climbTo(Number(v))}>
-        <SelectTrigger aria-label="Go to a place above"><SelectValue placeholder="Go to" /> <span aria-hidden>▾</span></SelectTrigger>
-        <SelectContent>{high.stops.map((id, i) => <SelectItem key={id} value={String(i)}>{STOP_NAMES[id]}</SelectItem>)}</SelectContent>
-      </Select>}
-      <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</button>)}
-        {on.bells && <Select items={WHY} value={why} onValueChange={v => v && setWhy(v as Occasion)}>
-          <SelectTrigger aria-label="What the bells ring for"><SelectValue /><span aria-hidden>▾</span></SelectTrigger>
-          <SelectContent>{WHY.map(({ value }) => <SelectItem key={value} value={value}><b>{OCCASIONS[value].title}</b><small>{OCCASIONS[value].about} {OCCASIONS[value].source}.</small></SelectItem>)}</SelectContent>
-        </Select>}</div>
+      {led ? <><IconButton icon="left" label="Previous stop" onClick={() => viewer.skip(-1)} /><Button variant="primary" onClick={() => viewer.lead(null)}>Walk by myself</Button><IconButton icon="right" label="Next stop" onClick={() => viewer.skip(1)} /></>
+        : <><Button variant="primary" onClick={() => lead('way')}>Lead me in</Button><Button onClick={() => lead('tale')}>Tell me the story</Button>{high && <Button onClick={() => lead('climb')}>Take me up</Button>}</>}
+      {high && !led && <Pick label="Go to a place above" placeholder="Go to" value={null} options={high.stops.map((id, i) => ({ value: String(i), label: STOP_NAMES[id] }))} onChange={i => viewer.climbTo(Number(i))} />}
+      <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <Button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</Button>)}
+        {on.bells && <Pick label="What the bells ring for" value={why} options={WHY} onChange={setWhy} />}</div>
       <label>{sunDirection(time).y < -0.1 ? 'Moon at' : 'Sun at'} <b>{clock(time.hour)}</b><input type="range" min={0} max={24} step={0.25} value={time.hour} onChange={e => onTime({ ...time, hour: Number(e.target.value) })} /></label>
-      <button onClick={() => viewer.home()}>Back to the door</button>
-      <button onClick={() => setCredits(true)}>Recordings</button>
+      {quiet ? <Menu label="More" items={[{ id: 'door', label: 'Back to the door', act: () => viewer.home() }, { id: 'credits', label: 'Recordings', act: () => setCredits(true) }]} />
+        : <><Button onClick={() => viewer.home()}>Back to the door</Button><Button onClick={() => setCredits(true)}>Recordings</Button></>}
     </div>
     <Recordings open={credits} onOpen={setCredits} />
     {!locked && !led && !r && <p className="hint">Click to look around. W A S D to walk, Shift to hurry, Esc to let go.</p>}

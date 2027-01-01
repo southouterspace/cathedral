@@ -2,6 +2,8 @@ import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flag } from './flags'
 import './ui/style.css'
+import './ui/kit/kit.css'
+import './ui/kit/quiet'
 
 const App = lazy(() => import('./ui/App'))
 
