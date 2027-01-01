@@ -3,7 +3,7 @@ import { m, type BayDesign } from './params'
 
 /** One pier, bay or buttress may be shaped by itself. These are the choices that do not disturb its neighbours. */
 export const OWNABLE = {
-  frame: ['pierDiameter', 'pierShafts', 'shaftDiameter', 'pierStone', 'capitalSize', 'leafRows', 'leafCount', 'leafCurl', 'baseSize', 'ringSize'],
+  frame: ['pierDiameter', 'pierTop', 'flutesFoot', 'flutesTop', 'fluteDepth', 'pierShafts', 'shaftDiameter', 'pierStone', 'capitalSize', 'leafRows', 'leafCount', 'leafCurl', 'baseSize', 'ringSize'],
   panel: ['mouldings', 'triforiumArches', 'triforiumRise', 'lights', 'foils', 'windowWidth', 'windowRise', 'tracery', 'barRoll'],
   aisle: ['lights', 'foils', 'windowWidth', 'windowRise', 'tracery', 'barRoll'],
   buttress: ['pinnacleHeight', 'crockets'],
@@ -15,7 +15,7 @@ export interface Own { set: OwnSet; place: string }
 
 const STONES = ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak']
 /** Sane limits for what a saved patch may hold; the design's own limits are applied where it is typed. */
-const MOST: Patch = { pierDiameter: 30, pierShafts: 32, shaftDiameter: 6, capitalSize: 3, leafRows: 6, leafCount: 48, leafCurl: 4, baseSize: 4, ringSize: 4, mouldings: 8, triforiumArches: 16, triforiumRise: 4, lights: 12, foils: 24, windowWidth: 0.96, windowRise: 4, tracery: 3, barRoll: 4, pinnacleHeight: 120, crockets: 3 }
+const MOST: Patch = { pierDiameter: 30, pierTop: 200, flutesFoot: 48, flutesTop: 48, fluteDepth: 1, pierShafts: 32, shaftDiameter: 6, capitalSize: 3, leafRows: 6, leafCount: 48, leafCurl: 4, baseSize: 4, ringSize: 4, mouldings: 8, triforiumArches: 16, triforiumRise: 4, lights: 12, foils: 24, windowWidth: 0.96, windowRise: 4, tracery: 3, barRoll: 4, pinnacleHeight: 120, crockets: 3 }
 const isSet = (s: string): s is OwnSet => Object.hasOwn(OWNABLE, s)
 
 /** Reads what was saved, dropping anything that is not a part or not one of its choices. */

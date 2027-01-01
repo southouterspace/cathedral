@@ -46,6 +46,10 @@ fields.lasts.about = 'Years before what is hidden must be opened up. 0 asks noth
 for (const k of ['pierCore', 'vaultCore', 'flyerCore', 'buttressCore', 'towerCore']) fields[k].about = 'Unseen. The face is the same stone whatever is chosen. Tendons let the stone itself carry, with nothing cast or clad.'
 fields.shaftDiameter.idle = d => (d.pierShafts ? undefined : 'No effect on a pier without shafts.')
 
+fields.pierTop.about = 'Width of the core under its capital, in hundredths of its width at the foot. 100 is straight. The four crossing piers stay straight.'
+fields.flutesFoot.about = fields.flutesTop.about = '0 is plain and round. Where foot and top differ, one set runs out as the other begins.'
+fields.fluteDepth.idle = d => (d.flutesFoot || d.flutesTop ? undefined : 'No effect on a pier without flutes.')
+
 const places = (d: BayDesign, group: string) => {
   const l = lay(d), out: string[] = [], arms: [string, number, string, string][] = [['nave', l.nave, 'south', 'north'], ['choir', l.choir, 'south', 'north'], ['south arm', l.transept, 'west', 'east'], ['north arm', l.transept, 'west', 'east']]
   for (const [arm, n, a, b] of arms) for (const side of [a, b]) for (let i = 1; i <= n; i++) {

@@ -61,7 +61,7 @@ export class MeshBuilder {
   }
 
   /** Turned stone: profile is [radius, y] from bottom to top. */
-  lathe(profile: P2[], cx: number, cz: number, seg = 24, lobes?: (a: number) => number) {
+  lathe(profile: P2[], cx: number, cz: number, seg = 24, lobes?: (a: number) => number, /** Where the top of a plain length stands, if it leans. */ to: P2 = [cx, cz]) {
     let run = 0
     for (let k = 0; k < profile.length - 1; k++) {
       const [r0, y0] = profile[k], [r1, y1] = profile[k + 1]
@@ -72,10 +72,27 @@ export class MeshBuilder {
       for (let i = 0; i <= seg; i++) {
         const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = lobes ? lobes(a) : 1, u = -a * wide
         this.put(cx + c * r0 * l, y0, cz + s * r0 * l, c * nr, ny, s * nr, u, y0 === y1 ? run : y0)
-        this.put(cx + c * r1 * l, y1, cz + s * r1 * l, c * nr, ny, s * nr, u, y0 === y1 ? run + len : y1)
+        this.put(to[0] + c * r1 * l, y1, to[1] + s * r1 * l, c * nr, ny, s * nr, u, y0 === y1 ? run + len : y1)
       }
       for (let i = 0; i < seg; i++) { const q = first + i * 2; this.idx.push(q, q + 1, q + 3, q, q + 3, q + 2) }
       run += len
+    }
+  }
+
+  /** An upright carved round its axis: for each level its height, and the radius at an angle. Each strip of angles keeps its own edges sharp. */
+  carve(levels: { y: number; r: (a: number) => number }[], strips: number[][], cx: number, cz: number) {
+    const e = 1e-4, wide = Math.max(...levels.map(l => l.r(0)))
+    for (const strip of strips) {
+      const first = this.count, n = strip.length, a0 = strip[0] + e, a1 = strip[n - 1] - e
+      levels.forEach((l, j) => {
+        const under = levels[Math.max(0, j - 1)], over = levels[Math.min(levels.length - 1, j + 1)]
+        for (const a of strip) {
+          // At an edge the stone faces as it does just inside the strip.
+          const q = Math.min(a1, Math.max(a0, a)), r = l.r(a), c = Math.cos(a), s = Math.sin(a), round = (l.r(q + e) - l.r(q - e)) / (2 * e) / r, up = (over.r(q) - under.r(q)) / (over.y - under.y), k = Math.hypot(1, round, up)
+          this.put(cx + c * r, l.y, cz + s * r, (c + s * round) / k, -up / k, (s - c * round) / k, -a * wide, l.y)
+        }
+      })
+      for (let j = 0; j < levels.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = first + j * n + i; this.idx.push(a, a + n, a + n + 1, a, a + n + 1, a + 1) }
     }
   }
 

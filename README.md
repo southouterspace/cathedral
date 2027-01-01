@@ -19,6 +19,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
 | `masonry` | The stonework itself: a library of stones from real quarries, coursing, bond, joints, lime, tooling, the heart of walls and piers, arches and ribs cut into stones, moulding templates to draw and print full size, and a bill of stones (brings `church` and `bay`) |
+| `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |

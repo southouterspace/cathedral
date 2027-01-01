@@ -2,7 +2,7 @@ import type { BayDesign } from '../model/params'
 import type { Section } from './controls'
 
 /** A shape the masons used, offered as a picture. `patch` touches only the controls of its own part. */
-export interface Model { name: string; note: string; patch: Partial<BayDesign> }
+export interface Model { name: string; note: string; patch: Partial<BayDesign>; /** Offered only while this is switched on. */ flag?: 'columns' }
 
 const ARCHES = [
   ['Round', 'Half a circle. It pushes hardest and needs the most mass beside it.', 1],
@@ -15,10 +15,12 @@ const arches = (key: 'arcadeRise' | 'triforiumRise' | 'vaultRise', top = 9): Mod
 /** Notes name a church only where the shape there was looked up: see begin.sources.md. */
 export const MODELS: Partial<Record<Section, Model[]>> = {
   pier: [
-    { name: 'Single column', note: 'A plain round column, as around the ambulatory of Reims.', patch: { pierShafts: 0 } },
+    { name: 'Single column', note: 'A plain round column, as around the ambulatory of Reims.', patch: { pierShafts: 0, pierTop: 100, flutesFoot: 0, flutesTop: 0 } },
     { name: 'Four shafts', note: 'A core with a shaft on each face, as at Chartres and Amiens. The French name is pilier cantonné.', patch: { pierShafts: 4 } },
     { name: 'Eight shafts', note: 'A great core with eight slim shafts, as at Bourges.', patch: { pierShafts: 8 } },
     { name: 'Clustered', note: 'So many shafts that the core all but disappears.', patch: { pierShafts: 16 } },
+    { name: 'Fluted', note: 'Twenty flutes and a narrower top. Greek and Roman work, not Gothic.', patch: { pierShafts: 0, pierTop: 84, flutesFoot: 20, flutesTop: 20 }, flag: 'columns' },
+    { name: 'Changing', note: 'Eight broad flutes at the foot run out as sixteen narrow ones begin.', patch: { pierShafts: 0, pierTop: 80, flutesFoot: 8, flutesTop: 16 }, flag: 'columns' },
   ],
   arcade: arches('arcadeRise'),
   triforium: [
