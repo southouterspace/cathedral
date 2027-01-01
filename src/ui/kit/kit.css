@@ -56,7 +56,7 @@ button.k-hint { display: inline-grid; place-items: center; width: 20px; height: 
 [data-ui='quiet'] .k-panel > [data-slot='segmented-control'] > [data-slot='segmented-control-item'] { flex: 1; text-align: center; }
 [data-ui='quiet'] [data-slot='switch'] { background: rgb(255 255 255 / .18); } [data-ui='quiet'] [data-slot='switch']:is([aria-checked='true'], [data-checked]) { background: var(--ink); } [data-ui='quiet'] [data-slot='switch']:is([aria-checked='true'], [data-checked])::after { background: #0c0e12; }
 [data-ui='quiet'] .k-switch { justify-content: space-between; } [data-ui='quiet'] .k-switch label { margin: 0; cursor: pointer; }
-[data-ui='quiet'] [aria-pressed='true']:not(.office *, .organ *, .belfry *) { border-color: rgb(255 255 255 / .55); color: var(--ink); background: rgb(255 255 255 / .1); }
+html[data-ui='quiet'] body button[aria-pressed='true'] { border-color: rgb(255 255 255 / .55); color: var(--ink); background: rgb(255 255 255 / .1); }
 [data-ui='quiet'] :is([data-slot='select-content'], [data-slot='dialog-content']) { background: #15181e; } [data-ui='quiet'] [data-slot='select-item'][data-highlighted] { background: rgb(255 255 255 / .08); } [data-ui='quiet'] .k-screen { background: #0c0e12; }
 [data-ui='quiet'] .k-dials .dialkit-root { margin: 0 -11px; --dial-row-height: 32px; --dial-dropdown-bg: #15181e; --dial-surface: rgb(255 255 255 / .045); --dial-surface-hover: rgb(255 255 255 / .075); --dial-surface-active: rgb(255 255 255 / .12); --dial-text-label: #c9cdd5; }
 [data-ui='quiet'] .dialkit-root :is(.dialkit-select-dropdown, .dialkit-color-popover) { background: #15181e; }
