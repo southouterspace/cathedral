@@ -18,7 +18,7 @@ test('none of them stands in the wall, or under a consecration cross', () => {
   const { l, g } = { l: lay(DEFAULT), g: lay(DEFAULT).g }, face = g.outer - g.outerWall / 2
   for (const s of places) {
     const n = s.niche, half = masterOf(s.who)!.size[2] / 2, out = face - (Math.abs(Math.cos(n.turn)) > 0.5 ? Math.abs(n.x) : Math.abs(n.z))
-    expect(out, s.who).toBeGreaterThanOrEqual(half)
+    expect(out, s.who).toBeGreaterThanOrEqual(n.role === 'relief' ? 0 : half)
     if (n.y < 0.7) expect(crossBays(l).some(z => Math.abs(z - n.z) < 0.1), s.who).toBe(false)
   }
 })

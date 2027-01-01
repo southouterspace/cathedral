@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FINISH_NAMES, FINISHES, type StatueFinish } from '../model/finishes'
 import { flag } from '../flags'
-import { BARE, barely, type Master, masterOf, MASTERS, PRE, suits } from '../model/masters'
+import { BARE, barely, type Master, masterOf, MASTERS, ONLY, PRE, suits } from '../model/masters'
 import type { BayDesign } from '../model/params'
 import { readSaints, writeSaints } from '../model/saints'
 import { STATUES } from '../model/statues'
@@ -19,7 +19,7 @@ export function SaintsPanel({ viewer, chosen, onChoose, design, onChange }: { vi
   const s = list.find(s => s.id === chosen), saint = STATUES.find(x => x.id === s?.who)
   const put = (p: { who?: string; finish?: StatueFinish } | null) => { if (!s) return; const own = readSaints(design.saints); if (p) own.set(s.id, { ...own.get(s.id), ...p }); else own.delete(s.id); onChange({ saints: writeSaints(own) }) }
   const great = flag('masters'), scan = s && masterOf(s.who), here = great && s ? MASTERS.filter(m => suits(m, s.niche.role)) : []
-  const choices = s?.niche.role === 'relief' ? [...here.map(MAKERS), WHO[WHO.length - 1]] : [...WHO.slice(0, -1), ...here.map(MAKERS), WHO[WHO.length - 1]]
+  const choices = s && ONLY.includes(s.niche.role) ? [...here.map(MAKERS), WHO[WHO.length - 1]] : [...WHO.slice(0, -1), ...here.map(MAKERS), WHO[WHO.length - 1]]
   const step = (by: number) => { const i = list.findIndex(x => x.id === chosen); onChoose(list[(i + by + list.length) % list.length]?.id ?? null) }
   return (
     <div className="saints">

@@ -30,8 +30,10 @@ export const nativeFinish = (m: Master): StatueFinish => (/marble/i.test(m.origi
 /** A scan is all one stone, so it can wear only what is one stuff throughout. */
 export const BARE: StatueFinish[] = ['limestone', 'marble', 'alabaster', 'bronze', 'oak']
 export const barely = (m: Master, f?: StatueFinish) => (f && BARE.includes(f) ? f : nativeFinish(m))
-/** A relief hangs where a relief was meant to hang, and nothing else does. */
-export const suits = (m: Master, role: string) => (m.kind === 'relief') === (role === 'relief')
+/** Places made for one kind of scan only. */
+export const ONLY = ['relief', 'bust']
+/** A relief hangs where a relief was meant to hang and a bust stands on a pillar, and nothing else does. */
+export const suits = (m: Master, role: string) => (ONLY.includes(m.kind) || ONLY.includes(role) ? m.kind === role : true)
 
 /** The museum's casts were scanned and given to the public domain. No credit is asked, but it is owed. */
 const smk = (number: string, file: string): Scan => ({

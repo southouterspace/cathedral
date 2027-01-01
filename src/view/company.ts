@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import type { Fitted } from '../build/fittings'
 import type { StatueFinish } from '../model/finishes'
-import { scaleOf, type Standing } from '../model/saints'
+import { footOf, scaleOf, type Standing } from '../model/saints'
 import { STATUE_HEIGHT, STATUES } from '../model/statues'
 import { statueMaterial, stillStatue } from './statueMaterials'
 import { loadStatue, type StatueGeometry } from './statues'
@@ -33,7 +33,7 @@ export class Saints {
       let f = this.figures.get(s.id)
       if (!f) { f = { who: '', finish: s.finish, mesh: new THREE.Mesh(), level: 2 }; f.mesh.castShadow = f.mesh.receiveShadow = true; f.mesh.name = s.id; f.mesh.visible = false; this.figures.set(s.id, f); this.group.add(f.mesh) }
       const { mesh } = f, n = s.niche; f.finish = s.finish
-      mesh.position.set(n.x, n.y, n.z); mesh.rotation.y = n.turn + Math.PI / 2; mesh.scale.setScalar(scaleOf(s)); mesh.updateMatrixWorld()
+      mesh.position.copy(footOf(s) as THREE.Vector3); mesh.rotation.y = n.turn + Math.PI / 2; mesh.scale.setScalar(scaleOf(s)); mesh.updateMatrixWorld()
       const m = statueMaterial(s.finish, { age, paint: paintOf(s.who) }); this.dress(m); mesh.material = m
       if (f.who !== s.who) {
         f.who = s.who; const mine = f
