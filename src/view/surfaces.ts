@@ -25,7 +25,7 @@ export function noise(u: number, v: number, f: number, s: number, fy = f) {
 }
 export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-interface Texel { h: number; r: number; g: number; b: number; rough: number }
+interface Texel { h: number; r: number; g: number; b: number; rough: number; /** 0 in the mortar, and a number of its own from 0.2 to 1 for every block. */ block?: number }
 type Paint = (u: number, v: number, o: Texel) => void
 
 /** Masonry laid in courses: rows of blocks whose joints never line up. Returns distance to the joint in metres and a block id. */
@@ -50,18 +50,18 @@ function courses(tile: number, rows: number, cols: number, jitter: number, seed:
 }
 
 export function bake(tile: number, paint: Paint): Surface {
-  const H = new Float32Array(N * N), col = new Uint8Array(N * N * 4), nor = new Uint8Array(N * N * 4)
+  const H = new Float32Array(N * N), col = new Uint8Array(N * N * 4), nor = new Uint8Array(N * N * 4).fill(255)
   const o: Texel = { h: 0, r: 0, g: 0, b: 0, rough: 0.9 }
   for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     paint((x + 0.5) / N, (y + 0.5) / N, o)
     H[i] = o.h
-    col[i * 4] = o.r * 255; col[i * 4 + 1] = o.g * 255; col[i * 4 + 2] = o.b * 255; col[i * 4 + 3] = Math.min(1, o.rough) * 255
+    col[i * 4] = o.r * 255; col[i * 4 + 1] = o.g * 255; col[i * 4 + 2] = o.b * 255; col[i * 4 + 3] = Math.min(1, o.rough) * 255; if (o.block !== undefined) nor[i * 4 + 3] = o.block * 255
   }
   const px = tile / N
   for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const l = H[y * N + ((x + N - 1) % N)], r = H[y * N + ((x + 1) % N)], d = H[((y + N - 1) % N) * N + x], t = H[((y + 1) % N) * N + x]
     const nx = (l - r) / (2 * px), ny = (d - t) / (2 * px), k = 1 / Math.hypot(nx, ny, 1)
-    nor[i * 4] = (nx * k * 0.5 + 0.5) * 255; nor[i * 4 + 1] = (ny * k * 0.5 + 0.5) * 255; nor[i * 4 + 2] = (k * 0.5 + 0.5) * 255; nor[i * 4 + 3] = 255
+    nor[i * 4] = (nx * k * 0.5 + 0.5) * 255; nor[i * 4 + 1] = (ny * k * 0.5 + 0.5) * 255; nor[i * 4 + 2] = (k * 0.5 + 0.5) * 255
   }
   return { colour: col, normal: nor }
 }

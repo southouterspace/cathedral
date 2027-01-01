@@ -29,3 +29,11 @@ Everything is set against solid ashlar in fat lime with 10 mm joints, which coun
 - Tool marks are drawn about twice as coarse as life, or they would not be seen.
 - The joints of the tracery are one sound way to cut it, drawn in the lodge only. Joints of the arches stand as drawn, but a picture of stones is bent along each arch, so its joints widen a little with larger stones.
 - The bill counts from the measures of one bay. It leaves out the gallery, the tracery, the foundations and the waste in cutting.
+
+## The stone library (`quarries.ts`)
+- Each of the stones carries the address of the page its history was read on. That page backs the place it comes from, the building named beside it and the words about its look.
+- **Estimates.** Every colour, and the size and number of veins, crystals, shells and holes, is mixed by us from those words. No stone was measured or photographed. Quarries vary from bed to bed.
+- **Weight and strength** are those of the plain material of its kind (`src/structure/materials.ts`), save for these. Tuffeau: about 1300 kg/m³ and 10 MPa for the stone, from its page, taken as 3 MPa in a wall. Drachenfels trachyte: 2300 kg/m³, inside the 2100 to 2520 of its source, and 9 MPa, an estimate. Volvic and Etna lava: 2300 kg/m³ and 10 MPa, estimates kept low. Exeter trap: 2000 kg/m³ and the strength of tufa, an estimate.
+- Ribs and webs are checked together, at the strength of the weaker. Shafts add nothing to the strength, as before. Fire, and the wearing of a surface over centuries, go by the kind of stone and not the quarry.
+- For Paris limestone, Berchères, pink granite, giallo antico and porphyry, the colour or the church is not in the source, or no church is claimed. Paris limestone is not claimed for Notre-Dame.
+- Shafts are shown polished where the stone takes a polish. In the church a dark stone is shown a little lighter than its sample, or it would go black in the shade.

@@ -12,7 +12,9 @@ export const isLaid = (d: BayDesign) => d.masonry?.crown !== undefined
 export const cutOf = (d: BayDesign): Finish => (isLaid(d) ? 'cut' : 'dressed')
 export const wholeOf = (d: BayDesign): Finish => (isLaid(d) ? 'whole' : 'dressed')
 /** Shafts stand as single stones set on end, or are built up in courses with the pier. */
-export const shaftOf = (d: BayDesign): Finish => (isLaid(d) && d.masonry!.shafts === 'monolith' ? 'whole' : 'dressed')
+export const shaftOf = (d: BayDesign): Finish => { const tall = isLaid(d) && d.masonry!.shafts === 'monolith'; return d.masonry?.stoneShaft ? (tall ? 'stem' : 'shaft') : tall ? 'whole' : 'dressed' }
+/** Where the plain length of a lesser shaft goes, if the shafts have a stone of their own. */
+export const stemOf = (p: Pieces, part: Part, d: BayDesign) => (d.masonry?.stoneShaft ? p.get(part, shaftOf(d)) : undefined)
 
 /** Stones in one side of an arch. With a key the last of them is a half stone at the crown. */
 export function countStones(length: number, size: number, crown: 'joint' | 'key') {

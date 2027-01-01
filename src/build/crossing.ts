@@ -3,7 +3,7 @@ import { ways } from '../heights/plan'
 import { spike, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { atticBase, capital, shaft, vaultCell } from './pieces'
-import { sweepRib } from '../masonry/stones'
+import { stemOf, sweepRib } from '../masonry/stones'
 import { rollProfile } from './shapes'
 
 /** Where the four arms meet: great piers, four arches, a square vault, the roofs crossing, and a flèche of oak and lead. */
@@ -16,7 +16,7 @@ export function crossing({ d, l, p, coarse }: Yard) {
     pier.lathe([[R * 1.75, 0], [R * 1.75, 0.4], [R * 1.6, 0.5]], x, z, 8); pier.lathe(atticBase(R, 0.5, 0.6 * d.baseSize), x, z, 32)
     pier.lathe([[R, 0.5 + 0.6 * d.baseSize], [R, g.spring - capH]], x, z, 32); capital(pier, R, g.spring - capH, capH, x, z, 32, Math.round(d.leafCount), d)
     // Shafts run unbroken from the floor to the vault, which is what makes a crossing seem to rise.
-    for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2, q = R + r * 0.4; shaft(pier, r * (i % 3 === 1 ? 1.25 : 0.85), 0.5, g.spring, x + Math.cos(a) * q, z + Math.sin(a) * q, { cap: (capH * 0.75) / d.capitalSize, seg: 12, rings: [g.arcadeTop, g.triTop], leaves: 6, carving: d }) }
+    for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2, q = R + r * 0.4; shaft(pier, r * (i % 3 === 1 ? 1.25 : 0.85), 0.5, g.spring, x + Math.cos(a) * q, z + Math.sin(a) * q, { cap: (capH * 0.75) / d.capitalSize, seg: 12, rings: [g.arcadeTop, g.triTop], leaves: 6, carving: d, body: stemOf(p, 'crossing', d) }) }
     pier.box([x - R * 1.35, g.spring, z - R * 1.35], [x + R * 1.35, g.spring + 0.3, z + R * 1.35]); wall.box([x - R * 0.8, g.spring + 0.3, z - R * 0.8], [x + R * 0.8, g.wallTop, z + R * 0.8])
   }
   const half = g.va, seg = 26, rib = g.rib

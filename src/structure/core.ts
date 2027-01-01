@@ -1,7 +1,7 @@
 import { derive, m, type BayDesign } from '../model/params'
 import { GROUND, heldStone, INNER, type Material } from './hidden.materials'
 import { solver, type Bar, type Frame, type V3 } from './frame'
-import type { MaterialId } from './materials'
+import { kinAt, quarryAt, rockAt, type StonePlace } from '../masonry/quarries'
 import { bendingLimit, box, props, round, type Cut } from './section'
 import type { ArchStrip } from './thrust'
 
@@ -17,7 +17,9 @@ const cased = (v: string) => v === 'concrete' || v === 'steel' || v === 'tendons
 export const isHidden = (d: BayDesign) => d.pierCore !== 'solid' || d.vaultCore !== 'solid' || d.flyerCore !== 'solid' || d.buttressCore !== 'solid' || d.towerCore !== 'solid' || d.roofFrame !== 'oak' || d.foundation !== 'footings'
 
 /** Stone that carries itself, pressed together by tendons in ducts bored through it. Nothing stands round it. */
-export const pressed = (d: BayDesign, stone: MaterialId, deep: number, wide: number, circle = false): Core => ({ cut: circle ? round(deep, { squeeze: d.squeeze }) : box(deep, wide, { squeeze: d.squeeze }), mat: heldStone(stone) })
+/** A stone of the library is as strong beside its kind when it is pressed as when it is not. */
+const heldAt = (d: BayDesign, place: StonePlace): Material => { const kin = heldStone(kinAt(d, place)); if (!quarryAt(d, place)) return kin; const r = rockAt(d, place); return { ...kin, name: `${r.name} held by tendons`, density: r.density, comp: r.strength * 1.15, tone: r.tone } }
+export const pressed = (d: BayDesign, place: StonePlace, deep: number, wide: number, circle = false): Core => ({ cut: circle ? round(deep, { squeeze: d.squeeze }) : box(deep, wide, { squeeze: d.squeeze }), mat: heldAt(d, place) })
 /** The room that the facing leaves, filled with concrete and bars, or with a steel box that takes four fifths of it. */
 export function fill(kind: 'concrete' | 'steel', d: BayDesign, deep: number, wide: number, circle = false): Core {
   const f = 2 * m(d.facing), D = Math.max(0.15, deep - f), B = Math.max(0.15, wide - f)
@@ -25,13 +27,13 @@ export function fill(kind: 'concrete' | 'steel', d: BayDesign, deep: number, wid
   const plate = (s: number) => Math.min(0.1, Math.max(0.012, s / 18)), h = D * 0.8, b = B * 0.8
   return { cut: circle ? round(h, { wall: plate(h) }) : box(h, b, { wall: plate(Math.min(h, b)) }), mat: INNER.steelS355 }
 }
-export const pierCore = (d: BayDesign, D: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone, D, D, true) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, D, D, true) : null)
+export const pierCore = (d: BayDesign, D: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, 'pier', D, D, true) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, D, D, true) : null)
 /** The column goes on up inside the wall, between the windows. */
-export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, d.pierStone === 'oak' ? 'limestone' : d.pierStone, g.tw + 0.5, wide) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(g.D, wide)) : null)
-export const massCore = (d: BayDesign, deep: number, wide: number): Core | null => (d.buttressCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : d.buttressCore === 'concrete' ? fill('concrete', d, deep, wide) : null)
-export const flyerCore = (d: BayDesign, deep: number, wide: number): Core => (d.flyerCore === 'tendons' ? pressed(d, d.buttressStone, deep, wide) : fill('concrete', d, deep, wide))
+export const wallCore = (d: BayDesign, g: Dims, wide: number): Core | null => (d.pierCore === 'tendons' ? pressed(d, 'wall', g.tw + 0.5, wide) : cased(d.pierCore) ? fill(d.pierCore as 'steel', d, g.tw + 0.5, Math.min(g.D, wide)) : null)
+export const massCore = (d: BayDesign, deep: number, wide: number): Core | null => (d.buttressCore === 'tendons' ? pressed(d, 'buttress', deep, wide) : d.buttressCore === 'concrete' ? fill('concrete', d, deep, wide) : null)
+export const flyerCore = (d: BayDesign, deep: number, wide: number): Core => (d.flyerCore === 'tendons' ? pressed(d, 'buttress', deep, wide) : fill('concrete', d, deep, wide))
 /** Two half ribs reach each pier from either side. The stone below them is cast on. */
-export const ribCore = (d: BayDesign, g: Dims): Core => (d.vaultCore === 'tendons' ? pressed(d, d.vaultStone, g.web + g.rib, 2 * g.rib * 0.87) : { cut: box(Math.max(0.12, g.web + g.rib - m(d.facing)), Math.max(0.1, 2 * (g.rib * 0.87 - 2 * m(d.facing) * 0.5)), { bar: d.rebar / 100 }), mat: INNER.concreteC50 })
+export const ribCore = (d: BayDesign, g: Dims): Core => (d.vaultCore === 'tendons' ? pressed(d, 'web', g.web + g.rib, 2 * g.rib * 0.87) : { cut: box(Math.max(0.12, g.web + g.rib - m(d.facing)), Math.max(0.1, 2 * (g.rib * 0.87 - 2 * m(d.facing) * 0.5)), { bar: d.rebar / 100 }), mat: INNER.concreteC50 })
 
 /** Weight of a metre of a cased part, N: the facing in its own stone, the core in its own stuff, and nothing where a steel box is hollow. */
 export function caseWeight(area: number, core: Core | null, density: number) {
