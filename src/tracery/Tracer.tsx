@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { numberSymbol } from '../model/symbols'
 import { Button, Chips, Disclosure, Facts, Heading, IconButton, Notice, Panel, Quote, Row, Screen, Segmented, Slider, SwitchRow, Tile, Tiles } from '../ui/kit'
 import { Board, type Held, type Tool } from './Board'
-import { MOST, PLAIN, readTracery, recount, writeTracery, type Foils, type Tracery } from './design'
+import { linesOf, MOST, PLAIN, readTracery, recount, writeTracery, type Edge, type Foils, type Tracery } from './design'
 import { STARTS } from './library'
-import { Rose } from './Rose'
+import { cuspOpening, removeStroke } from './moves'
+import { coreOf, standOf, USUAL } from './relief'
+import { Rose, Section } from './Rose'
 import { barOn, solve, turns, within } from './solve'
 import { chance, looks, vary } from './vary'
 import './tracery.css'
@@ -16,6 +18,8 @@ const TOOLS: { value: Tool; label: string; does: string }[] = [
   { value: 'curve', label: 'Curve', does: 'Pull from one place to another, then pull its middle to bend it.' }, { value: 'rub', label: 'Rub out', does: 'Click a piece, or sweep over several. Click it again to bring it back.' },
 ]
 const FOILS = [['auto', 'Fit'], ['0', 'None'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['12', '12']].map(([value, label]) => ({ value, label })), foilsOf = (v: string): Foils => (v === 'auto' ? 'auto' : Number(v))
+const EDGE_NAMES: { value: Edge; label: string }[] = [{ value: 'plain', label: 'Square' }, { value: 'splay', label: 'Splayed' }, { value: 'hollow', label: 'Hollow' }, { value: 'roll', label: 'Roll' }]
+const FORWARD = 'How far this bar stands before the net of the cusps, on both faces. Bars that stand further forward seem to frame the others.'
 type Page = 'begin' | 'draw' | 'vary'
 const GROUPS = { wheel: 'Wheels', billings: 'After Billings' } as const
 
@@ -35,9 +39,9 @@ export function Tracer({ design, size, start, onChange, onClose }: { design: Rec
   const undo = () => step(past, ahead), redo = () => step(ahead, past), set = (p: Partial<Tracery>, what = '') => keep({ ...t, ...p }, what)
   // The number of repeats is always worked out from the design as it was before, so that nothing wears away on the way.
   const repeat = (n: number) => { if (counted.current?.out !== kept || !counted.current) counted.current = { from: t, out: '' }; const next = recount(counted.current.from, n); counted.current.out = writeTracery(next); setHeld(null); keep(next, 'n') }
-  const mine = held && 'line' in held ? t.strokes[held.line] : undefined, cell = held && 'cell' in held ? s.cells.find(c => within(held.cell, c.outline)) : undefined, drop = () => { if (held && 'line' in held) { set({ strokes: t.strokes.filter((_, i) => i !== held.line) }); setHeld(null) } }
+  const mine = held && 'line' in held ? t.strokes[held.line] : undefined, cell = held && 'cell' in held ? s.cells.find(c => within(held.cell, c.outline)) : undefined, drop = () => { if (held && 'line' in held) { keep(removeStroke(t, held.line)); setHeld(null) } }
   const change = (p: object, what: string) => { if (held && 'line' in held) set({ strokes: t.strokes.map((x, i) => (i === held.line ? { ...x, ...p } : x)) }, what) }
-  const cusp = (v: string) => { if (!cell) return; const f = turns(t), rest = t.own.filter(o => !s.cells.some(c => c.kin === cell.kin && f.some(g => within(g(o.at), c.outline)))); set({ own: v === 'rest' || rest.length >= MOST.own ? rest : [...rest, { at: [cell.disc.x, cell.disc.y], foils: foilsOf(v) }] }) }
+  const cusp = (v: string) => { if (cell) keep(cuspOpening(t, s, cell, v === 'rest' ? 'rest' : foilsOf(v))) }
   const mineFoils = cell && t.own.findLast(o => turns(t).some(f => within(f(o.at), cell.outline)))
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {}); keys.current = e => {
@@ -48,6 +52,10 @@ export function Tracer({ design, size, start, onChange, onClose }: { design: Rec
   useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [])
 
   const open = s.cells.filter(c => c.holes.length), R = size[where] / (1 + s.half), least = open.length ? Math.min(...open.map(c => c.disc.r - s.half)) * R * 200 : 0, meaning = numberSymbol(t.n), other: Where = where === 'roseWest' ? 'roseArms' : 'roseWest'
+  const usual = (k: { light?: boolean }) => (k.light ? USUAL.light : USUAL.line), out = (rise: number) => `${Math.round((standOf(t.relief, rise) - coreOf(t.relief)) * 100)} cm`
+  const forward = (label: string, value: number, put: (v: number) => void) => t.relief > 0 && <Slider label={label} value={value} min={-1} max={1} step={0.05} show={out(value)} onChange={put} />
+  const rings = { rim: true, ring: t.ring, eye: t.eye && linesOf({ ...t, ring: false, strokes: [] }).length > 0 }, RINGS = { rim: 'Rim', ring: 'Ring', eye: 'Middle' } as const
+  const cuts = [...(['rim', 'ring', 'eye'] as const).filter(k => rings[k]).map(k => ({ name: RINGS[k], rise: t.stand[k] ?? USUAL[k] })), ...[...new Map(t.strokes.map(k => [`${k.rise ?? usual(k)} ${!!k.light}`, k])).values()].map(k => ({ name: k.light ? 'Thin' : 'Lines', rise: k.rise ?? usual(k), light: k.light, on: !!mine && (mine.rise ?? usual(mine)) === (k.rise ?? usual(k)) && !!mine.light === !!k.light }))].sort((a, b) => b.rise - a.rise).slice(0, 7)
   const begin = () => <Panel title="Begin from" about="Each is only a beginning. Everything in it can be moved, rubbed out or added to.">{(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map(g => <div className="set" key={g}>
     <Heading hint={g === 'billings' ? 'Made from the curves in the plates of R. W. Billings, The Power of Form Applied to Geometric Tracery, 1851. He drew a hundred designs on one diagram. The cusps follow a rule of ours, so these are not copies of his plates. Many of his shapes, and all that flow, are later than High Gothic.' : undefined}>{GROUPS[g]}</Heading>
     <Tiles label={GROUPS[g]} columns={5}>{STARTS.filter(x => x.group === g).map(x => <Tile key={x.id} title={x.note} picture={<Rose t={x.design} />} aria-pressed={writeTracery(x.design) === kept} onClick={() => { keep(x.design); setHeld(null); setPage('draw') }}>{x.name}</Tile>)}</Tiles>
@@ -59,8 +67,16 @@ export function Tracer({ design, size, start, onChange, onClose }: { design: Rec
       {mine && <Panel title={mine.kind === 'circle' ? 'This circle' : 'This curve'} tools={<Button onClick={drop}>Remove</Button>}>
         {mine.kind === 'circle' ? <Slider label="Size" value={mine.r} min={0.03} max={1.2} step={0.005} show={`${(mine.r * 2 * R).toFixed(2)} m`} onChange={r => change({ r }, 'r')} /> : <><Slider label="Bend" value={mine.bend} min={-1.5} max={1.5} step={0.01} show={mine.bend === 0 ? 'straight' : undefined} onChange={bend => change({ bend }, 'bend')} /><SwitchRow label="Turns over halfway" hint="The curve bends one way and then the other, which makes an ogee. Flowing tracery of this kind is later than High Gothic." checked={!!mine.flow} onChange={flow => change({ flow }, '')} /></>}
         <SwitchRow label="Thinner bar" hint="A bar of the second order, lighter than the frame it stands in." checked={!!mine.light} onChange={light => change({ light }, '')} />
+        {forward('Stands forward', mine.rise ?? usual(mine), rise => change({ rise }, 'rise'))}
       </Panel>}
       {cell && <Panel title={s.cells.filter(c => c.kin === cell.kin).length > 1 ? 'These openings' : 'This opening'}><Row label="Foils" hint="The leaves that the cusps cut in an opening."><Chips label="Foils of this opening" value={mineFoils ? String(mineFoils.foils) : 'rest'} options={[{ value: 'rest', label: 'As the others' }, ...FOILS]} onChange={cusp} /></Row><Facts items={[['Alike', s.cells.filter(c => c.kin === cell.kin).length], ['Across', `${Math.max(0, (cell.disc.r - s.half) * R * 2).toFixed(2)} m`]]} /></Panel>}
+      <Panel title="Relief" about={t.relief ? undefined : 'The stone is flat. Raise the relief to set its bars before one another.'}>
+        <Slider label="Relief" value={t.relief} min={0} max={1} step={0.05} show={t.relief ? `${Math.round(200 * Math.max(...s.bars.map(b => standOf(t.relief, b.rise))))} cm thick` : 'flat'} onChange={relief => set({ relief }, 'relief')} />
+        {t.relief > 0 && <><Row label="Edges" hint="How the edges of every bar are worked. Hollows make soft shadows, and rolls catch a line of light."><Segmented label="Edges" value={t.edge} options={EDGE_NAMES} onChange={edge => set({ edge })} /></Row>
+          <Section t={t} half={s.half * R} bars={cuts} />
+          <Disclosure label="Rim, ring and middle">{(['rim', 'ring', 'eye'] as const).filter(k => rings[k]).map(k => <div key={k}>{forward(RINGS[k], t.stand[k] ?? USUAL[k], v => set({ stand: { ...t.stand, [k]: v } }, `stand ${k}`))}</div>)}</Disclosure>
+          <small>{mine ? FORWARD : 'Pick a line to set it forward or back.'}</small></>}
+      </Panel>
       <Panel title="The wheel">
         <Slider label="Repeats" value={t.n} min={3} max={MOST.n} step={1} show={String(t.n)} onChange={repeat} />
         <Row label="Each repeat is"><Segmented label="Each repeat is" value={t.way} options={[{ value: 'mirror', label: 'Mirrored' }, { value: 'whirl', label: 'Turned' }]} onChange={way => set({ way })} /></Row>
@@ -85,7 +101,7 @@ export function Tracer({ design, size, start, onChange, onClose }: { design: Rec
 function Vary({ t, onChoose }: { t: Tracery; onChoose: (t: Tracery) => void }) {
   const [from, setFrom] = useState<'mine' | 'bare'>('mine'), [seed, setSeed] = useState(1), [base, setBase] = useState(t), [found, setFound] = useState<Tracery[]>([]), [done, setDone] = useState(false), chosen = writeTracery(t)
   useEffect(() => {
-    setFound([]); setDone(false); const rnd = chance(seed * 97 + base.n), seen = new Set<string>(), out: Tracery[] = [], root: Tracery = from === 'mine' ? base : { ...PLAIN, n: base.n, eye: false, bar: base.bar, foils: base.foils, depth: base.depth }; let tries = 0, timer = 0
+    setFound([]); setDone(false); const rnd = chance(seed * 97 + base.n), seen = new Set<string>(), out: Tracery[] = [], root: Tracery = from === 'mine' ? base : { ...PLAIN, n: base.n, eye: false, bar: base.bar, foils: base.foils, depth: base.depth, relief: base.relief, edge: base.edge, stand: base.stand }; let tries = 0, timer = 0
     const go = () => {
       const until = performance.now() + 12
       do { tries++; const v = vary(root, rnd), k = v && looks(v); if (v && k && !seen.has(k)) { seen.add(k); out.push(v); setFound([...out]) } } while (performance.now() < until && out.length < 12)

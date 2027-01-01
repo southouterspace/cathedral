@@ -1,11 +1,12 @@
 import type { P2 } from '../build/mesh'
+import { USUAL } from './relief'
 import { linesOf, type Foils, type Stroke, type Tracery } from './design'
 
 /** The line a compass or a rule can draw: a round, or a straight line through p along u. Places on it are angles, or lengths from p. */
 type Carrier = { c: P2; r: number; p?: undefined } | { p: P2; u: P2; c?: undefined }
-interface Run { from: number; to: number; light: boolean }
+interface Run { from: number; to: number; light: boolean; rise: number }
 /** A piece of a line from one crossing to the next. */
-export interface Edge { on: number; from: number; to: number; a: number; b: number; light: boolean; rim: boolean; length: number }
+export interface Edge { on: number; from: number; to: number; a: number; b: number; light: boolean; rise: number; rim: boolean; length: number }
 export interface Cell {
   /** Which openings are the same one, repeated. */
   kin: number
@@ -20,7 +21,7 @@ export interface Cell {
 export interface Solved {
   cells: Cell[]
   /** Middle lines of the bars, each as long as one stroke runs unbroken. */
-  bars: { path: P2[]; closed: boolean; light: boolean }[]
+  bars: { path: P2[]; closed: boolean; light: boolean; /** How far it stands forward, from -1 to 1. */ rise: number }[]
   /** Lines that hold on to nothing, and are left out of the stone. */
   loose: P2[][]
   /** Places where lines meet. */
@@ -53,24 +54,25 @@ const headOn = (k: Carrier, t: number): P2 => (k.c ? [-Math.sin(t), Math.cos(t)]
 
 /** Lays every stroke round the wheel, joining those that run over one another. */
 function gather(t: Tracery) {
-  const lines: { k: Carrier; runs: Run[]; rim: boolean }[] = [{ k: { c: [0, 0], r: 1 }, runs: [{ from: 0, to: TAU, light: false }], rim: true }]
-  const put = (k: Carrier, from: number, to: number, light: boolean) => {
+  const lines: { k: Carrier; runs: Run[]; rim: boolean }[] = [{ k: { c: [0, 0], r: 1 }, runs: [{ from: 0, to: TAU, light: false, rise: t.stand.rim ?? USUAL.rim }], rim: true }]
+  const put = (k: Carrier, from: number, to: number, light: boolean, rise: number) => {
     const same = lines.find(l => (k.c ? l.k.c && gap(l.k.c, k.c) < NEAR && Math.abs(l.k.r - k.r) < NEAR : l.k.p && Math.abs(l.k.u[0] * k.u[1] - l.k.u[1] * k.u[0]) < NEAR && Math.abs((k.p[0] - l.k.p[0]) * l.k.u[1] - (k.p[1] - l.k.p[1]) * l.k.u[0]) < NEAR))
-    if (!same) { lines.push({ k, runs: [{ from, to, light }], rim: false }); return }
+    if (!same) { lines.push({ k, runs: [{ from, to, light, rise }], rim: false }); return }
     if (!k.c) { const a = placeOn(same.k, pointOn(k, from)), b = placeOn(same.k, pointOn(k, to)); from = Math.min(a, b); to = Math.max(a, b) }
-    same.runs.push({ from, to, light })
+    same.runs.push({ from, to, light, rise })
   }
   const turned = turns(t)
   for (const s of linesOf(t)) for (const f of turned) {
-    if (s.kind === 'circle') { put({ c: f(s.c), r: s.r }, 0, TAU, !!s.light); continue }
+    const rise = s.rise ?? (s.light ? USUAL.light : USUAL.line)
+    if (s.kind === 'circle') { put({ c: f(s.c), r: s.r }, 0, TAU, !!s.light, rise); continue }
     for (const q of partsOf(s)) {
       const [a, m, b] = q.map(f) as [P2, P2, P2], l = gap(a, b), h = ((m[0] - a[0]) * (b[1] - a[1]) - (m[1] - a[1]) * (b[0] - a[0])) / l
       if (l < 1e-4) continue
-      if (Math.abs(h) < l * 0.004) { put({ p: a, u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }, 0, l, !!s.light); continue }
+      if (Math.abs(h) < l * 0.004) { put({ p: a, u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }, 0, l, !!s.light, rise); continue }
       const r = (l * l) / 8 / Math.abs(h) + Math.abs(h) / 2, k = (Math.abs(h) - r) / Math.abs(h), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, c: P2 = [x + (m[0] - x) * k, y + (m[1] - y) * k]
       let from = Math.atan2(a[1] - c[1], a[0] - c[0]), to = Math.atan2(b[1] - c[1], b[0] - c[0]); if (h < 0) [from, to] = [to, from]
       from = ((from % TAU) + TAU) % TAU; to = ((to % TAU) + TAU) % TAU; if (to <= from) to += TAU
-      put({ c, r }, from, to, !!s.light)
+      put({ c, r }, from, to, !!s.light, rise)
     }
   }
   return lines
@@ -121,7 +123,7 @@ function cut(t: Tracery) {
       const a = node(pointOn(k, from)), b = node(pointOn(k, to)), m = pointOn(k, mid); if (a === b || (!rim && Math.hypot(...m) >= 1 - NEAR / 2)) continue
       // Two lines that run together for a little way are one there.
       const pair = `${Math.min(a, b)},${Math.max(a, b)}`, same = mids.get(pair) ?? []; if (same.some(q => gap(q, m) < NEAR * 2)) continue
-      mids.set(pair, [...same, m]); edges.push({ on: i, from, to, a, b, light: over.every(r => r.light), rim, length: (to - from) * size })
+      mids.set(pair, [...same, m]); edges.push({ on: i, from, to, a, b, light: over.every(r => r.light), rise: Math.max(...over.map(r => r.rise)), rim, length: (to - from) * size })
     }
   }
   return { lines, nodes, edges }
@@ -271,9 +273,9 @@ export function solve(t: Tracery, fine = 1): Solved {
   const bars: Solved['bars'] = []
   lines.forEach((l, i) => {
     const mine = edges.filter((e, j) => e.on === i && live[j]).sort((a, b) => a.from - b.from), runs: Edge[][] = []
-    for (const e of mine) { const last = runs.at(-1); if (last && last.at(-1)!.b === e.a && last.at(-1)!.light === e.light) last.push(e); else runs.push([e]) }
-    if (l.k.c && runs.length > 1 && runs.at(-1)!.at(-1)!.b === runs[0][0].a && runs[0][0].light === runs.at(-1)![0].light) runs.unshift([...runs.pop()!, ...runs.shift()!])
-    for (const r of runs) { const closed = !!l.k.c && r.length > 1 && r[0].a === r.at(-1)!.b, path = r.flatMap((e, j) => { const p = along(l.k, e.from, e.to, steps(l.k, e, fine)); return j + 1 < r.length || closed ? p.slice(0, -1) : p }); bars.push({ path, closed, light: r[0].light }) }
+    for (const e of mine) { const last = runs.at(-1); if (last && last.at(-1)!.b === e.a && last.at(-1)!.light === e.light && last.at(-1)!.rise === e.rise) last.push(e); else runs.push([e]) }
+    if (l.k.c && runs.length > 1 && runs.at(-1)!.at(-1)!.b === runs[0][0].a && runs[0][0].light === runs.at(-1)![0].light && runs[0][0].rise === runs.at(-1)![0].rise) runs.unshift([...runs.pop()!, ...runs.shift()!])
+    for (const r of runs) { const closed = !!l.k.c && r.length > 1 && r[0].a === r.at(-1)!.b, path = r.flatMap((e, j) => { const p = along(l.k, e.from, e.to, steps(l.k, e, fine)); return j + 1 < r.length || closed ? p.slice(0, -1) : p }); bars.push({ path, closed, light: r[0].light, rise: r[0].rise }) }
   })
   const drawn = (i: number) => along(lines[edges[i].on].k, edges[i].from, edges[i].to, steps(lines[edges[i].on].k, edges[i], fine))
   return { cells, bars, loose: [...lost].map(drawn), rubbed: [...gone].map(([i, by]) => ({ path: drawn(i), by })), nodes: nodes.filter((_, i) => leave[i].length), half, edges: edges.flatMap((e, i) => (live[i] ? [{ path: drawn(i), rim: e.rim }] : [])) }
