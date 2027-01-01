@@ -8,8 +8,7 @@ test('both towers can hold bells, north to the north', () => {
     expect(north.x).toBeLessThan(0); expect(south.x).toBe(-north.x)
     for (const t of [north, south]) {
       expect(t.inside).toBeGreaterThan(2); expect(t.height).toBeGreaterThanOrEqual(3); expect(t.top).toBeCloseTo(t.floor + t.height)
-      expect(t.opening.sill).toBeGreaterThan(t.floor); expect(t.opening.spring + t.opening.rise).toBeLessThan(t.top)
-      for (const c of t.opening.at) expect(Math.abs(c) + t.opening.width / 2).toBeLessThan(t.inside / 2 + t.wall)
+      for (const o of t.openings) { expect(o.sill).toBeGreaterThan(t.floor); expect(o.spring + o.rise).toBeLessThan(t.top); for (const c of o.at) expect(Math.abs(c) + o.width / 2).toBeLessThan(t.inside / 2 + t.wall) }
     }
   }
 })

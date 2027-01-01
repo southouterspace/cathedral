@@ -17,6 +17,7 @@ import { kindOf, partOfKind } from './stone'
 export interface Packed { pos: Float32Array; nor: Float32Array; uv: Float32Array; kind: Float32Array; idx: Uint32Array }
 /** Which layers of the glass hold the pictures of one kind of window. */
 export interface Sheet { base: number; count: number }
+export interface SwungBell { first: number; count: number; x: number; y: number; z: number; way: 'x' | 'z'; angle: number; period: number; tower: 'north' | 'south' }
 export interface Shape {
   scope: Scope
   dims: Dims
@@ -30,6 +31,8 @@ export interface Shape {
   sheets: Record<string, Sheet>
   traces: Traces
   niches: Niche[]
+  /** Where each bell lies within the belfry's one mesh, and how it swings. */
+  bells?: SwungBell[]
   story: StoryWindow[]
   alone: Record<string, { pane: string; /** One for all its panes, or one for each. */ turn: number | number[] }>
   fitted: Fitted

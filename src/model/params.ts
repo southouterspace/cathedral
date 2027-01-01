@@ -1,3 +1,4 @@
+import type { Stages } from '../belfry/stage'
 import type { ChapelsDesign } from '../chapels/design'
 import type { HeightsDesign } from '../heights/design'
 /** Lengths are stored in pieds du roi: the numbers a medieval mason would have chosen. */
@@ -15,6 +16,8 @@ export interface BayDesign {
   heights?: HeightsDesign
   /** What the chapels hold. Left out, each has its altar and no more. */
   chapels?: ChapelsDesign
+  /** The bell stage and the tops of the west towers. Left out, they are of the plain kind. */
+  stage?: Stages
   scheme: Scheme
   /** Pier axis to pier axis across the nave. */
   naveSpan: number

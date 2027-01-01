@@ -9,6 +9,8 @@ import { Switch } from '@ui-sdk/react/switch'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analyseBelfry } from '../belfry/analyse'
 import { BELFRY_DEFAULT, type BelfryDesign } from '../belfry/design'
+import type { Whole } from '../belfry/whole'
+import { stagesOf, type Stages } from '../belfry/stage'
 import { recommend } from '../belfry/guide'
 import { ringOf } from '../belfry/ring'
 import type { BellSound } from '../belfry/listen'
@@ -28,7 +30,7 @@ import { ownOf, patchOf, withPatch, type Own } from '../model/own'
 import { DEFAULT, derive, PIED, PRESETS, type BayDesign } from '../model/params'
 import { clamp, download, fromFile, load, save, toFile, type Extras, type Version } from '../model/store'
 import { analyse, type Analysis, type PartId } from '../structure/analyse'
-import { analyseChurch, bellsIn } from '../structure/church'
+import { analyseChurch, bellsIn, churchChecks, judgeChurch } from '../structure/church'
 import { isHidden } from '../structure/core'
 import type { Still, StillState } from '../view/still'
 import type { SkyTime } from '../view/sun'
@@ -67,9 +69,11 @@ export default function App() {
   const [revision, setRevision] = useState(0)
   // The ways up and the chapels are kept beside the design, and join it only to be built.
   const [heights, setHeights] = useState(saved.heights ?? HEIGHTS_DEFAULT), high = flag('heights'), [chapels, setChapels] = useState(saved.chapels ?? CHAPELS_DEFAULT), fitted = flag('chapels')
-  const built = useMemo(() => (high || fitted ? { ...design, ...(high ? { heights } : {}), ...(fitted ? { chapels } : {}) } : design), [high, fitted, design, heights, chapels])
+  // The stone of the belfry joins it too. It is compared by what it says, so that new bells do not send the masons to work.
+  const [chosen, setBelfry] = useState(saved.belfry), carved = flag('belfry') ? JSON.stringify(stagesOf(chosen ?? BELFRY_DEFAULT)) : ''
+  const dressed = useCallback((d: BayDesign) => (high || fitted || carved ? { ...d, ...(high ? { heights } : {}), ...(fitted ? { chapels } : {}), ...(carved ? { stage: JSON.parse(carved) as Stages } : {}) } : d), [high, fitted, heights, chapels, carved]), built = useMemo(() => dressed(design), [dressed, design])
   // Until someone chooses, the belfry is the one that suits these towers.
-  const [chosen, setBelfry] = useState(saved.belfry), towers = useMemo(() => (flag('belfry') ? belfryTowers(built) : []), [built])
+  const towers = useMemo(() => (flag('belfry') ? belfryTowers(built) : []), [built])
   const belfry = useMemo(() => chosen ?? (towers.length ? recommend(BELFRY_DEFAULT, towers) : BELFRY_DEFAULT), [chosen, towers]), hung = useMemo(() => (towers.length ? analyseBelfry(belfry, towers) : null), [belfry, towers])
   // The same holds for the organ: until one is chosen, a Gothic block organ is fitted to the church. Null is a church without one.
   const [ownOrgan, setOrgan] = useState<OrganDesign | null | undefined>(saved.organ), [firstOrgan] = useState(ORGAN_DEFAULT), organ = useMemo(() => (ownOrgan === undefined ? fitOrgan(firstOrgan, design) : ownOrgan), [ownOrgan, firstOrgan, design])
@@ -120,6 +124,22 @@ export default function App() {
     return () => cancelAnimationFrame(a)
   }, [built, scope, ready])
   const ring = useMemo(() => (hung ? { bells: ringOf(belfry, towers), open: hung.open } : undefined), [hung, belfry, towers])
+  // The panel shapes the belfry and its towers together, in metres.
+  const whole = useMemo((): Whole => ({ ...belfry, height: design.towerHeight * PIED, wall: design.towerWall * PIED, spire: design.spireHeight * PIED, openings: Math.round(design.belfryLights) }), [belfry, design.towerHeight, design.towerWall, design.spireHeight, design.belfryLights])
+  const latestBuilt = useRef(built); latestBuilt.current = built
+  const clad = useCallback((w: Whole): BayDesign => ({ ...latestBuilt.current, towerHeight: w.height / PIED, towerWall: w.wall / PIED, spireHeight: w.spire / PIED, belfryLights: w.openings, stage: stagesOf(w) }), [])
+  const towersFor = useCallback((w: Whole) => belfryTowers(clad(w)), [clad, built]), steadies = useCallback((w: Whole) => { const d = clad(w); return churchChecks(d, bellsIn(d, w)).checks.filter(c => c.part === 'tower' || c.part === 'spire') }, [clad, built]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reshapeTowers = useCallback((w: Whole) => {
+    const { height, wall, spire, openings, ...rest } = w, was = whole, p: Partial<BayDesign> = {}, near = (v: number) => Math.round((v / PIED) * 100) / 100
+    if (Math.abs(height - was.height) > 1e-6) p.towerHeight = near(height); if (Math.abs(wall - was.wall) > 1e-6) p.towerWall = near(wall); if (Math.abs(spire - was.spire) > 1e-6) p.spireHeight = near(spire); if (openings !== was.openings) p.belfryLights = openings
+    if (Object.keys(p).length) change(p)
+    if (JSON.stringify(rest) !== JSON.stringify(belfry)) setBelfry(rest)
+  }, [whole, belfry, change])
+  // A choice that the hand rests on is built for a moment in the church itself.
+  const resting = useRef(0), tryTowers = useCallback((w: Whole | null) => {
+    clearTimeout(resting.current)
+    if (w) resting.current = window.setTimeout(() => viewer.current?.tryBelfry(clad(w), w), 450); else viewer.current?.tryBelfry(null, null)
+  }, [clad])
   const hanging = JSON.stringify(belfry)
   useEffect(() => { if (ready === 'yes' && flag('belfry')) viewer.current?.setBelfry(JSON.parse(hanging) as BelfryDesign) }, [hanging, ready])
   // Only what is seen of the organ sets the masons to work. Voicing and tuning change nothing in the church.
@@ -173,7 +193,7 @@ export default function App() {
   const def = useMemo(() => { const s = sectionFor(section, design); return one ? aloneDef(s, one) : s }, [section, design, one]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
 
-  const judge = useCallback((d: BayDesign) => (scope === 'church' ? analyseChurch(d, bellsIn(d, flag('belfry') ? belfry : null)) : analyse(d)), [scope, belfry])
+  const judge = useCallback((d: BayDesign) => (scope === 'church' ? judgeChurch(d, flag('belfry') ? belfry : null) : analyse(d)), [scope, belfry])
   const test = () => {
     const now = judge(design); setAnalysis(now)
     const fell = now.status === 'fails'
@@ -260,7 +280,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} onChange={setChapels} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} onChange={setChapels} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={whole} towersFor={towersFor} judge={steadies} onChange={reshapeTowers} onPreview={tryTowers} onSee={where => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekBelfry(where)) }} onRing={on => viewer.current?.swing(on)} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />

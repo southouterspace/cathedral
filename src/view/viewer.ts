@@ -13,6 +13,7 @@ import { buildOrgan, organPieces } from '../organ/build'
 import { layoutOrgan } from '../organ/layout'
 import { build, type Scope } from '../build/church'
 import { belfryTowers } from '../build/front'
+import { withStage } from '../structure/church'
 import { baseOf } from '../build/names'
 import { PANE, partAt, PICK, placeMatrix, toGeometry, type Ground, type Packed, type Shape } from '../build/pack'
 import type { Part, Piece } from '../build/pieces'
@@ -237,6 +238,43 @@ export class Viewer {
   private belfry: BelfryDesign | null = null
   /** Hangs a belfry in the west towers. */
   setBelfry(b: BelfryDesign | null) { if (b === this.belfry) return; this.belfry = b; if (this.asked) this.setDesign(this.asked, true) }
+
+  /** Builds a belfry that is only being considered, and puts the chosen one back when given nothing. */
+  private trial = false
+  tryBelfry(d: BayDesign | null, b: BelfryDesign | null) {
+    if (d && b && !this.crash) { this.trial = true; this.shape({ d, scope: this.scope, bays: this.bays, belfry: b, organ: this.organ }) }
+    else if (this.trial) { this.trial = false; if (this.asked) this.setDesign(this.asked, true) }
+  }
+  /** Brings the eye before the west towers, or in beside the greatest bell. */
+  seekBelfry(where: 'towers' | 'bells') {
+    const s = this.bay; if (!s || s.scope !== 'church' || this.view !== 'model') return
+    const l = s.plan, g = l.g, low = g.wallTop, top = l.towerTop + l.spire, tall = top - low + 8, far = Math.max(l.towerOut * 3.4, (tall / 2 / Math.tan((this.persp.fov * Math.PI) / 360)) * 1.12)
+    const great = where === 'bells' ? s.bells?.[0] : undefined
+    if (great) {
+      const t = belfryTowers(withStage(this.design, this.belfry)).find(t => t.id === great.tower)!, r = t.inside / 2 - 0.45
+      this.orbit.target.set(great.x, great.y - 0.9, great.z); this.persp.position.set(t.x - r * Math.sign(t.x), great.y + 0.5, t.z + r)
+    } else { this.orbit.target.set(0, (low + top) / 2, l.west); this.persp.position.set(far * 0.36, (low + top) / 2 + tall * 0.04, l.west + far) }
+    this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
+  }
+  private swung: { from: number; still: { pos: Float32Array; nor: Float32Array }; mesh: THREE.BufferGeometry } | null = null
+  /** Lets the bells swing, each at its own pace, or brings them to rest. */
+  swing(on: boolean) {
+    const g = this.sets.get('belfry')?.stone?.geometry, s = this.swung
+    if (s) { const same = g === s.mesh; if (same) { (g.attributes.position.array as Float32Array).set(s.still.pos); (g.attributes.normal.array as Float32Array).set(s.still.nor); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true }; this.swung = null; this.invalidate() }
+    if (on && g && this.bay?.bells?.length && !this.crash) this.swung = { from: performance.now(), still: { pos: (g.attributes.position.array as Float32Array).slice(), nor: (g.attributes.normal.array as Float32Array).slice() }, mesh: g }
+  }
+  private rock(now: number) {
+    const s = this.swung, g = this.sets.get('belfry')?.stone?.geometry; if (!s) return
+    if (g !== s.mesh || this.crash) { this.swung = null; return }
+    const P = g.attributes.position, N = g.attributes.normal, pos = P.array as Float32Array, nor = N.array as Float32Array, t = (now - s.from) / 1000, grown = Math.min(1, t / 5)
+    for (const b of this.bay!.bells ?? []) {
+      // A ringer brings a bell up little by little.
+      if (!b.period) continue
+      const a = b.angle * grown * Math.sin((2 * Math.PI * t) / b.period), c = Math.cos(a), q = Math.sin(a), i = b.way === 'x' ? 0 : 2, k = b.way === 'x' ? b.x : b.z
+      for (let v = b.first * 3, e = (b.first + b.count) * 3; v < e; v += 3) { const u = s.still.pos[v + i] - k, h = s.still.pos[v + 1] - b.y; pos[v + i] = k + u * c - h * q; pos[v + 1] = b.y + u * q + h * c; const n = s.still.nor[v + i], m = s.still.nor[v + 1]; nor[v + i] = n * c - m * q; nor[v + 1] = n * q + m * c }
+    }
+    P.needsUpdate = N.needsUpdate = true; this.invalidate(1)
+  }
 
   private organ: OrganDesign | null = null
   /** Sets an organ in the church, or takes it out. */
@@ -643,8 +681,8 @@ export class Viewer {
   get currentDesign() { return this.design }
   /** Every piece on its own, for the still renderer. */
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
-    const hung = this.scope === 'church' ? this.belfry : null, b = build(this.design, this.scope, this.bays, false, !!hung)
-    if (hung) b.groups.belfry = { pieces: piecesAtRest(buildBelfry(hung, belfryTowers(this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    const hung = this.scope === 'church' ? this.belfry : null, stood = withStage(this.design, hung), b = build(stood, this.scope, this.bays, false, !!hung)
+    if (hung) b.groups.belfry = { pieces: piecesAtRest(buildBelfry(hung, belfryTowers(stood))), at: [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
     if (this.organ && this.scope === 'church') b.groups.organ = { pieces: organPieces(buildOrgan(this.organ, layoutOrgan(this.organ, this.design))), at: [{ x: 0, z: 0, turn: 0, id: 'organ' }] }
     return Object.entries(b.groups).filter(([k]) => k !== 'end' || this.view === 'walk').flatMap(([, { pieces, at }]) => at.flatMap((p, pick) => { const matrix = placeMatrix(p); return pieces.map(piece => ({ matrix, piece, pick: p.pane ?? pick })) }))
   }
@@ -959,7 +997,7 @@ export class Viewer {
     const scale = this.pace.scale(performance.now()), ratio = this.sharp * scale
     if (Math.abs(this.renderer.getPixelRatio() - ratio) > 1e-3) { this.renderer.setPixelRatio(ratio); this.invalidate() }
     const baking = !!this.bake
-    this.gather()
+    this.gather(); this.rock(now)
     if (this.tiles?.tick(dt)) this.invalidate(2)
     if (this.dirty <= 0 && now > this.busy) return
     this.dirty--

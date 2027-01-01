@@ -1,9 +1,9 @@
-import type { BelfryDesign, Tower } from './design'
+import type { BelfryDesign, Hanging, Tower } from './design'
 import { castRing, type Cast } from './ring'
 import { hang, type Hang } from './swing'
 
 /** One bell's place: the middle of its axle in the world, and the room it takes. */
-export interface Seat { bell: Cast; hang: Hang; x: number; y: number; z: number; way: 'x' | 'z'; tier: number; /** Room along x and z. */ room: [number, number] }
+export interface Seat { bell: Cast; hang: Hang; how: Hanging; x: number; y: number; z: number; way: 'x' | 'z'; tier: number; /** Room along x and z. */ room: [number, number] }
 export interface Tier { foot: number; axle: number; head: number }
 /**
  * One truss of oak, standing in the plane that its bells swing in. It carries one end of each of their axles.
@@ -16,29 +16,32 @@ export interface FrameLayout {
   side: number; foot: number; head: number
   /** Bells that find no room, and how much too tall the frame is. */
   homeless: number; over: number
+  /** Pairs of bells set by hand so close that they would strike each other. */
+  clash: number
 }
 
-/** The greatest bells go south until that tower holds about half the metal, and the rest go north. */
+/** The greatest bells go south until that tower holds about half the metal, and the rest go north. A bell given a tower of its own goes there. */
 export function share(bells: Cast[], d: BelfryDesign, towers: Tower[]): { tower: Tower; bells: Cast[] }[] {
-  const south = towers.find(t => t.id === 'south') ?? towers[0], north = towers.find(t => t.id === 'north') ?? towers[0]
-  if (d.place !== 'both' || south === north || bells.length < 2) return [{ tower: d.place === 'north' ? north : south, bells }]
+  const south = towers.find(t => t.id === 'south') ?? towers[0], north = towers.find(t => t.id === 'north') ?? towers[0], chosen = (b: Cast) => d.bells[b.index]?.tower
+  const split = (usual: (b: Cast, i: number) => boolean) => { const toSouth = bells.map((b, i) => (chosen(b) ? chosen(b) === 'south' : usual(b, i))); return [{ tower: south, bells: bells.filter((_, i) => toSouth[i]) }, { tower: north, bells: bells.filter((_, i) => !toSouth[i]) }].filter(x => x.bells.length) }
+  if (south === north) return [{ tower: south, bells }]
+  if (d.place !== 'both' || bells.length < 2) return split(() => d.place !== 'north')
   const all = bells.reduce((s, b) => s + b.mass, 0); let sum = 0, n = 0
   while (n < bells.length - 1 && (n === 0 || sum + bells[n].mass / 2 < all / 2)) sum += bells[n++].mass
-  return [{ tower: south, bells: bells.slice(0, n) }, { tower: north, bells: bells.slice(n) }]
+  return split((_, i) => i < n)
 }
 
-/** Sets the bells in an oak frame, greatest lowest, side by side while there is room and then one storey higher. */
+/** Sets the bells in an oak frame, greatest lowest, side by side while there is room and then one storey higher. Those with a place of their own go there. */
 export function layout(d: BelfryDesign, towers: Tower[]): FrameLayout[] {
   if (!towers.length) return []
   const cast = castRing(d), greatest = cast[0]?.diameter ?? 1
   return share(cast, d, towers).map(({ tower, bells }) => {
     const side = Math.max(0.5, tower.inside - 2 * (d.frame === 'free' ? d.clearance : 0)), t = d.timber, clear = side - 2 * t, foot = tower.floor + d.seat * tower.height
-    const seats: Seat[] = [], tiers: Tier[] = []; let homeless = 0
+    const seats: Seat[] = []; let homeless = 0, tier = 0
     interface Row { z: number; deep: number; used: number }
-    let rows: Row[] = [], tier: Tier | null = null
-    const start = (h: Hang, wide: number) => { const from = tiers.length ? tiers[tiers.length - 1].head : foot, axle = from + t + h.drop + Math.max(0.35, wide * 0.25); tier = { foot: from, axle, head: axle + t / 2 }; tiers.push(tier); rows = [] }
+    let rows: Row[] = []
     bells.forEach((bell, i) => {
-      const h = hang(d, bell.diameter, bell.mass, greatest), way = d.axis === 'east-west' ? 'z' : d.axis === 'north-south' ? 'x' : i % 2 ? 'x' : 'z'
+      const own = d.bells[bell.index] ?? {}, h = hang(d, bell.diameter, bell.mass, greatest, bell.body, own), way = own.way ?? (d.axis === 'east-west' ? 'z' : d.axis === 'north-south' ? 'x' : i % 2 ? 'x' : 'z')
       const along = 2 * h.reach + 0.15, across = bell.diameter + 0.2 + t, room: [number, number] = way === 'x' ? [along, across] : [across, along]
       if (room[0] > clear + t || room[1] > clear + t) homeless++
       const place = () => {
@@ -47,19 +50,24 @@ export function layout(d: BelfryDesign, towers: Tower[]): FrameLayout[] {
         if (rows.length && z + room[1] > clear + t) return null
         const r = { z, deep: room[1], used: room[0] }; rows.push(r); return { row: r, at: 0 }
       }
-      if (!tier) start(h, bell.diameter)
-      let p = place(); if (!p) { start(h, bell.diameter); p = place()! }
-      seats.push({ bell, hang: h, x: p.at + room[0] / 2, z: p.row.z + p.row.deep / 2, y: tier!.axle, way, tier: tiers.length - 1, room })
+      let p = place(); if (!p) { tier++; rows = []; p = place()! }
+      seats.push({ bell, hang: h, how: own.hanging ?? d.hanging, x: p.at + room[0] / 2, z: p.row.z + p.row.deep / 2, y: 0, way, tier, room })
     })
     // What each storey holds is then gathered about the middle of the tower.
-    tiers.forEach((_, k) => {
+    for (let k = 0; k <= tier; k++) {
       const mine = seats.filter(s => s.tier === k), deep = [...new Set(mine.map(s => s.z))], z0 = Math.min(...mine.map(s => s.z - s.room[1] / 2)), z1 = Math.max(...mine.map(s => s.z + s.room[1] / 2))
       for (const z of deep) { const row = mine.filter(s => s.z === z), x0 = Math.min(...row.map(s => s.x - s.room[0] / 2)), x1 = Math.max(...row.map(s => s.x + s.room[0] / 2)); for (const s of row) s.x += tower.x - (x0 + x1) / 2 }
       for (const s of mine) s.z += tower.z - (z0 + z1) / 2
-    })
-    const trusses = trussesOf(seats, tower, side)
-    const last = tiers[tiers.length - 1], head = last ? last.head : foot
-    return { tower, seats, tiers, trusses, side, foot, head, homeless, over: Math.max(0, head + 0.3 - (tower.floor + tower.height)) }
+    }
+    // Then come the places chosen by hand, and every storey is made as high as its bells need.
+    for (const s of seats) { const o = d.bells[s.bell.index] ?? {}; if (o.tier !== undefined) s.tier = o.tier; if (o.x !== undefined) s.x = tower.x + o.x; if (o.z !== undefined) s.z = tower.z + o.z }
+    const used = [...new Set(seats.map(s => s.tier))].sort((a, b) => a - b), tiers: Tier[] = []
+    used.forEach((k, i) => { const mine = seats.filter(s => s.tier === k), from = i ? tiers[i - 1].head : foot, axle = from + t + Math.max(...mine.map(s => s.hang.drop + Math.max(d.headroom, s.bell.diameter * 0.25))), y = axle; tiers.push({ foot: from, axle, head: axle + t / 2 }); for (const s of mine) { s.y = y } })
+    for (const s of seats) s.tier = used.indexOf(s.tier)
+    let clash = 0
+    seats.forEach((a, i) => { if (Math.abs(a.x - tower.x) + a.room[0] / 2 > (clear + t) / 2 + 0.01 || Math.abs(a.z - tower.z) + a.room[1] / 2 > (clear + t) / 2 + 0.01) { if (a.room[0] <= clear + t && a.room[1] <= clear + t) homeless++ } for (const b of seats.slice(i + 1)) if (a.tier === b.tier && Math.abs(a.x - b.x) < (a.room[0] + b.room[0]) / 2 - 0.01 && Math.abs(a.z - b.z) < (a.room[1] + b.room[1]) / 2 - 0.01) clash++ })
+    const trusses = trussesOf(seats, tower, side), last = tiers[tiers.length - 1], head = last ? last.head : foot
+    return { tower, seats, tiers, trusses, side, foot, head, homeless, clash, over: Math.max(0, head + 0.3 - (tower.floor + tower.height)) }
   })
 }
 

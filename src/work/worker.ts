@@ -8,7 +8,7 @@ import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
 import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
 import { analyse, type PartId } from '../structure/analyse'
-import { analyseChurch, bellsIn } from '../structure/church'
+import { judgeChurch, withStage } from '../structure/church'
 import { reach } from '../structure/reach'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
@@ -21,19 +21,19 @@ import type { SurfaceId } from '../build/stone'
 /** Everything slow that needs no screen: carving, statics, painting and breaking. */
 export const jobs = {
   shape: (d: BayDesign, scope: Scope, bays: number, belfry: BelfryDesign | null = null, organ: OrganDesign | null = null) => {
-    const s = packShape(d, scope, bays, !!belfry)
-    if (belfry && scope === 'church') { s.stone.belfry = atRest(buildBelfry(belfry, belfryTowers(d, s.plan))); s.places.belfry = [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
+    d = withStage(d, belfry); const s = packShape(d, scope, bays, !!belfry)
+    if (belfry && scope === 'church') { const b = buildBelfry(belfry, belfryTowers(d, s.plan)); let first = b.stone.kind.length; s.stone.belfry = atRest(b); s.bells = b.bells.map(q => { const at = first, count = q.metal.kind.length; first += count; return { first: at, count, x: q.x, y: q.y, z: q.z, way: q.way, angle: q.angle, period: q.period, tower: q.tower } }).sort((p, q) => q.count - p.count); s.places.belfry = [{ x: 0, z: 0, turn: 0, id: 'belfry' }] }
     if (organ && scope === 'church') { const l = layoutOrgan(organ, d, s.plan); s.stone.organ = packOrgan(buildOrgan(organ, l), d); s.places.organ = [{ x: 0, z: 0, turn: 0, id: 'organ' }]; if (s.upper) s.upper = { ...s.upper, ways: stopAt(s.upper.ways, bulkOf(l)) } }
     return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const
   },
   double: (d: BayDesign, scope: Scope, bays: number, organ: OrganDesign | null = null) => { const s = packDouble(d, scope, bays); if (organ && scope === 'church') blockGround(s.ground, layoutOrgan(organ, d)); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
-  forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? analyseChurch(d, bellsIn(d, belfry)) : analyse(d), []] as const,
-  repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => analyseChurch(x, bellsIn(x, belfry)) : analyse), []] as const,
-  reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const bells = scope === 'church' ? bellsIn(d, belfry) : [], judge = scope === 'church' ? (x: BayDesign) => analyseChurch(x, bells) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
+  forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? judgeChurch(d, belfry) : analyse(d), []] as const,
+  repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => judgeChurch(x, belfry) : analyse), []] as const,
+  reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   surface: (id: SurfaceId) => { const s = paintSurface(id); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
-  shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(d, cause, codes, scope, belfry); return [s, s.transfer] as const },
+  shatter: (d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope, belfry: BelfryDesign | null) => { const s = shatterPacked(withStage(d, belfry), cause, codes, scope, belfry); return [s, s.transfer] as const },
 }
 export type Jobs = typeof jobs
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { archY, m, type BayDesign } from '../model/params'
 import type { Tower } from '../belfry/design'
+import { buttressHalf, clearOf as clearThrough, crownOf, G, openingsOf, stageAt, type Crown, type Opening } from '../belfry/stage'
 import type { Fit } from '../chapels/design'
 import { lay, type Plan } from '../model/plan'
 import { MATERIALS } from '../structure/materials'
@@ -9,6 +10,7 @@ import { cutSlab, hollow, mass, pierce } from '../heights/cut'
 import { drumOf, HALF, towerLevels, towerStair, transeptStair, ways, type TowerStair } from '../heights/plan'
 import { buildStair, type Hands } from '../heights/turret'
 import { buildFlight, HEAD } from '../heights/vice'
+import { crownTower, dressOpenings, gargoyle, holesOf, railing } from './bellstage'
 import { robed } from './figures'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
@@ -336,12 +338,23 @@ const fitOf = (d: BayDesign, l: Plan, half: number) => { const t = d.heights ? t
 const skin = (d: BayDesign, l: Plan) => Math.min(m(d.towerWall), l.towerHalf * 0.6)
 const bells = (l: Plan) => { const floor = l.g.wallTop + 2.7; return { floor, top: Math.max(floor + 3, l.towerTop), half: l.towerHalf * SLIM } }
 
+type Side = 'north' | 'south'
+/** The openings and the top of one tower, as its stage has them. */
+function rowsOf(d: BayDesign, l: Plan, id: Side) { const { floor, top, half } = bells(l), t = d.heights ? towerStair(d, l, ways(d, l), 1) : null; return openingsOf(stageAt(d.stage!, id), d.belfryLights, floor, top, half, t ? t.trim : Infinity) }
+function crownFor(d: BayDesign, l: Plan, id: Side) {
+  const s = stageAt(d.stage!, id), { half } = bells(l), t = d.heights ? towerStair(d, l, ways(d, l), 1) : null, roof = s.top === 'pyramid' || s.top === 'saddle'
+  // A walk must stay open round the foot, and the stair needs room to come out.
+  return crownOf(s, l.spire, half, t ? (roof ? Math.min(drumOf(half), t.trim - 0.6) : drumOf(half) - 0.2) : roof ? half - 0.5 : half * 0.84, MATERIALS[stoneOf(d, 'tower')].density)
+}
+
 /** The towers as whoever hangs the bells needs to know them, in world metres. */
 export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
-  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true)
+  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true), density = MATERIALS[stoneOf(d, 'tower')].density
+  const plain: Opening = { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise }, wide = 2 * half * 0.86
+  const old: Crown = l.spire > 2 ? { kind: 'stone', drum: 0, spire: l.spire, wide, weight: 0.83 * 4 * (wide / 2) * 0.46 * l.spire * density * G, middle: l.spire / 3, sail: 1, shell: 0.46 } : { kind: 'flat', drum: 0, spire: 0, wide: 0, weight: 0, middle: 0, sail: 0, shell: 0 }
+  const own = (id: 'north' | 'south') => { if (!d.stage) return { spire: l.spire, openings: [plain], clear: 1, crown: old }; const s = stageAt(d.stage, id), openings = rowsOf(d, l, id), crown = crownFor(d, l, id); return { spire: crown.drum + crown.spire, openings, clear: clearThrough(s, openings[0]), crown } }
   return (['north', 'south'] as const).map((id, i) => ({
-    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - skin(d, l)), wall: skin(d, l), floor, height: top - floor, base: l.g.wallTop, top, spire: l.spire,
-    density: MATERIALS[stoneOf(d, 'tower')].density, opening: { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise },
+    id, name: i ? 'South tower' : 'North tower', x: (i ? 1 : -1) * l.towerMid, z: l.west + l.front - l.towerHalf, inside: 2 * (half - skin(d, l)), wall: skin(d, l), floor, height: top - floor, base: l.g.wallTop, top, density, ...own(id),
   }))
 }
 
@@ -355,6 +368,7 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
   const faces = [0, 1, 2, 3].map(i => (i * Math.PI) / 2)
   // The stair stands in the outer corner: walls, mouldings and buttresses stop short of its well, and its own turret closes the corner.
   const v = towerLevels(d, l), side = k > 0 ? 3 : 1, cornerOf = (i: number) => (!own ? 0 : i === 0 ? k : i === side ? -k : 0), clearOf = own ? own.off + own.r + 0.06 : 0, rooms = own?.rooms ?? []
+  const id: Side = k > 0 ? 'north' : 'south', s = d.stage ? stageAt(d.stage, id) : null, rows = s ? rowsOf(d, l, id) : []
   const stage = (y0: number, y1: number, half: number, lights: number, kind: 'blind' | 'open') => {
     /** Doors of the rooms in the wall that faces way `i`, as holes in its inner skin, whose inner face stands at x. */
     const doors = (i: number, x: number): P2[][] => {
@@ -365,7 +379,7 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
     }
     const { w, foot, rise, sp, cs } = lightsOf(y0, y1, half * fitOf(d, l, half), lights, kind === 'open', own && kind === 'blind' ? [v.room + HEAD + 0.15, v.loft - 0.15] : undefined), hole = (c: number, s = 0) => opening(w * 0.8 - s, foot, sp, rise * (1 - s), seg, c)
     faces.forEach((a, i) => p.from(move(xc, 0, zc, a), () => {
-      const b = p.get('tower', 'wall'), c = p.get('tower', 'dressed'), corner = coarse ? 0 : cornerOf(i), z0 = corner < 0 ? -own!.trim : -half, z1 = corner > 0 ? own!.trim : half, edge = (p: P2, q: P2) => !corner || p[0] !== q[0] || p[0] !== corner * own!.trim, lit = !coarse && y1 - y0 > 2 ? cs.map(q => hole(q)) : []
+      const b = p.get('tower', 'wall'), c = p.get('tower', 'dressed'), corner = coarse ? 0 : cornerOf(i), z0 = corner < 0 ? -own!.trim : -half, z1 = corner > 0 ? own!.trim : half, edge = (p: P2, q: P2) => !corner || p[0] !== q[0] || p[0] !== corner * own!.trim, made = s && kind === 'open', lit = coarse || y1 - y0 <= 2 ? [] : made ? holesOf(rows, seg) : cs.map(q => hole(q))
       if (own && !coarse) {
         const link = own.link && kind === 'blind' && i === 4 - side ? [square(-HALF - 0.03, own.link.y0 - 0.03, HALF + 0.03, own.link.y1 + 0.03)] : []
         cutSlab(b, square(z0, y0, z1, y1), { through: [...lit, ...link], inner: link.length ? [] : doors(i, kind === 'open' ? half - t : half - t - 0.5) }, half - t, half, edge)
@@ -376,7 +390,8 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
         if (kind === 'blind' && !coarse) { b.slab(walled(square(-half, y0, half, y1), []), half - t - 0.5, half - t, 0, 1) }
       }
       if (coarse) return
-      for (const q of cs) {
+      if (made) dressOpenings(p, s, rows, half, t, y0, y1, d, d.crockets)
+      else for (const q of cs) {
         if (kind === 'blind') blindAt(p, planTracery(w * 0.8, foot, sp, 1.72, 2, 4, 0.12), half - t + 0.05, q)
         for (let i = 0; i < 2; i++) c.sweep(lift([[q - w * 0.8 - i * 0.16, foot], ...archPoints(w * 0.8 + i * 0.16, rise + i * 0.16, sp, 12, q), [q + w * 0.8 + i * 0.16, foot]], half), [1, 0, 0], rollProfile(0.11, 6))
         if (kind === 'open' && !y.hung) for (let v = foot + 0.4; v < sp; v += 0.62) { const o = p.get('tower', 'timber'), e: Vec3[] = [[half - 0.95, v + 0.55, q + w * 0.8], [half - 0.3, v, q + w * 0.8], [half - 0.3, v, q - w * 0.8], [half - 0.95, v + 0.55, q - w * 0.8]]; o.quad(e[0], e[1], e[2], e[3]); o.quad(e[3], e[2], e[1], e[0]) }
@@ -384,7 +399,9 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
       c.sweep([[half, y1, z1], [half, y1, z0]], [0, 1, 0], [[-0.2, 0], [-0.08, 0.2], [0.1, 0.26], [0.24, 0]])
     }))
     // Pairs of buttresses at every corner, thinner with every stage.
-    const out = 1.75 * (half / h) ** 2 * (1 - 0.45 * ((y0 - 0) / l.towerTop)), bw = 0.72
+    const out = 1.75 * (half / h) ** 2 * (1 - 0.45 * ((y0 - 0) / l.towerTop)) * (s && kind === 'open' ? s.buttress : 1), bw = s && kind === 'open' ? buttressHalf(s) : 0.72
+    if (out < 0.1) return
+    const head = !s || kind === 'blind' ? 1 : s.corners === 'pinnacles' ? s.cornerTall : 0
     faces.forEach((a, i) => p.from(move(xc, 0, zc, a), () => { for (const s of [1, -1]) {
       const from = !coarse && cornerOf(i) === s ? Math.max(half - 0.1, clearOf) : half - 0.1, mid = (from + half + out) / 2; if (from > half + out - 0.2) continue
       p.get('buttress', 'wall').box([from, y0, s * (half - bw) - bw], [half + out, y1 - 1.1, s * (half - bw) + bw], y0 > 0)
@@ -393,7 +410,7 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
         p.get('buttress', 'dressed').frustum([half + out, s * (half - bw)], [0.12, bw + 0.03], y1 - 1.9, [0.03, 0.03], y1 + 0.2)
         const n = Math.max(1, Math.round((y1 - y0) / 9)), each = (y1 - y0 - 2.6) / n
         for (let i = 0; i < n; i++) fronts(y0 + 0.5 + each * i, y0 + 0.3 + each * (i + 1), half + out, s * (half - bw), bw - 0.12)
-        pinnacle(p.get('buttress', 'dressed'), half + out * 0.62, s * (half - bw), y1 - 0.2, 6.4, Math.min(0.5, out * 0.42), d.crockets, false)
+        if (head) pinnacle(p.get('buttress', 'dressed'), half + out * 0.62, s * (half - bw), y1 - 0.2, 6.4 * head, Math.min(0.5, out * 0.42), d.crockets, false)
       }
     } }))
   }
@@ -411,7 +428,11 @@ function tower(y: Yard, k: 1 | -1, place: THREE.Matrix4, own: TowerStair | null)
   const inset = own && !coarse
   if (inset) insides(y, k, own)
   else cut.box([xc - r, top - 0.3, zc - r], [xc + r, top, zc + r])
-  if (l.spire > 2) {
+  if (s) {
+    if (!inset) for (const a of faces) p.from(move(xc, 0, zc, a), () => railing(p.get('tower', 'dressed'), s, r - 0.24, r, -r, r, top))
+    if (s.gargoyles === 'yes' && !coarse) for (const a of faces) p.from(move(xc, 0, zc, a), () => { for (const q of [1, -1]) gargoyle(p, r + 0.1, top - 0.05, q * r * 0.36) })
+    crownTower(p, s, crownFor(d, l, id), xc, zc, top, r, (sx, sz) => !!own && sx > 0 && sz === k, d, d.crockets, coarse)
+  } else if (l.spire > 2) {
     const drum = Math.min(5, l.spire * 0.12), R = own ? drumOf(r) : r * 0.9
     cut.lathe([[R, top], [R, top + drum], [R * 1.05, top + drum + 0.2], [R * 1.05, top + drum + 0.5], [R * 0.97, top + drum + 0.6]], xc, zc, 8)
     spike(p.get('spire', 'dressed'), xc, zc, top + drum + 0.6, top + l.spire, R * 0.97, coarse ? 0 : d.crockets)
@@ -438,7 +459,7 @@ function insides(y: Yard, k: 1 | -1, own: TowerStair) {
   const open = own.vice.doors.filter(q => q.id === 'top').map(q => ({ to: q.to, off: 0, half: HALF, y0: q.y, y1: q.y + 2.05 }))
   // Openings from the rooms lead into the passages, and the passages into the well.
   buildStair(hands(p), own, [(k * Math.PI) / 4], g.triTop + 1, [g.triTop, v.clear, v.top], open)
-  spike(p.get('spire', 'dressed'), own.vice.x, own.vice.z, own.top + 0.35, own.top + 0.35 + Math.max(5, l.spire * 0.26), own.R * 0.95, d.crockets)
+  spike(p.get('spire', 'dressed'), own.vice.x, own.vice.z, own.top + 0.35, own.top + 0.35 + Math.max(5, (d.stage ? crownFor(d, l, k > 0 ? 'north' : 'south').spire : l.spire) * 0.26), own.R * 0.95, d.crockets)
   // Floors of oak on joists. The bells hang above the highest of them.
   for (const [half, yy] of [[v.blind, v.room], [v.blind, v.loft], [v.open, v.clear]] as const) {
     oak.box([xc - half, yy - 0.07, zc - half], [xc + half, yy, zc + half])
@@ -460,7 +481,7 @@ function insides(y: Yard, k: 1 | -1, own: TowerStair) {
   for (const [x0, x1, z0, z1] of [[-r, c, -r, r], [c, r, -r, c]] as const) { const a = xc + x0, b = xc + x1, e = zc + (k > 0 ? z0 : -z1), f = zc + (k > 0 ? z1 : -z0); face.box([a, top - 0.3, e], [b, top, f]) }
   for (let i = 0; i < 4; i++) {
     const side = k > 0 ? 3 : 1, corner = i === 0 ? k : i === side ? -k : 0, z0 = corner < 0 ? -c : -r, z1 = corner > 0 ? c : r
-    p.from(move(xc, 0, zc, (i * Math.PI) / 2), () => parapet(p.get('tower', 'dressed'), r - 0.22, r, z0, z1, top))
+    p.from(move(xc, 0, zc, (i * Math.PI) / 2), () => { const b = p.get('tower', 'dressed'); if (d.stage) railing(b, stageAt(d.stage, k > 0 ? 'north' : 'south'), r - 0.22, r, z0, z1, top); else parapet(b, r - 0.22, r, z0, z1, top) })
   }
 }
 

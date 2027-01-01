@@ -1,4 +1,4 @@
-import type { BelfryDesign } from './design'
+import type { BelfryDesign, BellOwn } from './design'
 
 /** How one bell moves and pulls. Forces are in newtons, for the bell and its yoke together. */
 export interface Hang {
@@ -52,13 +52,13 @@ const kept = new Map<number, ReturnType<typeof beats>>()
 const beatsAt = (angle: number) => { const k = Math.round((angle / RAD) * 2); let b = kept.get(k); if (!b) kept.set(k, (b = beats((k / 2) * RAD))); return b }
 
 /** Hangs a bell. `greatest` is the mouth of the greatest bell, whose lean the design sets. */
-export function hang(d: Pick<BelfryDesign, 'hanging' | 'swing'>, diameter: number, mass: number, greatest: number): Hang {
-  const s = arm(diameter), turn = mass * s * s * (1 / SHAPE - 1), still = d.hanging === 'still'
+export function hang(d: Pick<BelfryDesign, 'hanging' | 'swing'>, diameter: number, mass: number, greatest: number, /** Height of the bell from lip to crown, m. */ body = diameter * 0.78, own: Pick<BellOwn, 'hanging' | 'swing'> = {}): Hang {
+  const how = own.hanging ?? d.hanging, taller = body - diameter * 0.78, s = arm(diameter) + taller * 0.5, turn = mass * s * s * (1 / SHAPE - 1), still = how === 'still'
   // Distances in a balanced yoke: the axle sits lower, and a block of 28% of the bell's weight stands over it. My own estimate, set to pull about as little as the Spanish bells Ivorra measured.
-  const balanced = d.hanging === 'balanced', a = balanced ? s * 0.3 : s, block = balanced ? mass * 0.28 : mass * 0.08, up = balanced ? diameter * 0.45 : 0
+  const balanced = how === 'balanced', a = balanced ? s * 0.3 : s, block = balanced ? mass * 0.28 : mass * 0.08, up = balanced ? diameter * 0.45 : 0
   const S = mass * a - block * up, I = turn + mass * a * a + block * up * up, weight = (mass + block) * G
-  const lean = d.hanging === 'full' ? 178 : Math.min(150, usualSwing(diameter) * (d.swing / usualSwing(greatest))), angle = still ? 0 : lean * RAD
-  const drop = a + diameter * 0.36, reach = Math.hypot(drop, diameter / 2), tilt = Math.atan2(diameter / 2, drop)
+  const lean = how === 'full' ? 178 : own.swing ?? Math.min(150, usualSwing(diameter) * (d.swing / usualSwing(greatest))), angle = still ? 0 : lean * RAD
+  const drop = a + diameter * 0.36 + taller * 0.5, reach = Math.hypot(drop, diameter / 2), tilt = Math.atan2(diameter / 2, drop)
   const out = { angle, weight, drop, reach: still ? diameter / 2 : reach * Math.sin(Math.min(Math.PI / 2, angle + tilt)) }
   if (still) return { ...out, period: 0, stroke: 0, pull: [0, 0, 0], most: 0, down: weight }
   const b = beatsAt(angle), force = (S * S * G) / I, period = slow(2 * Math.PI * Math.sqrt(I / (G * S)), angle)

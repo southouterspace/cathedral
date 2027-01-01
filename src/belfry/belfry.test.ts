@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { belfryTowers } from '../build/front'
 import { DEFAULT } from '../model/params'
+import { withStage } from '../structure/church'
 import { fromFile, toFile } from '../model/store'
 import { symbolsOf } from '../model/symbols'
 import { analyseBelfry } from './analyse'
@@ -18,7 +19,7 @@ vi.stubGlobal('self', { postMessage() {} })
 const { jobs } = await import('../work/worker')
 
 const towers = typicalTowers(), RAD = Math.PI / 180
-const small: Tower[] = towers.map(t => ({ ...t, x: t.x / 2, inside: 3.4, wall: 0.8, floor: 24, height: 9, base: 22, top: 34, spire: 0, opening: { at: [0], width: 1.4, sill: 25, spring: 31, rise: 1.3 } }))
+const small: Tower[] = towers.map(t => ({ ...t, x: t.x / 2, inside: 3.4, wall: 0.8, floor: 24, height: 9, base: 22, top: 34, spire: 0, crown: { kind: 'flat', drum: 0, spire: 0, wide: 0, weight: 0, middle: 0, sail: 0, shell: 0 }, openings: [{ at: [0], width: 1.4, sill: 25, spring: 31, rise: 1.3 }] }))
 const with_ = (p: Partial<BelfryDesign>): BelfryDesign => ({ ...BELFRY_DEFAULT, ...p })
 
 test('bells weigh and sound as the published bells of Notre-Dame do', () => {
@@ -82,11 +83,11 @@ test('a belfry read from a file is always whole', () => {
 })
 
 test('louvres fill the openings and nothing else, and the metal is whole', () => {
-  const o = towers[0].opening; expect(halfAt(o, o.sill)).toBe(o.width / 2); expect(halfAt(o, o.spring + o.rise)).toBe(0)
+  const o = towers[0].openings[0]; expect(halfAt(o, o.sill)).toBe(o.width / 2); expect(halfAt(o, o.spring + o.rise)).toBe(0)
   expect(boardsAt({ gap: 0 }, o)).toEqual([]); const at = boardsAt({ gap: 0.5 }, o); expect(at.length).toBeGreaterThan(20); expect(at.at(-1)!).toBeLessThan(o.spring + o.rise)
   for (const p of [{}, { hanging: 'balanced' }, { bracing: 'crosses', frame: 'walls', count: 8, largest: 1.2, axis: 'crossed' }, { gap: 0 }] as Partial<BelfryDesign>[]) {
     const b = buildBelfry(with_(p), towers), all = atRest(b)
-    expect(b.bells).toHaveLength(p.count ?? 4); expect(all.pos.every(Number.isFinite)).toBe(true); expect(Math.max(...all.idx)).toBeLessThan(all.kind.length)
+    expect(b.bells).toHaveLength(p.count ?? 4); expect(all.pos.every(Number.isFinite)).toBe(true); expect(all.idx.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(all.kind.length)
     for (let i = 0; i < all.pos.length; i += 3) { const t = towers.find(t => Math.abs(all.pos[i] - t.x) < 7)!, half = t.inside / 2 + t.wall + 0.01; expect(Math.max(Math.abs(all.pos[i] - t.x), Math.abs(all.pos[i + 2] - t.z))).toBeLessThan(half); expect(all.pos[i + 1]).toBeGreaterThan(t.floor - 0.01) }
   }
 })
@@ -100,7 +101,7 @@ test('what bells are for is quoted word for word, and not told twice', () => {
 
 test('the church hangs the chosen belfry in its own towers, in place of the plain one', () => {
   const t = belfryTowers(DEFAULT), d = recommend(BELFRY_DEFAULT, t), a = analyseBelfry(d, t); expect(a.status, a.worst.why).toBe('stands')
-  const [s] = jobs.shape(DEFAULT, 'church', 5, d), [plain] = jobs.shape(DEFAULT, 'church', 5), b = s.stone.belfry, front = s.stone['west front']
+  const [s] = jobs.shape(DEFAULT, 'church', 5, d), [plain] = jobs.shape(withStage(DEFAULT, d), 'church', 5), b = s.stone.belfry, front = s.stone['west front']
   expect(plain.stone.belfry).toBeUndefined(); expect(s.places.belfry).toHaveLength(1)
   expect(front.idx.length).toBeLessThan(plain.stone['west front'].idx.length)
   // Everything hangs inside the stone of the towers.

@@ -31,21 +31,22 @@ export const WALLS = { E: 5e9, damping: 0.015, crush: 6e6 }
 export const GENTLE = 3
 
 /** Depth of a louvre board, and what share of the opening it leaves for sound. */
-export const board = (t: Pick<Tower, 'wall'>) => Math.min(0.75, t.wall * 0.7)
-export const BOARD_THICK = 0.045
-export function openness(d: Pick<BelfryDesign, 'gap' | 'slope'>) { return d.gap < 0.02 ? 1 : Math.max(0, Math.cos((d.slope * Math.PI) / 180) - BOARD_THICK / d.gap) }
+export function openness(d: Pick<BelfryDesign, 'gap' | 'slope' | 'boardThick'>, clear = 1) { return clear * (d.gap < 0.02 ? 1 : Math.max(0, Math.cos((d.slope * Math.PI) / 180) - d.boardThick / d.gap)) }
+/** Share of a wall's width that its openings take at a height. */
+export const piercedAt = (t: Tower, y: number) => { const b = t.inside + 2 * t.wall, o = t.openings.find(o => y > o.sill && y < o.spring + o.rise * 0.6); return o ? Math.min(0.8, (o.at.length * o.width) / b) : 0 }
 
 interface Slice { y: number; h: number; I: number; A: number; w: number }
 /** The tower as a hollow mast. The church holds it below `base`; the mast is taken to be fast a quarter of the way further down. */
 function mast(t: Tower): Slice[] {
-  const from = t.base * 0.75, out: Slice[] = [], b = t.inside + 2 * t.wall, n = 40, o = t.opening
+  const from = t.base * 0.75, out: Slice[] = [], b = t.inside + 2 * t.wall, n = 40
   for (let i = 0; i < n; i++) {
-    const h = (t.top - from) / n, y = from + (i + 0.5) * h, pierced = y > o.sill && y < o.spring + o.rise * 0.6 ? Math.min(0.8, (o.at.length * o.width) / b) : 0
+    const h = (t.top - from) / n, y = from + (i + 0.5) * h, pierced = piercedAt(t, y)
     const A = (b * b - t.inside ** 2) * (1 - pierced), I = ((b ** 4 - t.inside ** 4) / 12) * (1 - pierced * 0.7)
     out.push({ y, h, I, A, w: A * h * t.density * G })
   }
-  // The spire is a thin eight-sided shell of stone.
-  if (t.spire > 2) for (let i = 0, m = 12; i < m; i++) { const h = t.spire / m, w = b * 0.86 * (1 - (i + 0.5) / m), s = 0.25; out.push({ y: t.top + (i + 0.5) * h, h, I: Math.max(0.02, 0.055 * (w ** 4 - Math.max(0, w - 2 * s) ** 4)), A: 0.83 * (w * w - Math.max(0, w - 2 * s) ** 2), w: 0.83 * (w * w - Math.max(0, w - 2 * s) ** 2) * h * t.density * G }) }
+  // A spire is a thin shell of stone, or oak under lead. Its weight is spread as the outline narrows.
+  const c = t.crown, tall = c.drum + c.spire
+  if (tall > 2) for (let i = 0, m = 12; i < m; i++) { const h = tall / m, w = Math.max(0.3, c.wide * (1 - (i + 0.5) / m)), s = c.shell || 0.08; out.push({ y: t.top + (i + 0.5) * h, h, I: Math.max(0.02, 0.055 * (w ** 4 - Math.max(0, w - 2 * s) ** 4)), A: 0.83 * (w * w - Math.max(0, w - 2 * s) ** 2), w: (c.weight * 2 * (1 - (i + 0.5) / m)) / m }) }
   return out
 }
 /** How far each slice moves under sideways loads, bending and shearing. */
@@ -68,18 +69,20 @@ export const answer = (beat: number, hz: number, z = WALLS.damping) => { const r
 /** One truss of the frame, carrying one end of each bell that leans on it. */
 function truss(d: BelfryDesign, q: Truss, tall: number) {
   const t = d.timber, half = Math.max(0.2, Math.min(q.mid - q.from, q.to - q.mid) - t / 2), a = Math.atan2(tall, half), long = Math.hypot(tall, half), pairs = d.bracing === 'crosses' ? 2 : 1
+  const r = t * d.brace
   const sum = (f: (h: Truss['seats'][number]['hang']) => number) => q.seats.reduce((s, x) => s + f(x.hang) / 2, 0), most = sum(h => h.most)
   const weight = sum(h => h.weight), extra = sum(h => h.down - h.weight) * WEAR, pull = most * WEAR
   // Both rakers share the weight. The pull presses on one and draws on the other.
   const press = ((weight + extra) / (2 * Math.sin(a)) + pull / (2 * Math.cos(a))) / pairs, draw = (pull / (2 * Math.cos(a)) - weight / (2 * Math.sin(a))) / pairs
-  const free = long / (d.bracing === 'crosses' ? 2 : 1), slim = (free / (t / Math.sqrt(12)) / Math.PI) * Math.sqrt(OAK.crush / OAK.E05), k = 0.5 * (1 + 0.2 * (slim - 0.3) + slim * slim), kc = Math.min(1, 1 / (k + Math.sqrt(Math.max(0, k * k - slim * slim))))
+  const free = long / (d.bracing === 'crosses' ? 2 : 1), slim = (free / (r / Math.sqrt(12)) / Math.PI) * Math.sqrt(OAK.crush / OAK.E05), k = 0.5 * (1 + 0.2 * (slim - 0.3) + slim * slim), kc = Math.min(1, 1 / (k + Math.sqrt(Math.max(0, k * k - slim * slim))))
   // Crossed timbers are halved over each other. A raker bears on the sill through its shoulder; oak held all round takes half as much again.
-  const area = t * t * (d.bracing === 'crosses' ? 0.6 : 1), strut = (kc * OAK.crush * OAK.lasting * area) / press, foot = (1.5 * OAK.across * OAK.lasting * (t * t * 0.75)) / (press * Math.sin(a))
+  const area = r * r * (d.bracing === 'crosses' ? 0.6 : 1), strut = (kc * OAK.crush * OAK.lasting * area) / press, foot = (1.5 * OAK.across * OAK.lasting * (r * t * 0.75)) / (press * Math.sin(a))
   // Oak pegs hold a tenon by the wood behind them, about 1.1 N/mm² of its cheeks. My own estimate.
-  const peg = draw > 0 ? (1.1e6 * OAK.lasting * t * t * (d.bracing === 'crosses' ? 1.6 : 1)) / draw : 99
+  // Iron straps bolted over the joints carry the draw past the pegs. Taken as twice as much.
+  const strap = d.joints === 'strapped' ? 2 : 1, peg = draw > 0 ? (1.1e6 * OAK.lasting * r * t * strap * (d.bracing === 'crosses' ? 1.6 : 1)) / draw : 99
   // Joints give far more than the timber. Viollet-le-Duc saw the head of his four-storey frame for Emmanuel move
   // about 5 cm, and the share is set so that one storey of ours moves about a quarter of that under the same bell.
-  const stiff = 2 * pairs * ((OAK.E * area * Math.cos(a) ** 2) / long) * 0.0085
+  const stiff = 2 * pairs * ((OAK.E * area * Math.cos(a) ** 2) / long) * 0.0085 * (strap > 1 ? 1.3 : 1)
   return { strut, foot, peg, sway: most / stiff }
 }
 
@@ -96,13 +99,13 @@ export function analyseBelfry(d: BelfryDesign, towers: Tower[]): BelfryAnalysis 
     if (!old) checks.push(c); else if (s < old.safety) Object.assign(old, c)
   }
   for (const f of frames) {
-    const t = f.tower, moving = f.seats.filter(s => s.hang.most > 0), great = f.seats[0], dead = f.seats.reduce((s, q) => s + q.hang.weight, 0), oak = (f.head - f.foot) * d.timber ** 2 * 16 * OAK.density * G
+    const t = f.tower, moving = f.seats.filter(s => s.hang.most > 0), great = f.seats[0], dead = f.seats.reduce((s, q) => s + q.hang.weight, 0), oak = (f.head - f.foot) * d.timber ** 2 * (8 + 4 * d.brace ** 2 + 4 * d.post ** 2) * OAK.density * G
     if (!great) continue
     // ---- Room
     const room = t.floor + t.height, used = (f.head - t.floor + 0.3) / t.height, wide = Math.max(...f.seats.map(s => Math.max(...s.room))) / Math.max(0.1, f.side - d.timber)
-    add('fit', 'Room to hang and swing', f.homeless || f.over > 0 ? Math.min(0.99, 1 / Math.max(used, wide)) : Math.min(1.5 / Math.max(used, wide * 0.98), 20),
-      f.homeless ? `The ${show(great.bell.mass)} bell needs ${Math.max(...great.room).toFixed(1)} m to swing, and the frame leaves ${(f.side - d.timber).toFixed(1)} m.` : f.over > 0 ? `The frame would stand ${f.over.toFixed(1)} m above the bell chamber, which ends at ${room.toFixed(0)} m.` : `The widest swing takes ${Math.max(...great.room).toFixed(1)} m of the ${(f.side - d.timber).toFixed(1)} m inside the frame.`,
-      f.over > 0 ? 'Use fewer or smaller bells, share them between the towers, or lower the frame.' : 'Use a smaller bell, a shorter swing, or balance the bells.', false, t.name)
+    add('fit', 'Room to hang and swing', f.clash ? 0.6 : f.homeless || f.over > 0 ? Math.min(0.99, 1 / Math.max(used, wide)) : Math.min(1.5 / Math.max(used, wide * 0.98), 20),
+      f.clash ? 'Two bells in one storey hang so close that they would strike each other.' : f.homeless && Math.max(...great.room) <= f.side - d.timber + 0.02 ? 'A bell stands so near the edge of the frame that it would strike the timber.' : f.homeless ? `The ${show(great.bell.mass)} bell needs ${Math.max(...great.room).toFixed(1)} m to swing, and the frame leaves ${(f.side - d.timber).toFixed(1)} m.` : f.over > 0 ? `The frame would stand ${f.over.toFixed(1)} m above the bell chamber, which ends at ${room.toFixed(0)} m.` : `The widest swing takes ${Math.max(...great.room).toFixed(1)} m of the ${(f.side - d.timber).toFixed(1)} m inside the frame.`,
+      f.clash ? 'Move one of them, turn its swing, or lift it to another storey.' : f.over > 0 ? 'Use fewer or smaller bells, share them between the towers, or lower the frame.' : 'Use a smaller bell, a shorter swing, or balance the bells.', false, t.name)
     // ---- The oak frame. The hardest worked truss counts.
     let hold = 99, sway = 0, part = 'strut'
     for (const s of f.trusses) {
@@ -120,7 +123,7 @@ export function analyseBelfry(d: BelfryDesign, towers: Tower[]): BelfryAnalysis 
       `The top of the frame moves about ${mm(sway)} each way, and the walls are ${mm(d.clearance)} off.`, 'Leave more room, brace the frame with crosses, or use thicker timber.', false, t.name)
     // ---- The walls, when beams are built into them. Swinging shakes the mortar loose, so only the weight of stone above holds.
     else {
-      const most = Math.max(0, ...f.seats.map(s => s.hang.most)), y = Math.max(...f.seats.map(s => s.y)), up = Math.max(0.3, Math.min(t.top - y, 2.5)), block = up * up * t.wall * t.density * G * (y > t.opening.sill && y < t.opening.spring + t.opening.rise ? 0.6 : 1)
+      const most = Math.max(0, ...f.seats.map(s => s.hang.most)), y = Math.max(...f.seats.map(s => s.y)), up = Math.max(0.3, Math.min(t.top - y, 2.5)), block = up * up * t.wall * t.density * G * (1 - piercedAt(t, y) * 0.8)
       add('wall', 'Walls around the beam ends', most > 0 ? (0.6 * block) / ((WEAR * most) / 2) : 20, most > 0 ? `Each swing shoves the beam ends against the masonry with the force of ${push(most / 2)}, and nothing softens it.` : 'Bells that hang still press straight down on the walls.', 'Stand the frame free on a ledge, as Gothic carpenters did, or balance the bells.', true, t.name)
     }
     // ---- The tower
@@ -139,9 +142,9 @@ export function analyseBelfry(d: BelfryDesign, towers: Tower[]): BelfryAnalysis 
     add('sway', 'Sway of the tower', fast > 0 ? (1.5 * GENTLE) / fast : 20, fast <= 0 ? 'Bells that hang still do not move the tower.' : `The tower sways ${fast.toFixed(1)} mm a second at the bells. Old towers are thought safe from cracks up to ${GENTLE}.${step ? ` It sways ${own.hz.toFixed(1)} times a second by itself, and one beat of the bells falls almost in step with that.` : ''}`,
       step ? 'Change the size of the bells or how far they swing, so that they fall out of step.' : 'Shorten the swing, balance the bells, let half swing across the others, or choose lighter ones.', false, t.name)
     // ---- Rain blown at 20 m/s falls at about 1 in 3.
-    const s = (d.slope * Math.PI) / 180, deep = board(t), cover = d.gap < 0.02 ? 0 : (deep * Math.sin(s) + deep * Math.cos(s) * 0.33) / d.gap
-    if (t.opening.at.length) add('rain', 'Rain on the frame', d.gap < 0.02 ? 0.4 : 1.5 * Math.min(4, cover / 1.05), d.gap < 0.02 ? 'Nothing keeps driven rain off the oak, and wet oak rots at the joints.' : cover < 1.05 ? 'Driven rain passes between the boards and reaches the oak.' : 'Each board covers the gap below it, even when rain is blown hard.', d.gap < 0.02 ? 'Fit louvres.' : 'Set the boards closer, or steeper.', false, t.name)
+    const s = (d.slope * Math.PI) / 180, deep = d.board, cover = d.gap < 0.02 ? 0 : (deep * Math.sin(s) + deep * Math.cos(s) * 0.33) / d.gap
+    if (t.openings.length) add('rain', 'Rain on the frame', d.gap < 0.02 ? 0.4 : 1.5 * Math.min(4, cover / 1.05), d.gap < 0.02 ? 'Nothing keeps driven rain off the oak, and wet oak rots at the joints.' : cover < 1.05 ? 'Driven rain passes between the boards and reaches the oak.' : 'Each board covers the gap below it, even when rain is blown hard.', d.gap < 0.02 ? 'Fit louvres.' : 'Set the boards closer, or steeper.', false, t.name)
   }
   const worst = checks.reduce((a, c) => (c.safety < a.safety ? c : a), checks[0] ?? { part: 'fit', label: 'No tower', safety: 0, status: 'risk', why: 'There is no tower to hang bells in.', fix: 'Raise a tower.' })
-  return { checks, worst, safety: worst.safety, status: checks.some(c => c.status === 'fails') ? 'fails' : checks.some(c => c.status === 'risk') ? 'risk' : 'stands', loads, frames, sways, bronze: frames.reduce((s, f) => s + f.seats.reduce((a, q) => a + q.bell.mass, 0), 0), open: openness(d) }
+  return { checks, worst, safety: worst.safety, status: checks.some(c => c.status === 'fails') ? 'fails' : checks.some(c => c.status === 'risk') ? 'risk' : 'stands', loads, frames, sways, bronze: frames.reduce((s, f) => s + f.seats.reduce((a, q) => a + q.bell.mass, 0), 0), open: openness(d, towers[0]?.clear) }
 }

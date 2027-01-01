@@ -21,7 +21,7 @@
 .belfry svg .bronze { fill: #d6a84c; stroke: #0f1724; stroke-width: .5px; vector-effect: non-scaling-stroke; } .belfry svg .yoke { fill: #a87a48; stroke: #0f1724; stroke-width: .5px; vector-effect: non-scaling-stroke; }
 .belfry svg .axle { fill: #cdd8e6; } .belfry svg .clapper { stroke: #9fb0c4; stroke-linecap: round; }
 .belfry svg .arc { fill: none; stroke: #d6a84c; stroke-opacity: .5; stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-dasharray: 2 3; }
-.belfry svg .board { fill: none; stroke: #b3834f; stroke-width: 1.3px; vector-effect: non-scaling-stroke; } .belfry svg .board.lead { stroke: #a9b8ca; } .belfry .louvre .board, .belfry .glyph .board { vector-effect: none; }
+.belfry svg .board { fill: none; stroke: #b3834f; stroke-width: 1.3px; vector-effect: non-scaling-stroke; } .belfry svg .board.lead { stroke: #a9b8ca; } .belfry svg .board.slate { stroke: #66758c; } .belfry .louvre .board, .belfry .glyph .board { vector-effect: none; }
 .belfry svg .rain { fill: none; stroke: #6fa8dc; stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-dasharray: 7 4; } .belfry svg .rain.wet { stroke: var(--fails); }
 .belfry svg .ghost, .belfry svg .ghost * { fill: none; stroke: #e6ebf2; stroke-opacity: .55; stroke-width: 1px; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .belfry svg .torn { fill: #0f1724; }
@@ -51,3 +51,27 @@
 @media (prefers-reduced-motion: reduce) { .belfry .swings { animation: none; } }
 /* The verdict keeps clear of the wider panel. */
 .app:has(.belfry) .verdict { left: 240px; right: 424px; width: auto; max-width: none; translate: none; }
+
+/* The towers from the west, a tower from above, and a bell cut in half. */
+.belfry .view[data-tall='true'] .section { height: clamp(210px, 34vh, 320px); }
+.belfry .section .ashlar { fill: #5a6a82; stroke: #0f1724; } .belfry .section .leaden { fill: #7f8fa4; stroke: #0f1724; } .belfry .section .sky { fill: #0f1724; stroke: #5a6a82; }
+.belfry .section .edge { fill: none; stroke: #93a3b8; } .belfry .section .edge.bold { stroke: #c3cedc; stroke-width: 1.3px; }
+.belfry .section .rail { fill: #5a6a82; stroke: #93a3b8; } .belfry .section .rail.pierced, .belfry .section .rail.quatrefoils { fill-opacity: .45; } .belfry .section .rail.battlements { stroke-dasharray: 4 3; stroke-width: 2px; }
+.belfry .section .gilt { fill: none; stroke: #d6a84c; stroke-width: 1.3px; } .belfry .section .crockets { fill: none; stroke: #c3cedc; stroke-width: 2.4px; stroke-dasharray: 2 4; }
+.belfry .section :is(.ashlar, .leaden, .sky, .edge, .rail, .gilt, .crockets) { vector-effect: non-scaling-stroke; } .belfry .section :is(.ashlar, .leaden, .sky) { stroke-width: .7px; }
+.belfry .section.plan { height: auto; aspect-ratio: 1; touch-action: none; } .belfry .section.portrait { height: auto; aspect-ratio: 1; }
+.belfry .plan .timber { fill: none; stroke: #6d4c2b; } .belfry .plan .reach { fill: rgb(214 168 76 / .07); stroke: #d6a84c; stroke-opacity: .45; stroke-width: 1px; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.belfry .plan .bell { cursor: grab; } .belfry .plan .bell:active { cursor: grabbing; } .belfry .plan .away { opacity: .35; } .belfry .plan .chosen .bronze { stroke: #fff; stroke-width: 2px; } .belfry .plan .yokes { stroke: #a87a48; fill: none; } .belfry .plan .bell text { fill: #0f1724; font-weight: 700; pointer-events: none; }
+.belfry .portrait .rule { fill: none; stroke: #6f4f14; stroke-width: 1px; vector-effect: non-scaling-stroke; } .belfry .portrait .crown { fill: none; stroke: #d6a84c; stroke-width: 3px; vector-effect: non-scaling-stroke; } .belfry .section.portrait .cast { fill: #4a3308; text-anchor: start; font-weight: 600; } .belfry .portrait .faint { stroke: #e6ebf2; stroke-opacity: .4; stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.belfry .glyph .art { fill: none; stroke: #b9c6d6; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .belfry .glyph .art.lead { fill: #5d6d83; } .belfry .glyph .art.brown, .belfry .glyph .art.wood { stroke: #b3834f; } .belfry .glyph .art.gold { stroke: #d6a84c; }
+.belfry .glyph .slat { fill: #b3834f; } .belfry .glyph .hole { fill: #0f1724; }
+
+.belfry .steps, .belfry .hold, .belfry .which, .belfry .old, .belfry .ask > div { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .belfry .hold > span, .belfry .ask > span { color: var(--soft); }
+.belfry :is(.steps, .hold, .which, .ask) button[aria-pressed='true'] { background: rgb(214 168 76 / .14); }
+.belfry .option.plain { display: block; padding: 7px 10px; }
+.belfry .each { display: grid; gap: 10px; } .belfry .each > * { min-width: 0; }
+.belfry .which button { display: grid; justify-items: center; min-width: 42px; } .belfry .which small { color: var(--soft); font-size: 11px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.belfry .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .belfry .two > svg { border-radius: 8px; background: #0f1724; }
+.belfry .words { display: grid; gap: 4px; } .belfry .words span { color: var(--soft); } .belfry .words input { width: 100%; box-sizing: border-box; background: rgb(0 0 0 / .28); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font: inherit; }
+.belfry .ask { display: grid; gap: 4px; } .belfry .all { margin: 6px 0 0; font-size: 13px; }
+.belfry .each .exact { display: grid; gap: 6px; }
