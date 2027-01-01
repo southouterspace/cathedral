@@ -33,7 +33,7 @@ import { HALF, isLevel, pack, type LandDesign } from '../land/design'
 import { contours, profile } from '../land/lines'
 import { podium } from '../land/podium'
 import { Site, steepest, strike } from '../land/site'
-import { Terrain, Turf } from '../land/terrain'
+import { reachOf, Terrain, Turf } from '../land/terrain'
 import { press, ramp, type Hold } from '../land/tools'
 import { EYE, floorAt, indoors, step } from './ground'
 import { arrives, ascend, ascentOf, type Ascent } from '../heights/ascent'
@@ -153,7 +153,7 @@ export class Viewer {
     this.ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#8b8a6c', roughness: 1, transparent: true }))
     ;(this.ground.material as N).envNode = this.materials.heaven.mul(0.8)
     ;(this.ground.material as N).colorNode = meadow(this.turf.over)
-    ;(this.ground.material as N).opacityNode = smoothstep(390, 150, (TSL as N).positionWorld.xz.length())
+    ;(this.ground.material as N).opacityNode = this.turf.fade; (this.ground.material as N).outputNode = this.turf.seen
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
     this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps)
     this.plain.visible = false
@@ -198,7 +198,11 @@ export class Viewer {
   /** Asks for more frames. Large changes keep drawing for a while, because new materials arrive when they have compiled. */
   invalidate(n = 2) { this.dirty = Math.max(this.dirty, n); if (n > 2) this.busy = performance.now() + 2500 }
   private busy = 0
-  private move() { this.pace.moved = performance.now(); this.invalidate() }
+  private move() {
+    // A hill may stand where the eye would go.
+    const s = this.bay?.site; if (s && s.land.form === 'real' && this.view !== 'walk' && !this.square) { const c = this.persp.position; if (Math.hypot(c.x, c.z) > 60) c.y = Math.max(c.y, s.height(c.x, c.z) + 2.5) }
+    this.pace.moved = performance.now(); this.invalidate()
+  }
 
   // ---- Building ----------------------------------------------------------------------------------
   /** True once the stone has its texture. */
@@ -312,10 +316,19 @@ export class Viewer {
   /** Works out the ground for the church that stands now. */
   private survey() {
     const s = this.bay!, l = s.scope === 'church' ? this.lie : null
-    if (!l) { s.site = undefined; if (this.terrain) { this.terrain.dispose(); this.terrain = undefined; this.dug = '?'; this.dig(s) } this.ground.position.y = -0.04; this.ground.castShadow = false; return }
+    if (!l) { s.site = undefined; if (this.terrain) { this.terrain.dispose(); this.terrain = undefined; this.dug = '?'; this.dig(s) } this.ground.position.y = -0.04; this.ground.castShadow = false; this.roam(); return }
     const kept = this.terrain && (this.stroke || this.sent === l.moved) ? this.terrain.site.moved : undefined, site = s.site = new Site(l, s.plan, this.design.soil, kept); if (!this.stroke) this.sent = undefined
     if (this.terrain?.fits(site)) { this.terrain.site = site; this.terrain.draw() } else { this.terrain?.dispose(); this.terrain = new Terrain(site) }
-    this.ground.geometry = this.terrain.geometry; this.ground.position.y = 0; this.ground.castShadow = true; this.turf.set(this.design.soil, steepest(this.design.soil))
+    this.ground.geometry = this.terrain.geometry; this.ground.position.y = 0; this.ground.castShadow = true; this.roam()
+    // Real hillsides keep their grass where a fresh bank of the same earth would not.
+    this.turf.set(this.design.soil, Math.max(steepest(this.design.soil), l.form === 'real' ? 1.1 : 0))
+  }
+  /** How far the camera may stand off and how far it sees, for the size of this church alone. */
+  private room = [420, 900]
+  /** Sets how far the eye and the camera may go: further where there is a country to look at. */
+  private roam() {
+    const far = this.terrain ? reachOf(this.terrain.site) : 400, wide = far > 500, sight = Math.max(this.room[1], wide ? far * 2.6 : 0); this.turf.reach(far); if (this.orbit) this.orbit.maxDistance = Math.max(this.room[0], wide ? 2400 : 0)
+    if (this.persp.far !== sight) { this.persp.far = sight; this.persp.updateProjectionMatrix() }
   }
   /** After the ground has moved, the shadows, the drawings and the walker follow. */
   private settleGround() {
@@ -609,7 +622,7 @@ export class Viewer {
     G.sun.value.copy(lunar ? MOON : dir); if (lunar) G.sunColor.value.copy(moon); else G.sunColor.value.copy(L.sun).multiplyScalar(9 * L.power); G.sky.value = L.level
     this.sun.visible = !lunar || moon.b > 0.001
     const old = this.scene.background as THREE.Texture | null, tex = skyTexture(dir)
-    this.scene.background = tex; this.materials.heaven.value = tex; this.heaven ??= new Heaven(tex); this.heaven.set(dir, tex)
+    this.turf.sky = L.horizon.clone().multiplyScalar(L.level); this.scene.background = tex; this.materials.heaven.value = tex; this.heaven ??= new Heaven(tex); this.heaven.set(dir, tex)
     if (old) setTimeout(() => old.dispose(), 1000)
     this.castSun(); this.relight(120); this.mood(); this.invalidate(4)
   }
@@ -764,7 +777,7 @@ export class Viewer {
     const roof = g.wallTop + g.roofRise, w = church ? max[0] : g.outer + g.bd, long = (max[2] - min[2]) / 2, mid = (max[2] + min[2]) / 2
     if (!this.square) {
       const h = roof
-      if (church) { const tall = Math.max(0, max[1] / (2 * long) - 0.62), R = Math.hypot(long, w, max[1] / 2) * (1 + tall * 0.3), to = new THREE.Vector3(0.78, 0.36, 1).normalize().multiplyScalar(R / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 0.8); this.orbit.maxDistance = Math.max(420, to.length() * 1.5); this.persp.far = Math.max(900, to.length() * 3); this.persp.updateProjectionMatrix(); this.orbit.target.set(0, max[1] * (0.34 + Math.min(0.12, tall * 0.2)), mid); this.persp.position.copy(this.orbit.target).add(to) }
+      if (church) { const tall = Math.max(0, max[1] / (2 * long) - 0.62), R = Math.hypot(long, w, max[1] / 2) * (1 + tall * 0.3), to = new THREE.Vector3(0.78, 0.36, 1).normalize().multiplyScalar(R / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 0.8); this.room = [Math.max(420, to.length() * 1.5), Math.max(900, to.length() * 3)]; this.roam(); this.orbit.target.set(0, max[1] * (0.34 + Math.min(0.12, tall * 0.2)), mid); this.persp.position.copy(this.orbit.target).add(to) }
       else { this.orbit.target.set(0, h * 0.46, 0); this.persp.position.set(w * 1.3 + this.bays * 1.5, h * 0.62, (this.bays * g.L) / 2 + h * 1.55) }
       this.orbit.update(); return
     }

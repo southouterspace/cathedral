@@ -4,6 +4,7 @@ import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
 import { Hand, latest } from '../work/client'
 import { isLevel, LAND_DEFAULT, SPAN, type Form, type LandDesign } from './design'
+import { RealPlace } from './RealPlace'
 import type { Ledger } from './ledger'
 import { STANDS } from './site'
 import { FORCE, SIZE, type Hold, type Tool } from './tools'
@@ -16,6 +17,7 @@ const LIES: [Form, string, string][] = [
   ['bank', 'Edge', 'Level ground that drops away on one side, as at Bourges, where the choir was carried out past the old Roman wall and the ground there falls about six metres.'],
   ['spur', 'Spur', 'A tongue of high ground that falls on three sides.'],
   ['hill', 'Hill', 'High ground that falls all round.'],
+  ['real', 'Real place', 'Ground measured at a real place, out to the horizon.'],
 ]
 const WINDS = [['north', '↑'], ['north-east', '↗'], ['east', '→'], ['south-east', '↘'], ['south', '↓'], ['south-west', '↙'], ['west', '←'], ['north-west', '↖']]
 const TOOLS: [Tool, string, string][] = [
@@ -32,8 +34,8 @@ const ICONS: Record<Tool, string> = { raise: 'M2 15h3c2 0 3-8 5-8s3 8 5 8h3M10 5
 
 type Sizes = Pick<LandDesign, 'height' | 'from' | 'run' | 'rolling' | 'floor' | 'apron'>
 const size = (key: keyof Sizes, label: string) => ({ key, label, kind: 'number', range: SPAN[key] })
-const FALL = size('height', 'Height of the fall'), PART = [size('from', 'Where it begins'), size('run', 'Length of the fall')], ALWAYS = [size('rolling', 'Rolling ground'), size('floor', 'Church floor'), size('apron', 'Clear ground')]
-const lie = (form: Form) => ({ id: 'land', name: 'Lie of the land', controls: [...(form === 'level' ? [] : [FALL]), ...(form === 'bank' || form === 'spur' || form === 'hill' ? PART : []), ...ALWAYS] })
+const FALL = size('height', 'Height of the fall'), PART = [size('from', 'Where it begins'), size('run', 'Length of the fall')], ROLLING = size('rolling', 'Rolling ground'), ALWAYS = [size('floor', 'Church floor'), size('apron', 'Clear ground')]
+const lie = (form: Form) => ({ id: 'land', name: 'Lie of the land', controls: [...(form === 'level' || form === 'real' ? [] : [FALL]), ...(form === 'bank' || form === 'spur' || form === 'hill' ? PART : []), ...(form === 'real' ? [] : [ROLLING]), ...ALWAYS] })
 const BRUSH = { id: 'brush', name: 'The tool', controls: [{ key: 'size', label: 'Width', kind: 'number', range: SIZE }, { key: 'force', label: 'Strength', kind: 'number', range: FORCE }] }
 const EDGES = [{ value: 'walls', label: 'Stone walls' }, { value: 'earth', label: 'Banked earth' }] as const
 const SCALE = 'In metres. The church floor is counted from the ground at the crossing, and the clear ground is kept level all round the walls.'
@@ -61,7 +63,7 @@ export interface LandPanelProps {
 }
 /** The ground the church stands on: how it lies, the tools that shape it, and what it asks of the builders. */
 export function LandPanel({ value, design, hold, using, brushes, onChange, onHold, onUse, undo, redo, revision, onSoil }: LandPanelProps) {
-  const [ledger, setLedger] = useState<Ledger | null>(null), [busy, setBusy] = useState(false), hand = useRef<Hand | null>(null), ask = useRef<((a: { l: LandDesign; d: BayDesign }) => void) | null>(null), now = useRef(value), [reset, setReset] = useState(0), level = isLevel(value)
+  const [ledger, setLedger] = useState<Ledger | null>(null), [busy, setBusy] = useState(false), hand = useRef<Hand | null>(null), ask = useRef<((a: { l: LandDesign; d: BayDesign }) => void) | null>(null), now = useRef(value), [reset, setReset] = useState(0), [seeking, setSeeking] = useState(false), level = isLevel(value)
   useEffect(() => { now.current = value }, [value])
   useEffect(() => { const h = new Hand(); hand.current = h; ask.current = latest((a: { l: LandDesign; d: BayDesign }) => h.run('reckon', a.d, a.l), setLedger); return () => h.end() }, [])
   useEffect(() => { ask.current?.({ l: value, d: design }) }, [value, design])
@@ -71,8 +73,9 @@ export function LandPanel({ value, design, hold, using, brushes, onChange, onHol
   return <Panel name="land" title="Shape of the land" about={`The ground the church stands on. Choose how it lies, then shape it by hand.${quiet ? ` ${LIMITS}` : ''}`}
     tools={<><IconButton icon="undo" label="Undo" onClick={undo} disabled={!undo} /><IconButton icon="redo" label="Redo" onClick={redo} disabled={!redo} /></>}
     meaning={<>{!quiet && <h3>What it has meant</h3>}{symbolsOf('site').map(s => <Reading key={s.title} s={s} />)}</>}>
-    <Row label="How it lies" hint={LIES.find(l => l[0] === value.form)![2]}><Segmented label="How the land lies" value={value.form} options={LIES.map(([value, label]) => ({ value, label }))} onChange={form => onChange({ form })} /></Row>
-    {value.form !== 'level' && value.form !== 'hill' && <Row label={`It falls to the ${WINDS[at][0]}`}>
+    <Row label="How it lies" hint={LIES.find(l => l[0] === value.form)![2]}><Chips label="How the land lies" value={value.form} options={LIES.map(([value, label]) => ({ value, label }))} onChange={form => { if (form === 'real' && !value.real) setSeeking(true); else onChange({ form }) }} /></Row>
+    <RealPlace value={value.form === 'real' ? value.real : undefined} open={seeking} onOpen={setSeeking} onChange={(real, what) => { onChange({ real, form: 'real', ...(what ? {} : { moved: '', floor: 0 }) }, what); if (!what) setReset(r => r + 1) }} />
+    {value.form !== 'level' && value.form !== 'hill' && value.form !== 'real' && <Row label={`It falls to the ${WINDS[at][0]}`}>
       <Chips even label="Which way it falls" value={String(at)} options={WINDS.map(([title, label], i) => ({ value: String(i), label, title }))} onChange={i => onChange({ toward: Number(i) * 45 })} /></Row>}
 
     <div className="k-row"><span className="k-label">Shape it by hand{quiet && <Hint about="the tools">Take up a tool, then press on the ground. Lines show each metre of height, and heavier ones every five.</Hint>}</span>
@@ -87,7 +90,7 @@ export function LandPanel({ value, design, hold, using, brushes, onChange, onHol
 
     <Row label="Where the ground falls away" hint={value.edge === 'walls' ? 'The church stands on a stone platform that goes down to the ground.' : 'Earth is heaped up to the floor, and its banks run out into the land.'}><Segmented label="Where the ground falls away" value={value.edge} options={EDGES} onChange={edge => onChange({ edge })} /></Row>
     {!level && <div className="row2"><Button disabled={busy} title="Finds the floor height at which the earth dug away fills the hollows" onClick={() => void work(async h => ({ floor: await h.run('evenFloor', design, value) }))}>{quiet ? 'Balance the earth' : 'Balance digging and filling'}</Button>
-      <Button disabled={busy} onClick={() => void work(async h => ({ moved: await h.run('settleLand', design, value) }))}>Let it all slide</Button></div>}
+      {value.form !== 'real' && <Button disabled={busy} onClick={() => void work(async h => ({ moved: await h.run('settleLand', design, value) }))}>Let it all slide</Button>}</div>}
     {ledger && !level && <Facts l={ledger} land={value} />}
     <div className="soil"><span>{quiet ? `Steepest cut in ${SOILS[soil]}, ${STANDS[soil]}°` : `A cut in ${SOILS[soil]} stands at up to about ${STANDS[soil]}°.`}</span><Button onClick={onSoil}>{quiet ? 'Soil' : 'Change the soil'}</Button></div>
     {value.moved && <Button onClick={() => onChange({ moved: '' })}>Clear what was shaped by hand</Button>}

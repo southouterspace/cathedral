@@ -4,3 +4,18 @@
 /* Two sets of sliders share one root here, and each would bring DialKit's own bar. */
 .land .dialkit-folder-header { display: none; }
 .land .soil { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--soft); }
+.land .real { display: grid; gap: 8px; margin-bottom: 12px; }
+.credit { margin: 0; font-size: 10.5px; line-height: 1.4; opacity: 0.65; }
+.credit a { color: inherit; }
+[data-slot='dialog-content']:has(.places) { margin: auto; width: min(684px, 92vw); box-sizing: border-box; }
+.places { display: grid; gap: 10px; }
+.places .seek { display: flex; flex-direction: row; gap: 6px; flex-wrap: wrap; }
+.places .seek input:not([type='file']) { flex: 1 1 200px; }
+.places .found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow: auto; }
+.places .found button { width: 100%; text-align: left; justify-content: flex-start; font-size: 12px; }
+.places .map { position: relative; }
+.places canvas { display: block; width: 100%; aspect-ratio: 640 / 380; border-radius: 10px; cursor: crosshair; touch-action: none; }
+.places .near { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; }
+.places .near button { width: 30px; height: 30px; padding: 0; background: #111a27; }
+.places .foot { display: flex; align-items: center; gap: 8px; }
+.places .foot span { flex: 1; font-size: 12.5px; }

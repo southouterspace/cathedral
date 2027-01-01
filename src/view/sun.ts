@@ -5,7 +5,7 @@ export const PLACES = [
   { id: 'florence', name: 'Florence', lat: 43.77 }, { id: 'rome', name: 'Rome', lat: 41.9 },
 ] as const
 export type PlaceId = (typeof PLACES)[number]['id']
-export interface SkyTime { place: PlaceId; month: number; day: number; hour: number }
+export interface SkyTime { place: PlaceId; month: number; day: number; hour: number; /** A real site has its own latitude, and the church may be turned away from due east: where its altar points, in degrees from north. */ lat?: number; turn?: number }
 
 const rad = Math.PI / 180
 const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
@@ -15,7 +15,7 @@ const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
  * The church is oriented: x is south, z is west, so the altar lies towards -z.
  */
 export function sunDirection(t: SkyTime) {
-  const lat = PLACES.find(p => p.id === t.place)!.lat * rad
+  const lat = (t.lat ?? PLACES.find(p => p.id === t.place)!.lat) * rad
   const n = DAYS[t.month - 1] + t.day, g = ((2 * Math.PI) / 365) * (n - 1)
   // Spencer's series for the declination.
   const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g)
@@ -23,7 +23,7 @@ export function sunDirection(t: SkyTime) {
   const up = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h)
   const south = Math.sin(lat) * Math.cos(dec) * Math.cos(h) - Math.cos(lat) * Math.sin(dec)
   const west = Math.cos(dec) * Math.sin(h)
-  return new THREE.Vector3(south, up, west).normalize()
+  const a = ((t.turn ?? 90) - 90) * rad; return new THREE.Vector3(south * Math.cos(a) + west * Math.sin(a), up, west * Math.cos(a) - south * Math.sin(a)).normalize()
 }
 
 /** 0 by day, 1 once it is dark. */

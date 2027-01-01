@@ -1,5 +1,7 @@
-/** Lie of the land before anyone digs: open and level, tilted one way, falling at an edge, falling on three sides, or all round. */
-export type Form = 'level' | 'slope' | 'bank' | 'spur' | 'hill'
+import { readReal, type Real } from './real'
+
+/** Lie of the land before anyone digs: open and level, tilted one way, falling at an edge, falling on three sides, or all round, or as it was measured at a real place. */
+export type Form = 'level' | 'slope' | 'bank' | 'spur' | 'hill' | 'real'
 /** How the church meets lower ground: on stone walls that go down to it, or on earth heaped up to the floor. */
 export type Edge = 'walls' | 'earth'
 /** The site, kept beside the design as the chapels are. Lengths are metres, and the floor of the church is always at 0. */
@@ -21,10 +23,12 @@ export interface LandDesign {
   apron: number
   /** What was raised and dug by hand, packed by `pack`. */
   moved: string
+  /** Ground measured at a real place, used when the form is `real`. */
+  real?: Real
 }
 export const LAND_DEFAULT: LandDesign = { form: 'level', height: 8, toward: 90, from: 30, run: 45, rolling: 0, floor: 0, edge: 'walls', apron: 4, moved: '' }
 export const SPAN = { height: [1, 30, 0.5], from: [-60, 120, 1], run: [10, 150, 1], rolling: [0, 4, 0.1], floor: [-12, 12, 0.1], apron: [2, 20, 0.5] } as const
-export const FORMS: Form[] = ['level', 'slope', 'bank', 'spur', 'hill']
+export const FORMS: Form[] = ['level', 'slope', 'bank', 'spur', 'hill', 'real']
 /** True where there is nothing to shape, and the old level meadow will do. */
 export const isLevel = (l: LandDesign) => l.form === 'level' && !l.rolling && !l.floor && !l.moved
 
@@ -65,5 +69,6 @@ export function readLand(x: unknown): LandDesign {
   if (typeof src.toward === 'number' && Number.isFinite(src.toward)) out.toward = ((src.toward % 360) + 360) % 360
   out.form = FORMS.find(f => f === src.form) ?? 'level'; if (src.edge === 'earth') out.edge = 'earth'
   if (typeof src.moved === 'string' && src.moved.length < 250000 && unpack(src.moved)) out.moved = src.moved
+  const real = readReal(src.real); if (real) out.real = real; else if (out.form === 'real') out.form = 'level'
   return out
 }

@@ -18,7 +18,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | Flag | Turns on |
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
-| `land` | The shape of the ground under the church, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
+| `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 

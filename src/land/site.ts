@@ -1,6 +1,7 @@
 import type { Soil } from '../model/params'
 import type { Plan } from '../model/plan'
 import { CELL, HALF, SIDE, unpack, type LandDesign } from './design'
+import { heightOf, unpackHeights, WIDE } from './real'
 
 export type P2 = [number, number]
 /**
@@ -54,9 +55,10 @@ export class Site {
   readonly bank: number
   flights: Flight[] = []
   private way: P2
+  private real: Float32Array[] | null
   private reach: [number, number, number, number]
   constructor(readonly land: LandDesign, readonly plan: Plan, readonly soil: Soil, moved?: Float32Array) {
-    this.moved = moved ?? unpack(land.moved) ?? new Float32Array(SIDE * SIDE); this.outline = outlineOf(plan); this.bank = bankOf(soil)
+    this.moved = moved ?? unpack(land.moved) ?? new Float32Array(SIDE * SIDE); this.outline = outlineOf(plan); this.bank = bankOf(soil); this.real = land.form === 'real' && land.real ? unpackHeights(land.real.heights) : null
     // North is -x and east is -z.
     const a = land.toward * rad; this.way = [-Math.cos(a), -Math.sin(a)]
     const xs = this.outline.map(p => p[0]), zs = this.outline.map(p => p[1]); this.reach = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
@@ -64,6 +66,7 @@ export class Site {
   }
   /** The land as it was found, before any hand work, against the floor of the church. */
   found(x: number, z: number) {
+    if (this.real) return heightOf(this.real, x, z) - this.land.floor
     const l = this.land, u = x * this.way[0] + z * this.way[1]; let h = 0
     if (l.form === 'slope') h = -l.height * 1.5 * Math.tanh(u / 150)
     else if (l.form !== 'level') {
@@ -79,6 +82,8 @@ export class Site {
     const i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, m = this.moved, row = (k: number) => { const o = (j + k) * SIDE + i; return cubic(m[o - 1], m[o], m[o + 1], m[o + 2], u) }
     return cubic(row(-1), row(0), row(1), row(2), v)
   }
+  /** How far out the land can be walked. */
+  get ends() { return this.real ? WIDE - 300 : HALF }
   natural(x: number, z: number) { return this.found(x, z) + this.hand(x, z) }
   /** How far a spot lies outside the edge of the platform; less than 0 upon it. */
   off(x: number, z: number) {
@@ -92,7 +97,8 @@ export class Site {
   }
   /** Holds the land to what the church needs: dug back in a bank where it is too high, heaped up where the church stands on earth. */
   hold(land: number, off: number) {
-    const past = Math.max(0, off - this.land.apron) * this.bank, top = -KERB + past
+    // A real hill beyond the builders' reach is left as it is.
+    const out = Math.max(0, off - this.land.apron), past = out * this.bank + (this.real ? Math.max(0, out - 40) ** 2 * 0.05 : 0), top = -KERB + past
     return Math.max(this.land.edge === 'earth' ? -KERB - past : -Infinity, Math.min(top, land))
   }
   /** The ground as it lies when the work is done, without its steps. Under the platform it is what the platform hides. */
@@ -112,7 +118,7 @@ export class Site {
   /** Whether someone may go this way: not over an edge, not up a cliff, and not into the foot of the platform. */
   passable(x0: number, z0: number, x1: number, z1: number) {
     const o0 = this.far(x0, z0), o1 = this.far(x1, z1); if (o0 <= -1 && o1 <= -1) return true
-    if (Math.hypot(x1, z1) > HALF - 5) return Math.hypot(x1, z1) < Math.hypot(x0, z0)
+    if (Math.hypot(x1, z1) > this.ends - 5) return Math.hypot(x1, z1) < Math.hypot(x0, z0)
     const h = this.height(x0, z0), long = Math.hypot(x1 - x0, z1 - z0) || 1, k = 0.5 / long, next = this.height(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k)
     return Math.abs(next - h) < 0.5 * 1.2 + 0.18 && Math.abs(this.height(x1, z1) - h) < 0.34 && (o1 <= 0 || h > -0.6 || o1 > (h < -3 ? 1.05 : 0.25) - h * BATTER || o1 > o0 || this.tread(x1, z1) > -Infinity)
   }

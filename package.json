@@ -12,6 +12,7 @@
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.26",
     "dialkit": "3.0.2",
+    "geotiff": "^3.0.5",
     "oidn-webgpu": "0.7.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
