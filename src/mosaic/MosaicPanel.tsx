@@ -51,10 +51,10 @@ export function MosaicPanel({ surfaces, value, onChange, onPoint, at }: MosaicPa
 
   const own = value.find(p => p.surface === target.id), group = surfaces.find(s => s.id === target.id)?.group, shared = own ? undefined : value.find(p => p.surface === group)
   const now = own ?? shared, design = now && designById(now.design)
-  const open = shelf ?? design?.shelf ?? (target.kind === 'floor' ? 'floors' : 'patterns')
+  const open = shelf ?? design?.shelf ?? (target.kind === 'floor' ? 'floors' : 'works')
   const put = (p: Placement) => onChange([...value.filter(v => v.surface !== target.id), p])
   const fits = (d: Design) => Number(!d.suits.includes(target.kind)), shown = DESIGNS.filter(d => d.shelf === open).sort((a, b) => fits(a) - fits(b))
-  const remove = () => onChange(value.filter(v => v.surface !== target.id)), reading = design && <><Quote title={design.name} text={design.text} quote={design.quote} source={design.source} /><p className="after">After: {design.after}.</p><p className="note">{design.note}</p></>
+  const remove = () => onChange(value.filter(v => v.surface !== target.id)), reading = design && <><Quote title={design.name} text={design.text} quote={design.quote} source={design.source} /><p className="after">After: {design.after}.{design.credit && ` Made ${design.credit.startsWith('from') ? '' : 'from a photograph by '}${design.credit}.`}</p><p className="note">{design.note}</p></>
   return (
     <Panel name="mosaic" title="Mosaic" about="Choose a surface, then a mosaic. Each stone is laid by itself and leans its own way, so gold wakes as you walk past.">
       <Row label="Surface"><Pick label="Surface" value={target.id} options={list.map(t => ({ value: t.id, label: t.name, note: `${t.note}${value.some(p => p.surface === t.id) ? ', has mosaic' : ''}` }))} onChange={v => { setPicked(v); setShelf(null) }} /></Row>
