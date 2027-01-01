@@ -1,6 +1,7 @@
 import { readOwn, writeOwn } from '../model/own'
 import type { BayDesign } from '../model/params'
 import { clamp } from '../model/store'
+import { COLUMNS } from '../chapels/design'
 import { analyse, type Analysis, type PartId } from './analyse'
 
 /** Every part is brought a little past the line between "at risk" and "stands". */
@@ -50,6 +51,13 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
     // Ornament holds nothing up. Where no core does the work either, the flyers must.
     if (design.flyerCore === 'ornament' && design.pierCore === 'solid' && status('wall') !== 'stands') take({ ...design, flyerCore: 'concrete' })
     if (!Math.round(design.flyerTiers) && design.pierCore === 'solid' && status('wall') !== 'stands') take({ ...design, flyerTiers: 2 })
+  }
+  // A crypt has thicknesses of its own: of its columns, and of the earth left under the footings beside it.
+  if (left > 0 && design.chapels) {
+    const weak = (p: PartId) => (analysis.checks.find(c => c.part === p)?.safety ?? 9) < TARGET, turn = (p: Partial<NonNullable<BayDesign['chapels']>>) => take({ ...design, chapels: { ...design.chapels!, ...p } })
+    if (weak('footing')) turn({ footings: 'deep' })
+    while (weak('crypt') && design.chapels.crypt === 'hall' && design.chapels.column < COLUMNS.most - 1e-6) { const was = design, before = left; turn({ column: Math.min(COLUMNS.most, Number((design.chapels.column + COLUMNS.step).toFixed(2))) }); if (left >= before) { take(was); break } }
+    while (weak('niche') && design.chapels.statues === 'cut' && design.chapels.depth > 0.25) turn({ depth: Math.max(0.25, Number((design.chapels.depth - 0.05).toFixed(2))) })
   }
   const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
   for (let turn = 0; turn < 26 && left > 0; turn++) {

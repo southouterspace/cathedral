@@ -16,7 +16,7 @@ import { BelfryPanel } from '../belfry/BelfryPanel'
 import { ORGAN_DEFAULT, type OrganDesign } from '../organ/design'
 import { layoutOrgan, settle as fitOrgan } from '../organ/layout'
 import { flag } from '../flags'
-import { CHAPELS_DEFAULT } from '../chapels/design'
+import { CHAPELS_DEFAULT, type ChapelsDesign } from '../chapels/design'
 import { ChapelsPanel } from '../chapels/ChapelsPanel'
 import { HEIGHTS_DEFAULT } from '../heights/design'
 import { HeightsPanel } from '../heights/HeightsPanel'
@@ -53,8 +53,10 @@ const FACES: Partial<Record<View, { id: Face; name: string }[]>> = {
   elevation: [{ id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }, { id: 'nave', name: 'Nave wall, inside' }],
   wire: [{ id: 'free', name: 'In the round' }, { id: 'front', name: 'Front' }, { id: 'side', name: 'Side' }],
 }
-const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground', crossing: 'crossing', fleche: 'crossing', tower: 'towers', spire: 'towers' }
+const CHECK_SECTION: Record<PartId, Section> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'arcade', ground: 'ground', crossing: 'crossing', fleche: 'crossing', tower: 'towers', spire: 'towers', crypt: 'chapels', footing: 'chapels', niche: 'chapels' }
 const WORD = { stands: 'Stands', risk: 'At risk', fails: 'Fails' } as const
+/** What was mended in a crypt or a niche, in words. */
+const mendedChapels = (a: ChapelsDesign, b: ChapelsDesign) => [a.footings !== b.footings && 'Footings beside the crypt: taken down to its floor', a.column !== b.column && `Columns of the crypt: ${Math.round(a.column * 100)} to ${Math.round(b.column * 100)} cm`, a.depth !== b.depth && `Niches: depth ${a.depth.toFixed(2)} to ${b.depth.toFixed(2)} m`].filter(Boolean).join('. ')
 const margin = (s: number) => (s > 9.9 ? 'over 10' : s.toFixed(1))
 
 /** Letting go of the figure keeps the height it gave, so that nothing jumps. */
@@ -78,7 +80,7 @@ export default function App() {
   const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
   const [view, setView] = useState<View>('model')
   const [faces, setFaces] = useState<Partial<Record<View, Face>>>({ elevation: 'front', wire: 'free' })
-  const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean } | null>(null)
+  const [mended, setMended] = useState<{ before: BayDesign; after: BayDesign; text: string; sound: boolean; chapels?: [before: ChapelsDesign, after: ChapelsDesign] } | null>(null)
   const [mending, setMending] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis>(() => (flag('church') ? analyseChurch : analyse)(saved.design))
   const [shown, setShown] = useState({ drawn: { forces: true, geometry: true, within: true }, solid: { forces: !flag('church'), geometry: !flag('church'), within: true } })
@@ -104,7 +106,7 @@ export default function App() {
   const change = useCallback((p: Partial<BayDesign>) => { setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null) }, [])
   useEffect(() => {
     const v = new Viewer(host.current!); let gone = false
-    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : p === 'chapel' && flag('chapels') ? 'chapels' : sectionOf[p])) } }
+    v.onPick = (p, place, set) => { const o = ownOf(set, place); setPart(o); if (!o) setSingle(false); if (p) { setSection(s => (s === 'carving' && o ? s : p === 'stair' && !flag('heights') ? 'towers' : (p === 'chapel' || p === 'crypt') && flag('chapels') ? 'chapels' : sectionOf[p])) } }
     v.onSaint = id => { setSaint(id); setSection('saints') }
     v.onSurface = setSurface; v.onTrouble = setNotice
     v.onGuide = setGuide; v.onShape = (p, done) => { change(p); if (done) setRevision(r => r + 1) }
@@ -130,7 +132,7 @@ export default function App() {
   const bellsound = useSound(section === 'belfry') as BellSound | null, organsound = useSound(section === 'organ' && view !== 'walk')
   const statics = useRef<((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => void) | null>(null), mason = useRef<Hand | null>(null)
   useEffect(() => { const h = new Hand(); mason.current = h; statics.current = latest((a: { d: BayDesign; scope: Scope; belfry: BelfryDesign | null }) => h.run('forces', a.d, a.scope, a.belfry), setAnalysis); return () => h.end() }, [])
-  useEffect(() => { statics.current?.({ d: design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging])
+  useEffect(() => { statics.current?.({ d: fitted ? { ...design, chapels } : design, scope, belfry: flag('belfry') ? JSON.parse(hanging) as BelfryDesign : null }) }, [design, scope, hanging, fitted, chapels])
   useEffect(() => { const t = setTimeout(() => save({ design, versions, ...extras }), 300); return () => clearTimeout(t) }, [design, versions, extras])
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
@@ -154,7 +156,7 @@ export default function App() {
   const bent = (['figureLow', 'figureMid', 'figureHigh'] as const).some(k => Math.abs(design[k] - DEFAULT[k]) > 1e-3)
   const straighten = () => replace((['figureMid', 'figureLow', 'figureHigh'] as const).reduce<BayDesign>((d, k) => ({ ...d, ...moveKnot(d, k, DEFAULT[k]) }), design))
 
-  const latestDesign = useRef(design); useEffect(() => { latestDesign.current = design }, [design])
+  const latestDesign = useRef(design), latestChapels = useRef(chapels); useEffect(() => { latestDesign.current = design; latestChapels.current = chapels }, [design, chapels])
 
   /** The control under the pointer or the keyboard is pointed out in the building. */
   const hinted = useRef('')
@@ -173,7 +175,9 @@ export default function App() {
   const def = useMemo(() => { const s = sectionFor(section, design); return one ? aloneDef(s, one) : s }, [section, design, one]), dims = useMemo(() => derive(design), [design])
   const preset = PRESETS.find(p => JSON.stringify(p.design) === JSON.stringify(design))
 
-  const judge = useCallback((d: BayDesign) => (scope === 'church' ? analyseChurch(d, bellsIn(d, flag('belfry') ? belfry : null)) : analyse(d)), [scope, belfry])
+  // The chapels are kept beside the design, and join it to be weighed.
+  const laden = useCallback((d: BayDesign, c: Extras['chapels'] = chapels): BayDesign => (fitted && scope === 'church' ? { ...d, chapels: d.chapels ?? c } : d), [fitted, scope, chapels])
+  const judge = useCallback((bare: BayDesign, its?: Extras['chapels']) => { const d = laden(bare, its); return scope === 'church' ? analyseChurch(d, bellsIn(d, flag('belfry') ? belfry : null)) : analyse(d) }, [scope, belfry, laden])
   const test = () => {
     const now = judge(design); setAnalysis(now)
     const fell = now.status === 'fails'
@@ -183,15 +187,16 @@ export default function App() {
   /** Makes the whole building sound with the least change, and says what was done. */
   const mend = async () => {
     if (!mason.current || mending) return
-    const before = design; setMending(true)
+    const before = design, held = chapels; setMending(true)
     try {
-      const r: Repair = await mason.current.run('repair', before, scope, flag('belfry') ? belfry : null)
-      if (latestDesign.current !== before) return
-      const text = r.changed.map(k => { if (k === 'own') return 'A part that was weaker than its neighbours is like them again'; const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; const say = (v: unknown) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label.toLowerCase() : v); return `${c.part}: ${c.label.toLowerCase()} ${say(before[k])} to ${say(r.design[k])}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
-      viewer.current?.reset(); replace(r.design); setMended({ before, after: r.design, text, sound: r.sound })
+      const r: Repair = await mason.current.run('repair', laden(before), scope, flag('belfry') ? belfry : null)
+      if (latestDesign.current !== before || latestChapels.current !== held) return
+      const { chapels: dug, ...after } = r.design
+      const text = r.changed.map(k => { if (k === 'chapels') return mendedChapels(held, dug!); if (k === 'own') return 'A part that was weaker than its neighbours is like them again'; const c = SECTIONS.flatMap(s => s.controls.map(c => ({ ...c, part: s.name }))).find(c => c.key === k)!; const say = (v: unknown) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label.toLowerCase() : v); return `${c.part}: ${c.label.toLowerCase()} ${say(before[k])} to ${say(r.design[k])}${c.kind === 'length' ? ' pieds' : ''}` }).join('. ')
+      viewer.current?.reset(); replace(after); if (dug && r.changed.includes('chapels')) setChapels(dug); setMended({ before, after, text, sound: r.sound, ...(dug ? { chapels: [held, dug] as [ChapelsDesign, ChapelsDesign] } : {}) })
     } catch (e) { console.error(e); setNotice('The fix could not be worked out.') } finally { setMending(false) }
   }
-  const mendedNow = mended && JSON.stringify(mended.after) === JSON.stringify(design) ? mended : null
+  const mendedNow = mended && JSON.stringify(mended.after) === JSON.stringify(design) && (!mended.chapels || JSON.stringify(mended.chapels[1]) === JSON.stringify(chapels)) ? mended : null
   const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
@@ -260,7 +265,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
-        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} onChange={setChapels} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
+        {section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} checks={scope === 'church' ? analysis.checks.filter(c => CHECK_SECTION[c.part] === 'chapels') : []} onChange={f => { setChapels(f); setVerdict(null) }} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'belfry' ? <BelfryPanel value={belfry} towers={towers} onChange={setBelfry} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<div className="lead"><h2>Organ</h2><p>Fetching the organ.</p></div>}><OrganPanel value={organ} church={design} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<div className="lead"><h2>Mosaic</h2><p>Fetching the mosaics.</p></div>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <>
         <div className="lead"><h2>{def.name}</h2><p>{def.note}</p></div>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         <Models section={section} design={shaped} now={analysis} judge={p => judge(one ? { ...design, own: withPatch(design, one, p) } : { ...design, ...p })} onChoose={p => { if (one) shapeOne(p); else change(p); setRevision(r => r + 1) }} />
@@ -284,7 +289,7 @@ export default function App() {
           <div className="row">{verdict.analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={rebuild}>{verdict.fell ? 'Rebuild' : 'Close'}</button></div>
         </> : mendedNow ? <>
           <div><b><i data-status={analysis.status} />{mendedNow.sound ? `Fixed. Every part now stands, with a margin of ${margin(analysis.safety)}` : `Better, but not sound. ${analysis.worst.label}: margin ${margin(analysis.safety)}`}</b><p>{mendedNow.text ? `${mendedNow.text}.` : 'Nothing that keeps your proportions would help.'}{!mendedNow.sound && ` ${analysis.worst.fix}`}</p></div>
-          <div className="row"><button onClick={() => replace(mendedNow.before)}>Undo</button><button onClick={() => setMended(null)}>Keep</button></div>
+          <div className="row"><button onClick={() => { replace(mendedNow.before); if (mendedNow.chapels) setChapels(mendedNow.chapels[0]) }}>Undo</button><button onClick={() => setMended(null)}>Keep</button></div>
         </> : <>
           <div><b><i data-status={analysis.status} />{WORD[analysis.status]}. {analysis.worst.label}: margin {margin(analysis.safety)}</b><p>{analysis.status === 'stands' ? 'A margin of 1 is the edge of collapse. Above 1.5 counts as safe here.' : `${analysis.worst.why} ${analysis.worst.fix}`}</p></div>
           <div className="row">{analysis.status !== 'stands' && <button className="primary" onClick={mend} disabled={mending}>{mending ? 'Working' : 'Fix it'}</button>}<button onClick={() => setSection(CHECK_SECTION[analysis.worst.part])}>Show part</button></div>
@@ -335,8 +340,8 @@ function Exact({ def, design, onChange }: { def: (typeof SECTIONS)[number]; desi
   )
 }
 
-function Compare({ judge, open, onOpen, design, versions, onLoad, onDelete, onRename }: { judge: (d: BayDesign) => Analysis; open: boolean; onOpen: (o: boolean) => void; design: BayDesign; versions: Version[]; onLoad: (v: Version) => void; onDelete: (id: string) => void; onRename: (id: string, n: string) => void }) {
-  const cols = useMemo(() => (open ? [{ id: 'now', name: 'Now', design }, ...versions].map(v => ({ ...v, a: judge(v.design), g: derive(v.design) })) : []), [open, design, versions, judge])
+function Compare({ judge, open, onOpen, design, versions, onLoad, onDelete, onRename }: { judge: (d: BayDesign, chapels?: ChapelsDesign) => Analysis; open: boolean; onOpen: (o: boolean) => void; design: BayDesign; versions: Version[]; onLoad: (v: Version) => void; onDelete: (id: string) => void; onRename: (id: string, n: string) => void }) {
+  const cols = useMemo(() => (open ? [{ id: 'now', name: 'Now', design, chapels: undefined }, ...versions].map(v => ({ ...v, a: judge(v.design, v.id === 'now' ? undefined : v.chapels ?? CHAPELS_DEFAULT), g: derive(v.design) })) : []), [open, design, versions, judge])
   const controls = SECTIONS.flatMap(s => s.controls), rows = controls.filter(c => new Set(cols.map(v => String(v.design[c.key]))).size > 1)
   const show = (v: BayDesign[keyof BayDesign], c: (typeof controls)[number]) => (c.kind === 'choice' ? c.options.find(o => o.value === v)?.label : c.kind === 'length' ? `${v} (${metres(v as number)})` : String(v))
   return (

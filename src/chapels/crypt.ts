@@ -45,12 +45,11 @@ export const RISE = 0.17
 const STEPS = 12, DUG = 2.1, SLAB = 0.5, EDGE = 0.3, GOING = 0.3
 /** The stone between the crypt and the axis of the piers over it. */
 const FOOT = 1.25
-export const COLUMN = 0.18
 
 /** The room under the choir, or why there is none. Everything the builder and the walker need to know of it is settled here. */
 export function layCrypt(d: BayDesign, l: Lay): Crypt | string | null {
   const kind = d.chapels?.crypt ?? 'none'; if (kind === 'none') return null
-  return kind === 'hall' ? hall(l) : kind === 'ring' ? ring(d, l) : shrine(d, l)
+  return kind === 'hall' ? hall(d, l) : kind === 'ring' ? ring(d, l) : shrine(d, l)
 }
 export const cryptOf = (d: BayDesign, l: Lay): Crypt | null => { const c = layCrypt(d, l); return typeof c === 'object' ? c : null }
 
@@ -58,8 +57,8 @@ const strip = (a: [number, number, number], b: [number, number, number], w: numb
 /** The way down a flight, from the church floor to the foot of its steps. */
 const down = (w: Well, floor: number): Stretch[] => { const x = (w.x0 + w.x1) / 2, wide = (w.x1 - w.x0) / 2 - 0.25; return [strip([x, 0, w.z1 + 0.5], [x, 0, w.z1], wide, false), strip([x, 0, w.z1], [x, floor, w.z0], wide)] }
 
-function hall(l: Lay): Crypt | string {
-  const { g, corner, east } = l, half = g.a - FOOT, clear = g.a - g.D * 0.75 - 0.15, start = -(g.a + 1.2), going = Math.min(0.38, (corner - g.D * 0.75 - 0.2 + start) / STEPS)
+function hall(d: BayDesign, l: Lay): Crypt | string {
+  const { g, corner, east } = l, half = g.a - FOOT, r = (d.chapels?.column ?? 0.36) / 2, clear = g.a - g.D * 0.75 - 0.15, start = -(g.a + 1.2), going = Math.min(0.38, (corner - g.D * 0.75 - 0.2 + start) / STEPS)
   if (l.choir < 2) return 'A crypt with columns needs a choir of at least two bays above it.'
   const raise = STEPS * RISE, floor = -DUG, crown = raise - SLAB, front = start - STEPS * going, well = 1.4, side = Math.min(3.8, Math.min(half - 0.05, clear - EDGE) - well - EDGE)
   if (going < 0.27 || side < 1.4) return 'The choir is too narrow, or its first bay too short, for steps up to it with a stair down on either hand.'
@@ -72,16 +71,16 @@ function hall(l: Lay): Crypt | string {
   }
   const altar = -east - half + 1.15, ways: Stretch[] = wells.flatMap(w => [...down(w, floor), strip([(w.x0 + w.x1) / 2, floor, front], [(w.x0 + w.x1) / 2, floor, west - 0.9], well / 2 - 0.25)])
   // Along every aisle and across every bay, between the columns.
-  const w = wide / 2 - COLUMN - 0.26, reach = half - 0.36
+  const w = wide / 2 - r - 0.26, reach = half - 0.36
   for (let i = 0; i < aisles; i++) { const x = -half + (i + 0.5) * wide, edge = Math.abs(x) + w, end = i === (aisles - 1) / 2 ? altar + 0.85 : -east - Math.sqrt(Math.max(0, reach ** 2 - edge ** 2)); ways.push(strip([x, floor, west - 0.35], [x, floor, end], w)) }
   for (let j = 0; ; j++) {
-    const z = west - (j + 0.5) * long, q = long / 2 - COLUMN - 0.26, past = Math.max(0, -east - z + q), x = Math.sqrt(Math.max(0, reach ** 2 - past ** 2)); if (z - q < altar + 0.7 || x < 1) break
+    const z = west - (j + 0.5) * long, q = long / 2 - r - 0.26, past = Math.max(0, -east - z + q), x = Math.sqrt(Math.max(0, reach ** 2 - past ** 2)); if (z - q < altar + 0.7 || x < 1) break
     ways.push(strip([-x, floor, z], [x, floor, z], q))
   }
   const cheek = (x: number): Bulk[] => [1, -1].map(k => [Math.min(k * x, k * (x + EDGE)), Math.max(k * x, k * (x + EDGE)), front, start])
   // The parapet at the front of the choir, from the steps out to the piers.
   const rim = [1, -1].map((k): Bulk => [Math.min(k * side, k * g.a), Math.max(k * side, k * g.a), front, front + 0.24])
-  return { kind: 'hall', raise, count: STEPS, floor, crown, half, west, east: -east - half, wells, down: Math.round(DUG / 0.175), front, start, side, aisles, bays, wide, long, columns, r: COLUMN, altar, enter: [0, west - 0.6], ways, blocks: [...rim, ...cheek(side), ...cheek(side + EDGE + well)] }
+  return { kind: 'hall', raise, count: STEPS, floor, crown, half, west, east: -east - half, wells, down: Math.round(DUG / 0.175), front, start, side, aisles, bays, wide, long, columns, r, altar, enter: [0, west - 0.6], ways, blocks: [...rim, ...cheek(side), ...cheek(side + EDGE + well)] }
 }
 
 /** How thick the wall is between a gallery and the chapels off it. */
@@ -127,16 +126,18 @@ export function pits(c: Crypt, l: Lay): P2[][] {
   const R = l.apothem, n = 24
   return [[[-R, c.start], [R, c.start], ...Array.from({ length: n + 1 }, (_, i): P2 => { const a = (i / n) * Math.PI; return [Math.cos(a) * R, -l.east - Math.sin(a) * R] })]]
 }
+/** What goes down when its vaults give way, as an outline on the plan: the room itself, and the floor over it. Its walls are left standing. */
+export function sunk(c: Crypt, l: Lay): P2[] {
+  const n = 24, e = 0.05, bow = (r: number, back = false) => Array.from({ length: n + 1 }, (_, i): P2 => { const a = ((back ? n - i : i) / n) * Math.PI; return [Math.cos(a) * r, -l.east - Math.sin(a) * r] })
+  if (c.ring) { const ro = c.ring.ro - e, ri = c.ring.ri + e; return [[ro, c.west - e], ...bow(ro), [-ro, c.west - e], [-ri, c.west - e], ...bow(ri, true), [ri, c.west - e]] }
+  const h = c.half - e
+  return c.kind === 'hall' ? [[h, c.west - e], ...bow(h), [-h, c.west - e]] : [[h, c.west - e], [h, c.east + e], [-h, c.east + e], [-h, c.west - e]]
+}
+/** Whether a spot lies within an outline. */
+export const within = (o: P2[], x: number, z: number) => { let on = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [a, b] = o[i], [c, d] = o[j]; if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) on = !on } return on }
 /** Whether a spot on the plan belongs to the raised choir or the steps up to it. */
 export function onChoir(l: Lay & { crypt: Crypt | null }, x: number, z: number) {
   const c = l.crypt; if (!c || c.kind !== 'hall' || z > c.start) return false
   if (z > c.front) return Math.abs(x) < c.side + 0.05
   return z > -l.east ? Math.abs(x) < l.g.a : Math.hypot(x, z + l.east) < l.apothem
-}
-/** What a column carries and how that stands to the strength of its stone: a hand estimate, in newtons and pascals. */
-export function burden(c: Crypt, strength: number) {
-  if (c.kind !== 'hall') return null
-  // Stone vault, filling and paving about 0.9 m deep all told, and five kilonewtons a square metre of people.
-  const load = c.wide * c.long * (0.9 * 2300 * 9.81 + 5000), stress = load / (Math.PI * c.r ** 2)
-  return { load, stress, margin: (strength * 1e6) / stress }
 }
