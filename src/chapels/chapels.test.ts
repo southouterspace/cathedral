@@ -44,7 +44,7 @@ describe.each(variants)('chapels: %s', (_, d) => {
   const b = build(d, 'church', 0), p = b.groups.apse.pieces
   it('are made of sound stone', () => {
     for (const q of p) for (const k of ['position', 'normal']) { const a = q.geometry.attributes[k].array; expect(a.every(Number.isFinite), q.part + q.finish + k).toBe(true) }
-    for (const q of p) { const n = q.geometry.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish) }
+    for (const q of p) { const n = q.geometry.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) throw new Error(q.part + q.finish) }
   })
   it('never cut through to the open air', () => {
     // Nothing of a niche reaches the outer face of its wall except the wall itself.
@@ -97,7 +97,7 @@ describe('chapels between the buttresses', () => {
   it('are made of sound stone, inside the line of the buttresses', () => {
     for (const k of ['aisle 2', 'aisle 3']) for (const q of b.groups[k].pieces) {
       const n = q.geometry.attributes.normal.array; expect(q.geometry.attributes.position.array.every(Number.isFinite), q.part).toBe(true)
-      for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish)
+      for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) throw new Error(q.part + q.finish)
       q.geometry.computeBoundingBox(); expect(q.geometry.boundingBox!.max.x).toBeLessThan(l.g.outer + l.g.bd + 0.3)
       if (q.finish === 'glass') for (let i = 0; i < n.length; i += 3) expect(n[i]).toBeCloseTo(-1)
     }
@@ -144,7 +144,7 @@ describe('a longer Lady chapel', () => {
     if (!l.chapels) { expect(l.lady.n * 0 + l.far).toBe(l.round); return }
     expect(l.far - l.round).toBeCloseTo(l.lady.long); const set = Object.entries(b.groups).filter(([k]) => baseOf(k) === 'apse').find(([, g]) => g.pieces.some(p => (p.geometry.computeBoundingBox(), p.geometry.boundingBox!.max.x) > l.round - l.east + 1))!
     expect(set[1].at).toHaveLength(1); expect(Math.abs(Math.cos(set[1].at[0].turn))).toBeLessThan(0.3)
-    for (const q of set[1].pieces) { const n = q.geometry.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish) }
+    for (const q of set[1].pieces) { const n = q.geometry.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) throw new Error(q.part + q.finish) }
   })
   it('can be walked to its altar', () => {
     const d = fitted(DEFAULT, { lady: 2 }), s = packShape(d, 'church', 0), l = s.plan, ground = packDouble(d, 'church', 0).ground
@@ -172,7 +172,7 @@ describe('a crypt', () => {
   })
   it.each(has)('is sound stone, and its columns bear their load: %s', (_, x, k) => {
     const d = under(x, k), b = build(d, 'church', 0), c = b.plan.crypt!; expect(b.groups.crypt.at).toHaveLength(1)
-    for (const q of b.groups.crypt.pieces) { const n = q.geometry.attributes.normal.array; expect(q.geometry.attributes.position.array.every(Number.isFinite), q.part).toBe(true); for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) expect.fail(q.part + q.finish) }
+    for (const q of b.groups.crypt.pieces) { const n = q.geometry.attributes.normal.array; expect(q.geometry.attributes.position.array.every(Number.isFinite), q.part).toBe(true); for (let i = 0; i < n.length; i += 3) if (!(Math.hypot(n[i], n[i + 1], n[i + 2]) > 0.5)) throw new Error(q.part + q.finish) }
     expect(c.crown - c.floor).toBeGreaterThan(2.2)
   }, 60000)
   it.each(has.filter(h => h[2] !== 'ring'))('can be entered by either stair, and left by the other: %s', (_, x, k) => {
@@ -210,7 +210,7 @@ describe('a crypt', () => {
       if (k === 'ring') starts.splice(4, 1, [(c.ring!.ri + c.ring!.ro) / 2, c.floor, c.west - 3], [c.ring!.ro - 1.2, 0, -5])
       for (const [x, y, z] of starts) for (let a = 0; a < 6.28; a += 0.21) {
         let at: Tread = { x, y, z, turn: 0, dark: false }
-        for (let i = 0; i < 220; i++) { const q = tread(s, floor, at, Math.cos(a) * 0.08, Math.sin(a) * 0.08); if (Math.abs(q.y - at.y) > 0.4) expect.fail(`${k}: from ${[x, y, z]} towards ${a.toFixed(2)}, leapt ${at.y.toFixed(2)} to ${q.y.toFixed(2)} at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`); at = q }
+        for (let i = 0; i < 220; i++) { const q = tread(s, floor, at, Math.cos(a) * 0.08, Math.sin(a) * 0.08); if (Math.abs(q.y - at.y) > 0.4) throw new Error(`${k}: from ${[x, y, z]} towards ${a.toFixed(2)}, leapt ${at.y.toFixed(2)} to ${q.y.toFixed(2)} at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`); at = q }
       }
     }
   }, 90000)

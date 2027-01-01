@@ -12,29 +12,29 @@ description: Designs a cathedral with the game's own tools, or builds a new desi
 The work is a file that the app can open. Every call answers in JSON.
 
 ```sh
-npx vite-node tools/craft.ts -- church.json look                                   # the whole: grade, tools, facts
-npx vite-node tools/craft.ts -- church.json look '{"tool":"church","section":"pier"}'   # measures of one part; also models, lines and parts
-npx vite-node tools/craft.ts -- church.json look '{"find":"spire"}'                # measures by word
-npx vite-node tools/craft.ts -- church.json look '{"tool":"church","section":"pier","apart":true}'  # names of parts that can be shaped alone
-npx vite-node tools/craft.ts -- church.json try '[{"tool":"church","action":"set","values":{"naveSpan":50}}]'   # what it would do; keeps nothing
-npx vite-node tools/craft.ts -- church.json act '[...]'                            # the same steps, kept: all of them or none
-npx vite-node tools/craft.ts -- church.json reach '{"tool":"church","measure":"vaultHeight"}'  # how far it can go and still stand
-npx vite-node tools/craft.ts -- church.json weigh '{"tool":"church","measure":"pierCore"}'    # every option side by side: margins, stone to cut, pieces to lift, light, echo. Give "values" for a number
-npx vite-node tools/craft.ts -- church.json weigh '{"ways":[{"name":"granite","steps":[...]},{"name":"marble","steps":[...]}]}'  # whole ways of building side by side
-npx vite-node tools/craft.ts -- church.json matter                                 # everything it may be made of; with a word, all about one: strength, where it may go, who built with it
-npx vite-node tools/craft.ts -- church.json meaning '12'                           # what a number, part or word has meant, with sources
-npx vite-node tools/craft.ts -- church.json see nave nave.png                      # west, front, side, choir, east, porch, towers, nave, bay, altar, up, section, plan
-npx vite-node tools/craft.ts -- church.json see 'aisle nave 3 south' w.png         # stands before a window, a statue or a surface, by its id
-npx vite-node tools/craft.ts -- church.json see '{"from":[0,1.7,40],"to":[0,20,0],"wide":60}' e.png   # an eye of your own: metres, x south, y up, z west, from the crossing
-npx vite-node tools/craft.ts -- church.json look '{"tool":"glass"}'                # every window and what it tells, and the library. Also "saints" and "mosaic"
-npx vite-node tools/craft.ts -- church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
-npx vite-node tools/craft.ts -- church.json act '[{"tool":"tracery","action":"place","at":"west rose","what":"xi","with":{"repeats":8,"variation":3}}]'   # the stone of a rose. "look" at "tracery" lists the designs, and "see" shows one from inside
-npx vite-node tools/craft.ts -- church.json look '{"tool":"tracery","on":"west rose"}'   # what is drawn there: lines, named places, crossings, pieces, openings, and what hangs loose
-npx vite-node tools/craft.ts -- church.json trace 'west rose' rose.png             # the same as a picture: the carved stone, and beside it every line and crossing by name
-npx vite-node tools/craft.ts -- church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
-npx vite-node tools/craft.ts -- church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
-npx vite-node tools/craft.ts -- church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
-npx vite-node tools/craft.ts -- church.json walk 'nave 9'                          # one stop, with every text and source
+bun tools/craft.ts church.json look                                   # the whole: grade, tools, facts
+bun tools/craft.ts church.json look '{"tool":"church","section":"pier"}'   # measures of one part; also models, lines and parts
+bun tools/craft.ts church.json look '{"find":"spire"}'                # measures by word
+bun tools/craft.ts church.json look '{"tool":"church","section":"pier","apart":true}'  # names of parts that can be shaped alone
+bun tools/craft.ts church.json try '[{"tool":"church","action":"set","values":{"naveSpan":50}}]'   # what it would do; keeps nothing
+bun tools/craft.ts church.json act '[...]'                            # the same steps, kept: all of them or none
+bun tools/craft.ts church.json reach '{"tool":"church","measure":"vaultHeight"}'  # how far it can go and still stand
+bun tools/craft.ts church.json weigh '{"tool":"church","measure":"pierCore"}'    # every option side by side: margins, stone to cut, pieces to lift, light, echo. Give "values" for a number
+bun tools/craft.ts church.json weigh '{"ways":[{"name":"granite","steps":[...]},{"name":"marble","steps":[...]}]}'  # whole ways of building side by side
+bun tools/craft.ts church.json matter                                 # everything it may be made of; with a word, all about one: strength, where it may go, who built with it
+bun tools/craft.ts church.json meaning '12'                           # what a number, part or word has meant, with sources
+bun tools/craft.ts church.json see nave nave.png                      # west, front, side, choir, east, porch, towers, nave, bay, altar, up, section, plan
+bun tools/craft.ts church.json see 'aisle nave 3 south' w.png         # stands before a window, a statue or a surface, by its id
+bun tools/craft.ts church.json see '{"from":[0,1.7,40],"to":[0,20,0],"wide":60}' e.png   # an eye of your own: metres, x south, y up, z west, from the crossing
+bun tools/craft.ts church.json look '{"tool":"glass"}'                # every window and what it tells, and the library. Also "saints" and "mosaic"
+bun tools/craft.ts church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
+bun tools/craft.ts church.json act '[{"tool":"tracery","action":"place","at":"west rose","what":"xi","with":{"repeats":8,"variation":3}}]'   # the stone of a rose. "look" at "tracery" lists the designs, and "see" shows one from inside
+bun tools/craft.ts church.json look '{"tool":"tracery","on":"west rose"}'   # what is drawn there: lines, named places, crossings, pieces, openings, and what hangs loose
+bun tools/craft.ts church.json trace 'west rose' rose.png             # the same as a picture: the carved stone, and beside it every line and crossing by name
+bun tools/craft.ts church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
+bun tools/craft.ts church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
+bun tools/craft.ts church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
+bun tools/craft.ts church.json walk 'nave 9'                          # one stop, with every text and source
 ```
 
 | Step | What it does |
