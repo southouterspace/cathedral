@@ -31,7 +31,7 @@ function casket(y: Yard, x: number, v: number, z: number, long: number) {
   g.box([x - w - 0.05, v, z - d - 0.05], [x + w + 0.05, v + 0.07, z + d + 0.05]); g.box([x - w, v + 0.07, z - d], [x + w, v + h, z + d])
   for (const k of [1, -1]) { face(g, [[x - w - 0.04, v + h, z + k * (d + 0.03)], [x + w + 0.04, v + h, z + k * (d + 0.03)], [x + w + 0.04, v + h * 1.75, z], [x - w - 0.04, v + h * 1.75, z]], [0, 1, k]); face(g, [[x + k * w, v + h, z - d], [x + k * w, v + h, z + d], [x + k * w, v + h * 1.75, z], [x + k * w, v + h * 1.75, z]], [k, 0, 0]) }
   if (coarse) return
-  const n = 6, a = (2 * w) / n, blue = p.get('chapel', 'azure')
+  const n = 6, a = (2 * w) / n, blue = p.get('crypt', 'azure')
   for (const k of [1, -1]) for (let i = 0; i < n; i++) {
     const c = x - w + a * (i + 0.5), q = a * 0.34, arch: P2[] = [[c - q, v + 0.11], ...archPoints(q, q, v + h - q - 0.05, 5, c), [c + q, v + 0.11]]
     blue.slabZ(walled(arch, []), k > 0 ? z + d - 0.002 : z - d - 0.006, k > 0 ? z + d + 0.006 : z - d + 0.002)
@@ -53,7 +53,7 @@ function candle({ p }: Yard, x: number, v: number, z: number, stand = false) {
 /** The walls and steps of a flight, and what keeps a walker from falling into it. */
 function flight(y: Yard, c: Crypt, w: { x0: number; x1: number; z0: number; z1: number }) {
   const x = (w.x0 + w.x1) / 2
-  buildFlight(y.p.get('chapel', 'dressed'), { from: [x, 0, w.z1], to: [x, c.floor, w.z0], width: w.x1 - w.x0, aim: Math.abs(c.floor) / c.down })
+  buildFlight(y.p.get('crypt', 'dressed'), { from: [x, 0, w.z1], to: [x, c.floor, w.z0], width: w.x1 - w.x0, aim: Math.abs(c.floor) / c.down })
 }
 
 /** The room under the choir, with the stairs down to it, and for a hall the raised choir over it. */
@@ -63,7 +63,7 @@ export function undercroft(y: Yard) {
 }
 
 function hall(y: Yard, c: Crypt) {
-  const { p, l, d, coarse } = y, g = l.g, leaves = d.chapels!.heads === 'leaves', wall = p.get('chapel', 'wall'), cut = p.get('chapel', 'dressed'), pave = p.get('floor', 'paving'), H = c.half, E = -l.east, edge = g.a + 0.15, over = c.raise + 0.9
+  const { p, l, d, coarse } = y, g = l.g, leaves = d.chapels!.heads === 'leaves', wall = p.get('crypt', 'wall'), cut = p.get('crypt', 'dressed'), pave = p.get('floor', 'paving'), H = c.half, E = -l.east, edge = g.a + 0.15, over = c.raise + 0.9
   const spring = c.floor + (c.crown - c.floor) * 0.66, rise = c.crown - spring
   // ---- The floor below, and the choir's own floor over the vaults
   const fan = (R: number, v: number, n: number) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI; face(pave, [[0, v, E], [Math.cos(a) * R, v, E - Math.sin(a) * R], [Math.cos(b) * R, v, E - Math.sin(b) * R], [0, v, E]], [0, 1, 0]) } }
@@ -76,7 +76,7 @@ function hall(y: Yard, c: Crypt) {
   for (const k of [1, -1]) {
     wall.slab(side, Math.min(k * H, k * edge), Math.max(k * H, k * edge), 0, 1)
     if (coarse) continue
-    const iron = p.get('chapel', 'iron'), x = k * (g.a - 0.1)
+    const iron = p.get('crypt', 'iron'), x = k * (g.a - 0.1)
     for (const z of mids) {
       for (let i = -4; i <= 4; i++) { const q = (i * gh) / 4.6, top = gs + 0.42 * Math.sqrt(Math.max(0, 1 - (q / gh) ** 2)) - 0.02; iron.box([x - 0.012, sill, z + q - 0.012], [x + 0.012, top, z + q + 0.012]) }
       for (const v of [sill + 0.18, gs - 0.06]) iron.box([x - 0.016, v - 0.014, z - gh], [x + 0.016, v + 0.014, z + gh])
@@ -84,7 +84,7 @@ function hall(y: Yard, c: Crypt) {
   }
   wall.surface(coarse ? 8 : 40, 1, (u, v) => { const a = u * Math.PI; return [Math.cos(a) * H, c.floor + (c.raise - 0.2 - c.floor) * v, E - Math.sin(a) * H] }, (u, v) => [u * Math.PI * H, v * (c.raise - c.floor)], true)
   for (let i = 0; i < l.sides; i++) p.from(spin((i * 2 + 1) * l.half, 0, E), () => {
-    const hw = l.apothem * Math.tan(l.half) + 0.12, b = p.get('chapel', 'wall')
+    const hw = l.apothem * Math.tan(l.half) + 0.12, b = p.get('crypt', 'wall')
     b.box([l.apothem - 0.4, -0.1, -hw], [l.apothem + 0.15, c.raise, hw]); parapet(y, l.apothem - 0.12, l.apothem + 0.12, -hw, hw, c.raise)
   })
   const door = 0.55, doorway = (k: number): P2[] => { const x = k * (c.wells[0].x0 + c.wells[0].x1) / 2, a: P2[] = [[x - door, c.floor], ...archPoints(door, door, c.floor + 1.62, coarse ? 3 : 8, x), [x + door, c.floor]]; return a }
@@ -107,7 +107,7 @@ function hall(y: Yard, c: Crypt) {
 
   // ---- Groined vaults on short columns, held back from the curved wall
   const inside = (x: number, z: number): P2 => { const past = E - z, q = Math.hypot(x, past); return past > 0 && q > H + 0.06 ? [(x * (H + 0.06)) / q, E - (past * (H + 0.06)) / q] : [Math.max(-H - 0.06, Math.min(H + 0.06, x)), z] }
-  const web = p.get('chapel', 'web'), Y = groin(c.wide / 2, c.long / 2, rise), wallX = (z: number) => (z < E ? Math.sqrt(Math.max(0, H * H - (E - z) ** 2)) : H)
+  const web = p.get('crypt', 'web'), Y = groin(c.wide / 2, c.long / 2, rise), wallX = (z: number) => (z < E ? Math.sqrt(Math.max(0, H * H - (E - z) ** 2)) : H)
   for (let j = 0; ; j++) {
     const z = c.west - (j + 0.5) * c.long; if (z + c.long / 2 < E - H + 0.1) break
     for (let i = 0; i < c.aisles; i++) {
@@ -116,7 +116,7 @@ function hall(y: Yard, c: Crypt) {
     }
   }
   if (!coarse) {
-    const round = (h: number, t: number) => spring - 0.02 + (rise - 0.06) * Math.sqrt(Math.max(0, 1 - (t / h) ** 2)), arch = (at: (t: number) => P2, h: number, out: Vec3) => { const path = Array.from({ length: 13 }, (_, i): Vec3 => { const t = -Math.cos((i / 12) * Math.PI) * h, [x, z] = at(t); return [x, round(h, t), z] }); if (path.every(q => q[2] > E || Math.hypot(q[0], E - q[2]) < H + 0.05)) p.get('chapel', 'dressed').sweep(path, out, ribProfile(0.13, 0.1, 'chamfer')) }
+    const round = (h: number, t: number) => spring - 0.02 + (rise - 0.06) * Math.sqrt(Math.max(0, 1 - (t / h) ** 2)), arch = (at: (t: number) => P2, h: number, out: Vec3) => { const path = Array.from({ length: 13 }, (_, i): Vec3 => { const t = -Math.cos((i / 12) * Math.PI) * h, [x, z] = at(t); return [x, round(h, t), z] }); if (path.every(q => q[2] > E || Math.hypot(q[0], E - q[2]) < H + 0.05)) p.get('crypt', 'dressed').sweep(path, out, ribProfile(0.13, 0.1, 'chamfer')) }
     for (let j = 0; ; j++) { const z = c.west - j * c.long; if (z < E - H) break; for (let i = 0; i < c.aisles; i++) if (j) arch(t => [-H + (i + 0.5) * c.wide + t, z], c.wide / 2, [0, 0, 1]); for (let i = 1; i < c.aisles; i++) arch(t => [-H + i * c.wide, z - c.long / 2 + t], c.long / 2, [-1, 0, 0]) }
   }
   const post = (x: number, z: number) => {
@@ -137,13 +137,13 @@ function hall(y: Yard, c: Crypt) {
 
 /** A wall to the height of the hip, pierced with four-leaved openings. `across` runs it along x instead of z. */
 function parapet(y: Yard, t0: number, t1: number, s0: number, s1: number, v: number, across = false) {
-  const { p, coarse } = y, b = p.get('chapel', 'dressed'), long = s1 - s0; if (long < 0.2) return
+  const { p, coarse } = y, b = p.get('crypt', 'dressed'), long = s1 - s0; if (long < 0.2) return
   const n = Math.max(1, Math.round(long / 0.72)), q = long / n, shape = walled([[s0, v], [s1, v], [s1, v + 0.78], [s0, v + 0.78]], coarse || q < 0.55 ? [] : Array.from({ length: n }, (_, i) => foil(s0 + q * (i + 0.5), v + 0.4, 0.27, 4, 4)))
   if (across) { b.slabZ(shape, t0 + 0.04, t1 - 0.04, 1); b.box([s0, v + 0.78, t0 - 0.03], [s1, v + 0.9, t1 + 0.03]) } else { b.slab(shape, t0 + 0.04, t1 - 0.04, 0, 1); b.box([t0 - 0.03, v + 0.78, s0], [t1 + 0.03, v + 0.9, s1]) }
 }
 
 function shrine(y: Yard, c: Crypt) {
-  const { p, coarse } = y, wall = p.get('chapel', 'wall'), cut = p.get('chapel', 'dressed'), H = c.half, f = c.floor, zc = (c.west + c.east) / 2, top = f + 2.1, half = 0.5, inner = c.wells[0].x0, outer = c.wells[0].x1
+  const { p, coarse } = y, wall = p.get('crypt', 'wall'), cut = p.get('crypt', 'dressed'), H = c.half, f = c.floor, zc = (c.west + c.east) / 2, top = f + 2.1, half = 0.5, inner = c.wells[0].x0, outer = c.wells[0].x1
   const inwards = (q: [Vec3, Vec3, Vec3, Vec3], n: Vec3) => face(wall, q, n)
   // ---- The chamber: four walls, two of them open to the passages, under one groined vault on corner shafts
   face(p.get('floor', 'paving'), [[-H, f, c.west], [H, f, c.west], [H, f, c.east], [-H, f, c.east]], [0, 1, 0])
@@ -151,7 +151,7 @@ function shrine(y: Yard, c: Crypt) {
   for (const k of [1, -1]) wall.slab(walled([[c.east, f], ...way, [c.west, f], [c.west, c.crown + 0.02], [c.east, c.crown + 0.02]], []), k > 0 ? H : -H - 0.3, k > 0 ? H + 0.3 : -H, 0, 1)
   for (const [z, n] of [[c.west, -1], [c.east, 1]]) inwards([[-H, f, z], [H, f, z], [H, c.crown + 0.02, z], [-H, c.crown + 0.02, z]], [0, 0, n])
   const spring = f + 1.3, rise = c.crown - spring, Y = groin(H, H, rise)
-  cell(p.get('chapel', 'web'), H, H, coarse ? 3 : 10, (x, z) => [x, spring + Y(x, z), zc + z])
+  cell(p.get('crypt', 'web'), H, H, coarse ? 3 : 10, (x, z) => [x, spring + Y(x, z), zc + z])
   if (!coarse) for (const i of [1, -1]) for (const k of [1, -1]) shaft(cut, c.r, f, spring + 0.04, i * (H - 0.1), zc + k * (H - 0.1), { base: 0.2, cap: 0.3, seg: 12, leaves: 6, carving: y.d })
 
   // ---- On each side a flight, a turn, and a passage in
@@ -174,13 +174,13 @@ function shrine(y: Yard, c: Crypt) {
 
 /** Two vaulted galleries under the aisles, a bend that joins them, and deep chapels off the bend. */
 function galleries(y: Yard, c: Crypt, r: Ring) {
-  const { p, l, coarse } = y, wall = p.get('chapel', 'wall'), web = p.get('chapel', 'web'), pave = p.get('floor', 'paving'), E = -l.east, f = c.floor, h = c.half, mid = (r.ri + r.ro) / 2, rise = c.crown - r.spring, top = c.crown + 0.05
+  const { p, l, coarse } = y, wall = p.get('crypt', 'wall'), web = p.get('crypt', 'web'), pave = p.get('floor', 'paving'), E = -l.east, f = c.floor, h = c.half, mid = (r.ri + r.ro) / 2, rise = c.crown - r.spring, top = c.crown + 0.05
   /** Works facing out from the middle of the bend at the angle `a`: outwards is -z, and x runs back along it. */
   const facing = (a: number, work: () => void) => p.from(spin(a - Math.PI / 2, 0, E), work)
   const round = (t: number) => r.spring - 0.02 + (rise - 0.08) * Math.sqrt(Math.max(0, 1 - (t / h) ** 2)), n = coarse ? 3 : 9
   /** A flat pilaster against each wall, with a band of stone from one to the other. The gallery runs along x here, and `m` is its middle. */
   const bay = (m: number, lit: boolean) => {
-    const b = p.get('chapel', 'dressed'); if (coarse) return
+    const b = p.get('crypt', 'dressed'); if (coarse) return
     for (const k of [1, -1]) { const a = m + k * h, e = m + k * (h - 0.13); b.box([-0.28, f, Math.min(a, e)], [0.28, r.spring - 0.1, Math.max(a, e)]); b.box([-0.33, f, Math.min(a, m + k * (h - 0.18))], [0.33, f + 0.22, Math.max(a, m + k * (h - 0.18))]); b.box([-0.34, r.spring - 0.12, Math.min(a, m + k * (h - 0.2))], [0.34, r.spring + 0.02, Math.max(a, m + k * (h - 0.2))]) }
     b.sweep(Array.from({ length: 17 }, (_, i): Vec3 => { const t = -Math.cos((i / 16) * Math.PI) * h; return [0, round(t), m + t] }), [-1, 0, 0], ribProfile(0.27, 0.1, 'chamfer'))
     if (lit) { const z = m + h - 0.32, iron = p.get('fitting', 'iron'); iron.box([-0.012, f + 1.62, z], [0.012, f + 1.644, m + h - 0.12]); iron.lathe([[0.01, f + 1.63], [0.06, f + 1.66], [0.06, f + 1.67], [0.01, f + 1.665]], 0, z, 10); candle(y, 0, f + 1.665, z) }
@@ -212,19 +212,19 @@ function galleries(y: Yard, c: Crypt, r: Ring) {
 
   // ---- The chapels: a barrel vault, a round end under half a dome, and an altar
   for (const q of r.chapels) facing(q.a, () => {
-    const s = p.get('chapel', 'wall'), v = p.get('chapel', 'web'), t = p.get('floor', 'paving'), g = q.floor, H = q.half, sp = g + 1.35, z0 = -q.mouth, zi = z0 - THROAT, z1 = zi - q.long, m = coarse ? 4 : 16, axis = Math.abs(q.a - Math.PI / 2) < 0.01
+    const s = p.get('crypt', 'wall'), v = p.get('crypt', 'web'), t = p.get('floor', 'paving'), g = q.floor, H = q.half, sp = g + 1.35, z0 = -q.mouth, zi = z0 - THROAT, z1 = zi - q.long, m = coarse ? 4 : 16, axis = Math.abs(q.a - Math.PI / 2) < 0.01
     s.slabZ(walled([[-H - 0.35, f], [-H, f], [-H, sp], ...archPoints(H, H, sp, m / 2).slice(1, -1), [H, sp], [H, f], [H + 0.35, f], [H + 0.35, top], [-H - 0.35, top]], []), zi, z0, 1)
-    p.get('chapel', 'dressed').box([-H, f, zi], [H, g, z0]); face(t, [[-H, g, zi], [H, g, zi], [H, g, z1], [-H, g, z1]], [0, 1, 0])
+    p.get('crypt', 'dressed').box([-H, f, zi], [H, g, z0]); face(t, [[-H, g, zi], [H, g, zi], [H, g, z1], [-H, g, z1]], [0, 1, 0])
     for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI, b = ((i + 1) / m) * Math.PI; face(t, [[0, g, z1], [Math.cos(a) * H, g, z1 - Math.sin(a) * H], [Math.cos(b) * H, g, z1 - Math.sin(b) * H], [0, g, z1]], [0, 1, 0]) }
     for (const k of [1, -1]) face(s, [[k * H, g, zi], [k * H, g, z1], [k * H, sp, z1], [k * H, sp, zi]], [-k, 0, 0])
     v.surface(m, 1, (u, w) => [Math.cos(u * Math.PI) * H, sp + Math.sin(u * Math.PI) * H, zi + (z1 - zi) * w], (u, w) => [u * Math.PI * H, w * q.long], false)
     s.surface(m, 1, (u, w) => [Math.cos(u * Math.PI) * H, g + (sp - g) * w, z1 - Math.sin(u * Math.PI) * H], (u, w) => [u * Math.PI * H, w * (sp - g)], true)
     v.surface(m, coarse ? 3 : 8, (u, w) => { const a = u * Math.PI, e = w * Math.PI * 0.4995; return [Math.cos(a) * Math.cos(e) * H, sp + Math.sin(e) * H, z1 - Math.sin(a) * Math.cos(e) * H] }, (u, w) => [u * Math.PI * H, w * H * 1.57], true)
-    const zA = z1 - H * 0.3; p.get('chapel', 'dressed').box([-0.95, g, zA - 0.5], [0.95, g + 0.13, zA + 0.62]); table(y, 0, g + 0.13, zA, 0.7)
+    const zA = z1 - H * 0.3; p.get('crypt', 'dressed').box([-0.95, g, zA - 0.5], [0.95, g + 0.13, zA + 0.62]); table(y, 0, g + 0.13, zA, 0.7)
     if (axis) casket(y, 0, g + 1.19, zA - 0.12, 0.9)
     if (coarse) return
     // A string of stone where the vault begins, carried round the end.
-    const line = p.get('chapel', 'dressed'); for (const k of [1, -1]) line.box([Math.min(k * H, k * (H - 0.07)), sp - 0.09, z1], [Math.max(k * H, k * (H - 0.07)), sp, zi])
+    const line = p.get('crypt', 'dressed'); for (const k of [1, -1]) line.box([Math.min(k * H, k * (H - 0.07)), sp - 0.09, z1], [Math.max(k * H, k * (H - 0.07)), sp, zi])
     line.sweep(Array.from({ length: 25 }, (_, i): Vec3 => { const a = (i / 24) * Math.PI; return [Math.cos(a) * (H - 0.03), sp - 0.045, z1 - Math.sin(a) * (H - 0.03)] }), [0, -1, 0], ribProfile(0.09, 0.07, 'chamfer'))
   })
 }

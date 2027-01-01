@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Vec3 } from '../build/mesh'
 import { Pieces } from '../build/pieces'
-import { pits } from '../chapels/crypt'
+import { pits, sunk } from '../chapels/crypt'
 import { BATTER, PAVING, walk, type Flight, type P2, type Site } from './site'
 
 /** From this fall on, a low wall keeps people from the edge, and piers stiffen the face. */
@@ -11,12 +11,12 @@ const DEEP = 0.8
 /** One spot on the edge: where it is, which way is out, and how low the ground lies there. */
 interface Spot { x: number; z: number; nx: number; nz: number; along: number; low: number; corner: boolean; edge: number }
 
-/** The stone that carries the church over falling ground: its paving, its walls down to the earth, and the steps from its doors. */
-export function podium(s: Site): Pieces {
+/** The stone that carries the church over falling ground: its paving, its walls down to the earth, and the steps from its doors. `fallen` opens the paving over galleries that have given way. */
+export function podium(s: Site, fallen = false): Pieces {
   const p = new Pieces(), o = s.outline, n = o.length, wall = p.get('floor', 'wall'), cut = p.get('floor', 'dressed'), flat = p.get('floor', 'paving')
   const normal = (i: number): P2 => { const a = o[i], b = o[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] }
   // ---- Paving, open over the stairs and rooms of a crypt
-  const c = s.plan.crypt, sheet = new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(x, -z))); if (c) for (const h of pits(c, s.plan)) sheet.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
+  const c = s.plan.crypt, sheet = new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(x, -z))); if (c) for (const h of [...pits(c, s.plan), ...(fallen && c.ring ? [sunk(c, s.plan)] : [])]) sheet.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
   flat.addGeometry(new THREE.ShapeGeometry(sheet), (x, y) => [x, PAVING, -y], () => [0, 1, 0])
 
   // ---- The face of the walls

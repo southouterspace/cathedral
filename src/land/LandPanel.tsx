@@ -103,7 +103,7 @@ export function LandPanel({ value, design, hold, using, brushes, onChange, onHol
     <p className="fact">A cut in {SOILS[soil]} stands at up to about {STANDS[soil]}°. <button onClick={onSoil}>Change the soil</button></p>
     {value.moved && <button className="more" onClick={() => onChange({ moved: '' })}>Clear what was shaped by hand</button>}
     {!level && <button className="more" onClick={() => { onChange(LAND_DEFAULT); setReset(r => r + 1) }}>Open, level ground again</button>}
-    <p className="fact">The walls and banks are hand estimates. They are not part of the test of the church.</p>
+    <p className="fact">The walls and banks are hand estimates. They are not part of the test of the church, which takes the earth round it as level.</p>
     <h3>What it has meant</h3>{symbolsOf('site').map(s => <Reading key={s.title} s={s} />)}
   </section>
 }

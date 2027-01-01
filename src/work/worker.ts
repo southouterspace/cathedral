@@ -35,7 +35,7 @@ export const jobs = {
   },
   double: (d: BayDesign, scope: Scope, bays: number, organ: OrganDesign | null = null) => { const s = packDouble(d, scope, bays); if (organ && scope === 'church') blockGround(s.ground, layoutOrgan(organ, d)); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
   /** The platform under the church, its walls and its steps. */
-  podium: (d: BayDesign, land: LandDesign) => { const p = merge(podium(new Site(land, lay(d), d.soil)).build().map(q => ({ g: q.geometry, kind: kindOf(d, q.part, q.finish) }))); return [p, buffers(p)] as const },
+  podium: (d: BayDesign, land: LandDesign, fallen: boolean) => { const p = merge(podium(new Site(land, lay(d), d.soil), fallen).build().map(q => ({ g: q.geometry, kind: kindOf(d, q.part, q.finish) }))); return [p, buffers(p)] as const },
   reckon: (d: BayDesign, land: LandDesign) => [reckon(new Site(land, lay(d), d.soil)), []] as const,
   evenFloor: (d: BayDesign, land: LandDesign) => [evenFloor(land, d), []] as const,
   /** Lets all the ground slide to where it can rest, and answers with the hand work as it then lies. */

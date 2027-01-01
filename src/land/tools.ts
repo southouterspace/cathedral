@@ -47,18 +47,22 @@ export function ramp(s: Site, a: [number, number], b: [number, number], wide: nu
   })
 }
 
-/** Lets earth that lies too steep slide to where it can rest. Earth is carried, never lost. Returns how far the worst of it still was from resting. */
-function slump(s: Site, x: number, z: number, r: number) {
-  const a = clamp(Math.ceil((x - r + HALF) / CELL), 3, SIDE - 4), b = clamp(Math.floor((x + r + HALF) / CELL), 3, SIDE - 4), c = clamp(Math.ceil((z - r + HALF) / CELL), 3, SIDE - 4), d = clamp(Math.floor((z + r + HALF) / CELL), 3, SIDE - 4), lies = steepest(s.soil) * 0.97, m = s.moved
+/** Lets earth that lies too steep slide to where it can rest. Earth is carried, never lost. Returns how far the worst of it still was from resting, and the spots between which anything moved. */
+function slump(s: Site, x: number, z: number, r: number, box = [0, SIDE, 0, SIDE]) {
+  const a = clamp(Math.ceil((x - r + HALF) / CELL), Math.max(3, box[0]), SIDE - 4), b = clamp(Math.floor((x + r + HALF) / CELL), 3, Math.min(SIDE - 4, box[1])), c = clamp(Math.ceil((z - r + HALF) / CELL), Math.max(3, box[2]), SIDE - 4), d = clamp(Math.floor((z + r + HALF) / CELL), 3, Math.min(SIDE - 4, box[3])), moved = [SIDE, 0, SIDE, 0], lies = steepest(s.soil) * 0.97, m = s.moved
   const w = b - a + 3, H = new Float32Array(w * (d - c + 3)), by = new Float32Array(H.length); let worst = 0
   for (let j = c - 1; j <= d + 1; j++) for (let i = a - 1; i <= b + 1; i++) H[(j - c + 1) * w + i - a + 1] = s.found(spot(i), spot(j)) + m[j * SIDE + i]
   for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) {
     if (Math.hypot(spot(i) - x, spot(j) - z) > r) continue
     const k = (j - c + 1) * w + i - a + 1
-    for (const [o, far] of [[1, CELL], [w, CELL], [w + 1, CELL * Math.SQRT2], [w - 1, CELL * Math.SQRT2], [-1, CELL], [-w, CELL], [-w - 1, CELL * Math.SQRT2], [1 - w, CELL * Math.SQRT2]]) { const over = H[k] - H[k + o] - lies * far; if (over > 0) { worst = Math.max(worst, over); by[k] -= over * 0.11; by[k + o] += over * 0.11 } }
+    for (const [o, far] of [[1, CELL], [w, CELL], [w + 1, CELL * Math.SQRT2], [w - 1, CELL * Math.SQRT2], [-1, CELL], [-w, CELL], [-w - 1, CELL * Math.SQRT2], [1 - w, CELL * Math.SQRT2]]) { const over = H[k] - H[k + o] - lies * far; if (over > 0) { moved[0] = Math.min(moved[0], i); moved[1] = Math.max(moved[1], i); moved[2] = Math.min(moved[2], j); moved[3] = Math.max(moved[3], j); worst = Math.max(worst, over); by[k] -= over * 0.11; by[k + o] += over * 0.11 } }
   }
   for (let j = c - 1; j <= d + 1; j++) for (let i = a - 1; i <= b + 1; i++) { const v = by[(j - c + 1) * w + i - a + 1]; if (v) m[j * SIDE + i] = clamp(m[j * SIDE + i] + v, -MOST, MOST) }
-  return worst
+  return { worst, moved }
 }
 /** Lets the whole site slide until all of it rests, or nearly. */
-export function settle(s: Site) { for (let n = 0; n < 500; n++) if (slump(s, 0, 0, HALF * 1.5) < 0.05) break }
+export function settle(s: Site) {
+  let box: number[] | undefined
+  // Only what moved, and the spots beside it, can move in the next pass.
+  for (let n = 0; n < 500; n++) { const { worst, moved } = slump(s, 0, 0, HALF * 1.5, box); if (worst < 0.05) break; box = [moved[0] - 2, moved[1] + 2, moved[2] - 2, moved[3] + 2] }
+}

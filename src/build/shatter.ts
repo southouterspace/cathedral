@@ -5,6 +5,7 @@ import type { BayDesign } from '../model/params'
 import { buildBelfry, piecesAtRest } from '../belfry/build'
 import type { BelfryDesign } from '../belfry/design'
 import { build, type Scope } from './church'
+import { sunk, within } from '../chapels/crypt'
 import { belfryTowers } from './front'
 import type { Part } from './pieces'
 import { baseOf } from './names'
@@ -22,11 +23,19 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   // A spire that goes over comes down through the first bays of the nave.
   spire: { spire: 0, roof: 1.2, vault: 1.5, window: 1.7 },
   fleche: { spire: 0, roof: 0.7, vault: 1 },
+  // The vaults of a crypt take the floor with them and what stands on it. The church stands on its own piers.
+  crypt: { crypt: 0, floor: 0.35, fitting: 0.4, figure: 0.4 },
+  footing: { crypt: 0, floor: 0.2, fitting: 0.3, figure: 0.3, pier: 0.5, arcade: 0.8, triforium: 1, wall: 1.1, window: 1.2, vault: 1.2, aisle: 1, flyer: 1.3, roof: 1.6 },
+  niche: { chapel: 0, roof: 0.9 },
   ground: { pier: 0, arcade: 0.3, buttress: 0.5, triforium: 0.5, wall: 0.6, window: 0.7, vault: 0.7, aisle: 0.8, flyer: 0.6, roof: 1.1 },
 }
 /** The sets that belong to one place only, and what brings them down. Everything else is brought down wherever it stands. */
 const FRONTS: PartId[] = ['tower', 'spire']
+/** What stands over a crypt goes only where the ground opens under it. */
+const OVER = ['crypt', 'fittings'], DIGS: PartId[] = ['crypt', 'footing']
 const falls = (cause: PartId, part: Part, set: string) => {
+  if (OVER.includes(set)) return DIGS.includes(cause) ? ORDER[cause][part] ?? 0.3 : undefined
+  if (cause === 'crypt' || (cause === 'niche' && set !== 'apse')) return undefined
   const front = set === 'west front', middle = set === 'crossing'
   if (front && !FRONTS.includes(cause)) return undefined
   // The needle over the crossing goes down with the crossing, and with nothing else.
@@ -37,13 +46,15 @@ const falls = (cause: PartId, part: Part, set: string) => {
   return ORDER[cause][part === 'stair' ? 'roof' : part]
 }
 /** How far from where it began a fall can reach, in metres. */
-export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13 }
-export const BREAKS = ['frame', 'respond', 'corbelled respond', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'heights', 'west front', 'belfry']
+export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13, footing: 30 }
+export const BREAKS = ['frame', 'respond', 'corbelled respond', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'heights', 'west front', 'belfry', ...OVER]
 
+/** Added to the kind of a stone that falls to the floor of a crypt and not to that of the church. */
+export const DEEP = 4
 /** Cuts a mesh into loose stones: triangles that share a cell of space move together. */
-function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9): Broken {
+function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell = 0.9, pit?: (x: number, z: number) => number): Broken {
   // Long faces are broken up first, or they would fall as splinters.
-  const g = new TessellateModifier(cell * 1.3, 6).modify(src.toNonIndexed()), P = g.attributes.position, n = P.count
+  const g = new TessellateModifier(cell * 1.3, pit ? 14 : 6).modify(src.toNonIndexed()), P = g.attributes.position, n = P.count
   const ids = new Int32Array(n / 3), sums: number[][] = [], keys = new Map<string, number>()
   for (let t = 0; t < n / 3; t++) {
     const c = [0, 1, 2].map(k => (P.getComponent(t * 3, k) + P.getComponent(t * 3 + 1, k) + P.getComponent(t * 3 + 2, k)) / 3)
@@ -62,7 +73,7 @@ function shatter(src: THREE.BufferGeometry, delay: number, solid: boolean, cell 
   const pos = grow('position', 3), nor = grow('normal', 3), uv = grow('uv', 2), chunk = new Float32Array(m * 4), seed = new Float32Array(m * 4), kind = new Float32Array(m)
   const tag = (i: number, id: number, k: number) => {
     const [x, y, z, c] = sums[id], cy = y / c
-    chunk.set([x / c, cy, z / c, delay + rnd(id, 9) * 0.45 + ((cy - min.y) / tall) * 0.35], i * 4)
+    chunk.set([x / c, cy, z / c, (pit?.(x / c, z / c) ?? 0) + delay + rnd(id, 9) * 0.45 + ((cy - min.y) / tall) * 0.35], i * 4); if (pit) k += DEEP
     seed.set([rnd(id, 1), rnd(id, 2), rnd(id, 3), rnd(id, 4)], i * 4); kind[i] = k
   }
   for (let i = 0; i < n; i++) tag(i, ids[Math.floor(i / 3)], solid ? 1 : 0)
@@ -93,6 +104,7 @@ interface Broken { pos: Float32Array; nor: Float32Array; uv: Float32Array; chunk
 export type Rubble = Broken & { kind: Float32Array }
 export interface Wreck { stone: Record<string, Rubble | undefined>; glass: Record<string, Rubble | undefined>; transfer: ArrayBuffer[] }
 
+const MASONRY = ['wall', 'dressed', 'web', 'paving', 'marble', 'dark']
 const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
     const total = list.reduce((s, x) => s + x.b.tag.length, 0)
     const r: Rubble = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), uv: new Float32Array(total * 2), chunk: new Float32Array(total * 4), seed: new Float32Array(total * 4), tag: new Float32Array(total), kind: new Float32Array(total) }
@@ -106,16 +118,20 @@ const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
 
 /** The whole bay broken for one cause, with everything that goes together in one mesh. */
 export function shatterPacked(d: BayDesign, cause: PartId, codes: Record<string, number>, scope: Scope = 'bay', belfry: BelfryDesign | null = null): Wreck {
-  const { groups } = build(d, scope, 1, false, !!belfry), out: Wreck = { stone: {}, glass: {}, transfer: [] }
+  const { groups, plan } = build(d, scope, 1, false, !!belfry), crypt = scope === 'church' ? plan.crypt : null, hole = crypt && DIGS.includes(cause) ? sunk(crypt, plan) : null, out: Wreck = { stone: {}, glass: {}, transfer: [] }
   if (belfry && scope === 'church' && FRONTS.includes(cause)) groups.belfry = { pieces: piecesAtRest(buildBelfry(belfry, belfryTowers(d))), at: [] }
   for (const set of [...BREAKS, ...Object.keys(groups).filter(k => baseOf(k) !== k)]) {
     const base = baseOf(set), mine = groups[set]?.d ?? d
     // What will not move is left as it is.
     if (!groups[set] || !groups[set].pieces.some(p => set === 'belfry' || falls(cause, p.part, base) !== undefined)) continue
     const stone: { b: Broken; kind: number }[] = []
+    // It opens in the west and runs towards the altar. What lies beyond the walls of the crypt never begins to fall.
+    const pit = OVER.includes(base) && hole ? (x: number, z: number) => (within(hole, x, z) ? (crypt!.west - z) * 0.045 : 1e6) : undefined
+    if (OVER.includes(base) && !pit) continue
+    const over = (g: THREE.BufferGeometry) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) if (within(hole!, P.getX(i), P.getZ(i))) return true; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox!; return hole!.some(([x, z]) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) }
     for (const p of groups[set].pieces) {
       const at = set === 'belfry' ? 0.2 : falls(cause, p.part, base), glass = p.finish === 'glass'
-      const x = at === undefined ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead' && set !== 'belfry', set === 'west front' ? 1.7 : 0.9)
+      const x = at === undefined || (pit && !over(p.geometry)) ? stand(p.geometry) : shatter(p.geometry, at, !glass && p.finish !== 'lead' && set !== 'belfry' && (!pit || MASONRY.includes(p.finish)), set === 'west front' ? 1.7 : 0.9, pit)
       if (glass) out.glass[set] = join([{ b: x, kind: codes[p.pane!] ?? 32 }], out); else stone.push({ b: x, kind: kindOf(mine, p.part, p.finish) })
     }
     out.stone[set] = join(stone, out)
