@@ -24,11 +24,14 @@ test('openings keep within their face and apart from each other, whatever is ask
 
 test('every kind of top and opening is built whole, with a stair and without', () => {
   const tries: Partial<Stage>[] = [...Object.entries(STAGE_CHOICES).flatMap(([k, v]) => v.map(x => ({ [k]: x }))), { rows: 3, rolls: 0, lights: 4, top: 'openwork', lantern: 0.5 }, { buttress: 0, lights: 1, cusps: 'no', lantern: 0 }, { spireShare: 0.3, top: 'saddle', hood: 'gable' }, { lucarnes: 4, spireWide: 0.5 }]
-  tries.forEach((t, i) => {
+  // All that go without a stair first, then all with one: only the towers change from one to the next, and the rest of the church is remembered.
+  const order = [...tries.keys()].sort((a, b) => (a % 2) - (b % 2) || a - b); expect(order).toHaveLength(tries.length)
+  for (const i of order) {
+    const t = tries[i]
     const d = withStage({ ...DEFAULT, ...(i % 2 ? { heights: HEIGHTS_DEFAULT } : {}) }, with_(t)), s = packShape(d, 'church', 1, true).stone['west front']
     expect(s.pos.every(Number.isFinite), JSON.stringify(t)).toBe(true); expect(s.nor.every(Number.isFinite), JSON.stringify(t)).toBe(true)
     for (let k = 0; k < s.nor.length; k += 3) if (Math.hypot(s.nor[k], s.nor[k + 1], s.nor[k + 2]) < 0.5) throw new Error(`a corner without a way to face: ${JSON.stringify(t)}`)
-  })
+  }
 }, 240000)
 
 test('one tower may differ from the other, and the light knows it too', () => {
