@@ -10,7 +10,7 @@ export interface Desk {
   o: OrganDesign; l: OrganLayout
   /** The stop and keyboard in hand, and the key being looked at. */
   d: Division; s: Stop; note: number
-  pick: (division: DivisionId, stop: string) => void; setNote: (n: number) => void
+  pick: (division: DivisionId, stop: string) => void; /** Opens the scales of the stop in hand. */ shape: () => void; setNote: (n: number) => void
   /** Changes the organ, as one step that can be undone. `put` changes it within a step that `mark` began. */
   edit: (o: OrganDesign) => void; put: (o: OrganDesign) => void; mark: () => void
   /** Changes the stop in hand. */

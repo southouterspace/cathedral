@@ -49,9 +49,9 @@ export function Slider({ label, value, min, max, step, show, onChange }: { label
 }
 
 /** Words to type. They are taken when the field is left or Enter is pressed. */
-export function TextField({ label, value, onCommit, ...rest }: { label: string; value: string; onCommit: (v: string) => void } & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
+export function TextField({ label, value, bare, onCommit, ...rest }: { label: string; value: string; /** Only the box, where a table already names it. */ bare?: boolean; onCommit: (v: string) => void } & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
   const [text, setText] = useState(value); useEffect(() => setText(value), [value])
-  return <label className="k-text"><span className="k-label">{label}</span><input {...rest} value={text} onChange={e => setText(e.target.value)} onBlur={() => { if (text.trim() !== value) onCommit(text.trim()) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+  return <label className="k-text"><span className={bare ? 'k-unseen' : 'k-label'}>{label}</span><input {...rest} value={text} onChange={e => setText(e.target.value)} onBlur={() => { if (text.trim() !== value) onCommit(text.trim()) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
 }
 
 type Act = Omit<ComponentProps<'button'>, 'value' | 'className' | 'children'>

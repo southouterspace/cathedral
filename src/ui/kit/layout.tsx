@@ -42,6 +42,6 @@ export function OptionCard({ picture, title, note, badge, warn, tool, ...act }: 
 export const Tiles = ({ label, columns, className = '', children }: { label: string; columns: number; className?: string; children: ReactNode }) => <div className={`k-tiles ${className}`.trim()} role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>{children}</div>
 export const Tile = ({ picture, children, ...act }: { picture: ReactNode } & ComponentProps<'button'>) => <button type="button" {...act} className="k-tile">{picture}<span>{children}</span></button>
 
-export function Quote({ title, text, quote, source }: { title: string; text?: ReactNode; quote?: string; source: ReactNode }) {
-  return <blockquote><b>{title}</b>{text && <span>{text}</span>}{quote && <q>{quote}</q>}<cite>{source}</cite></blockquote>
+export function Quote({ title, text, quote, source }: { title?: string; text?: ReactNode; quote?: string; source: ReactNode }) {
+  return <blockquote>{title && <b>{title}</b>}{text && <span>{text}</span>}{quote && <q>{quote}</q>}<cite>{source}</cite></blockquote>
 }
