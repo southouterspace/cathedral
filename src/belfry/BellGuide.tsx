@@ -26,7 +26,7 @@ export interface GuideProps {
   onChange: (w: Whole) => void; undo?: () => void; onClose: () => void; onSee?: () => void
 }
 /** For someone who has never hung a bell: what carries its voice, one thing at a time, and then five questions that end in a belfry. */
-export function Guide({ value, know, hear, ringing, halt, onChange, undo, onClose, onSee }: GuideProps) {
+export function BellGuide({ value, know, hear, ringing, halt, onChange, undo, onClose, onSee }: GuideProps) {
   const [page, setPage] = useState('praise'), [tried, setTried] = useState<Whole | null>(null), [took, setTook] = useState(false), [said, say] = useState<Answers>(ANSWERS)
   const l = LESSONS.find(x => x.id === page), q = QUESTIONS.find(x => x.key === page), building = !!q || page === 'yours', now = know(value)
   const step = useMemo(() => (l ? better(l.id, value, know) : null), [l, value, know]), made = useMemo(() => (building ? answer(said, value, know) : null), [building, said, value, know]), done = !!made && JSON.stringify(made) === JSON.stringify(value)

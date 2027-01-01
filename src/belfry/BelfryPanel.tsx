@@ -67,7 +67,7 @@ const DIAL: Record<WholeMeasure, { label: string; unit: string; about: string }>
 }
 const WORD = { stands: 'Sound', risk: 'At risk', fails: 'Fails' } as const, RANK = { stands: 2, risk: 1, fails: 0 }
 const tonnes = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)} t` : `${Math.round(kg)} kg`)
-const Guide = lazy(() => import('./Guide').then(m => ({ default: m.Guide })))
+const Guide = lazy(() => import('./BellGuide').then(m => ({ default: m.BellGuide })))
 const STONE: StepId[] = ['tower', 'openings', 'top']
 const same = (a: Whole, b: Whole) => (Object.keys(a) as (keyof Whole)[]).every(k => (k === 'own' ? a.tuning !== 'own' || String(a.own) === String(b.own) : typeof a[k] === 'object' ? JSON.stringify(a[k]) === JSON.stringify(b[k]) : a[k] === b[k]))
 /** What a choice changes, for the towers in hand. */
