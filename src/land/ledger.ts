@@ -32,7 +32,10 @@ export const wallFoot = (high: number, soil: Soil) => { const s = Math.sin((STAN
 
 export function reckon(s: Site): Ledger {
   const { cut, fill } = earthwork(s, null), { least, most } = s.drop(), lies = steepest(s.soil) * 1.02; let slips = 0
-  for (let z = -190; z <= 190; z += 4) for (let x = -190; x <= 190; x += 4) { const o = s.off(x, z); if (o < 1.5) continue; const a = (s.earth(x + 1, z) - s.earth(x - 1, z)) / 2, b = (s.earth(x, z + 1) - s.earth(x, z - 1)) / 2; if (Math.hypot(a, b) > lies) slips += 16 }
+  for (let z = -190; z <= 190; z += 4) for (let x = -190; x <= 190; x += 4) { const o = s.off(x, z); if (o < 1.5) continue
+    // Measured ground has stood as it is for ages, however steep. Only what is dug or heaped there can slide.
+    if (s.land.form === 'real' && Math.abs(s.earth(x, z, o) - s.found(x, z)) < 0.2) continue
+    const a = (s.earth(x + 1, z) - s.earth(x - 1, z)) / 2, b = (s.earth(x, z + 1) - s.earth(x, z - 1)) / 2; if (Math.hypot(a, b) > lies) slips += 16 }
   return { cut, fill, least, most, thick: s.land.edge === 'walls' && most > 1 ? wallFoot(most, s.soil) : 0, slips, steps: s.flights.map(f => ({ id: f.id, n: f.treads.length })), stranded: s.stranded }
 }
 

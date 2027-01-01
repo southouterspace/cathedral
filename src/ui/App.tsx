@@ -96,6 +96,8 @@ export default function App() {
   const [shown, setShown] = useState({ drawn: { forces: true, geometry: true, within: true }, solid: { forces: !flag('church'), geometry: !flag('church'), within: true } })
   const sort = view === 'model' ? 'solid' : 'drawn', overlays = shown[sort], setOverlays = (f: (o: typeof overlays) => typeof overlays) => setShown(s => ({ ...s, [sort]: f(s[sort]) }))
   const [time, setTime] = useState<SkyTime>({ place: 'chartres', month: 6, day: 21, hour: flag('church') ? 17.5 : 15 })
+  // On a real site the sun keeps to its latitude, and to the way the church is turned.
+  const real = seated && land.form === 'real' ? land.real : undefined, turn = real?.turn, lat = real?.lat, sky = useMemo<SkyTime>(() => (turn === undefined ? time : { ...time, turn, ...(lat === undefined ? {} : { lat }) }), [time, turn, lat]), setHour = (t: SkyTime) => setTime({ place: t.place, month: t.month, day: t.day, hour: t.hour })
   const [bays, setBays] = useState(5)
   const [scope, setScope] = useState<Scope>(() => (flag('church') ? 'church' : 'bay'))
   const [light, setLight] = useState(1)
@@ -134,7 +136,7 @@ export default function App() {
   }, [built, scope, ready])
   useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setLand(land) }, [land, shaping, ready])
   const landing = shaping && section === 'land' && scope === 'church', digging = landing && using && view === 'model'
-  useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setSpade(digging ? hold : null, landing) }, [hold, digging, landing, shaping, ready])
+  useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setSpade(digging ? hold : null, landing && view !== 'walk') }, [hold, digging, landing, shaping, ready, view])
   useEffect(() => {
     if (!landing) { setUsing(false); return }
     const key = (e: KeyboardEvent) => {
@@ -177,7 +179,7 @@ export default function App() {
   useEffect(() => { if (ready === 'yes') viewer.current?.setAnalysis(analysis) }, [analysis, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setView(view, faces[view]) }, [view, faces, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setOverlays(overlays) }, [overlays, ready])
-  useEffect(() => { if (ready === 'yes') viewer.current?.setTime(time) }, [time, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setTime(sky) }, [sky, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setBays(bays) }, [bays, ready])
   useEffect(() => { if (ready === 'yes') /* The belfry is judged by its own stone and oak, so it is not tinted there. */ viewer.current?.select(section === 'belfry' && view === 'model' ? null : partOf[section] ?? null) }, [section, ready, view])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
@@ -313,6 +315,7 @@ export default function App() {
           ? <SunDials key="light" time={time} bays={bays} onTime={setTime} onBays={setBays} />
           : <Dials key={`${section}-${revision}-${design.scheme === 'free'}-${one ? one.set + one.place : ''}`} section={def} design={shaped} onChange={one ? shapeOne : change} />}
         <DialRoot mode="inline" theme="dark" productionEnabled />
+        {section === 'light' && real && <p className="fact">{real.lat === undefined ? 'The sun follows the way the church is turned on its site.' : `The sun follows the site: latitude ${real.lat.toFixed(2)}°, with the altar at ${real.turn.toFixed(0)}° from north. The place above is not used.`}</p>}
         {section === 'bay' && <p className="fact">Vault {(dims.H / PIED).toFixed(0)} pieds, {dims.H.toFixed(1)} m{design.scheme === 'free' ? '' : design.scheme === 'quadratum' ? ', equal to the full width' : ', the height of an equilateral triangle on the full width'}</p>}
         {section === 'bay' && <p className="fact">Drag any gold line in the drawing to change the proportions. The storeys follow. Hold Option to move freely, and press Esc to put it back.{bent && <> <button onClick={straighten}>Even out the lines</button></>}</p>}
         {section === 'within' && <Within design={design} scope={scope} belfry={flag('belfry') ? belfry : null} onChange={replace} onShow={() => setView('section')} />}
@@ -336,7 +339,7 @@ export default function App() {
         </>}
       </footer>
 
-      {view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={time} onTime={setTime} light={light} locked={locked} ring={ring} organ={flag('organ') ? organ : null} />}
+      {view === 'walk' && !rendering && viewer.current && <WalkBar viewer={viewer.current} time={sky} onTime={setHour} light={light} locked={locked} ring={ring} organ={flag('organ') ? organ : null} />}
       {guide && <div className="guide" data-snapped={guide.snapped} style={{ left: guide.x, top: guide.y }}><b>{guide.name}</b><span>{guide.ratio}</span><small>{guide.size}</small></div>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {rendering && viewer.current && <RenderPanel viewer={viewer.current} onClose={() => setRendering(false)} />}

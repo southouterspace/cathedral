@@ -13,3 +13,26 @@
 .land .tools button[aria-pressed='true'], .land .winds button[aria-pressed='true'] { background: #e0bd76; color: #1b1712; }
 /* Two sets of sliders share one root here, and each would bring DialKit's own bar. */
 .land .dialkit-folder-header { display: none; }
+.land .real { gap: 8px; }
+.land .real b { font-size: 14px; }
+.land .bearing { display: grid; gap: 4px; }
+.land .bearing input { width: 100%; accent-color: #e0bd76; }
+.credit { margin: 0; font-size: 10.5px; line-height: 1.4; opacity: 0.65; }
+.credit a { color: inherit; }
+.places { width: min(684px, 92vw) !important; box-sizing: border-box; display: grid; gap: 10px; }
+.places [data-slot='dialog-description'] { margin: 0; }
+.places .seek { display: flex; gap: 6px; flex-wrap: wrap; }
+.places .seek input:not([type='file']) { flex: 1 1 200px; font: inherit; color: inherit; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .14); border-radius: 8px; padding: 7px 10px; }
+.places .begin { display: flex; flex-wrap: wrap; gap: 5px; }
+.places .begin button { padding: 4px 9px; font-size: 12px; }
+.places .begin button[aria-pressed='true'] { background: #e0bd76; color: #1b1712; }
+.places .found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 150px; overflow: auto; }
+.places .found button { width: 100%; text-align: left; font-size: 12px; }
+.places .map { position: relative; }
+.places canvas { display: block; width: 100%; aspect-ratio: 640 / 380; border-radius: 10px; cursor: crosshair; touch-action: none; }
+.places .near { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; }
+.places .near button { width: 30px; height: 30px; padding: 0; background: #111a27; }
+.places .foot { display: flex; align-items: center; gap: 8px; }
+.places .foot span { flex: 1; font-size: 12.5px; }
+.places .missing { margin: 0; font-size: 12px; color: #e0a63c; }
+.land [data-slot='segmented-control-item'] { padding-inline: 8px; flex: 1; }

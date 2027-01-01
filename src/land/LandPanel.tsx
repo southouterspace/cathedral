@@ -6,6 +6,7 @@ import { symbolsOf } from '../model/symbols'
 import { Reading } from '../ui/Meanings'
 import { Hand, latest } from '../work/client'
 import { isLevel, LAND_DEFAULT, SPAN, type Edge, type Form, type LandDesign } from './design'
+import { RealPlace } from './RealPlace'
 import type { Ledger } from './ledger'
 import { STANDS } from './site'
 import { FORCE, SIZE, type Hold, type Tool } from './tools'
@@ -17,6 +18,7 @@ const LIES: [Form, string, string][] = [
   ['bank', 'Edge', 'Level ground that drops away on one side, as at Bourges, where the choir was carried out past the old Roman wall and the ground there falls about six metres.'],
   ['spur', 'Spur', 'A tongue of high ground that falls on three sides.'],
   ['hill', 'Hill', 'High ground that falls all round.'],
+  ['real', 'Real', 'Ground measured at a real place, out to the horizon.'],
 ]
 const WINDS = [['north', '↑'], ['north-east', '↗'], ['east', '→'], ['south-east', '↘'], ['south', '↓'], ['south-west', '↙'], ['west', '←'], ['north-west', '↖']]
 const TOOLS: [Tool, string, string][] = [
@@ -34,9 +36,9 @@ const ICONS: Record<Tool, string> = { raise: 'M2 15h3c2 0 3-8 5-8s3 8 5 8h3M10 5
 type Sizes = Pick<LandDesign, 'height' | 'from' | 'run' | 'rolling' | 'floor' | 'apron'>
 /** DialKit writes each label from its name. */
 function Shape({ value, onChange }: { value: LandDesign; onChange: (p: Partial<Sizes>) => void }) {
-  const falls = value.form !== 'level', part = value.form === 'bank' || value.form === 'spur' || value.form === 'hill'
-  const got = useDialKit('Lie of the land', { ...(falls ? { heightOfTheFall: [value.height, ...SPAN.height] } : {}), ...(part ? { whereItBegins: [value.from, ...SPAN.from], lengthOfTheFall: [value.run, ...SPAN.run] } : {}), rollingGround: [value.rolling, ...SPAN.rolling], churchFloor: [value.floor, ...SPAN.floor], clearGround: [value.apron, ...SPAN.apron] } as never) as Record<string, number>, first = useRef(true)
-  const next = { height: got.heightOfTheFall ?? value.height, from: got.whereItBegins ?? value.from, run: got.lengthOfTheFall ?? value.run, rolling: got.rollingGround, floor: got.churchFloor, apron: got.clearGround }
+  const real = value.form === 'real', falls = value.form !== 'level' && !real, part = value.form === 'bank' || value.form === 'spur' || value.form === 'hill'
+  const got = useDialKit('Lie of the land', { ...(falls ? { heightOfTheFall: [value.height, ...SPAN.height] } : {}), ...(part ? { whereItBegins: [value.from, ...SPAN.from], lengthOfTheFall: [value.run, ...SPAN.run] } : {}), ...(real ? {} : { rollingGround: [value.rolling, ...SPAN.rolling] }), churchFloor: [value.floor, ...SPAN.floor], clearGround: [value.apron, ...SPAN.apron] } as never) as Record<string, number>, first = useRef(true)
+  const next = { height: got.heightOfTheFall ?? value.height, from: got.whereItBegins ?? value.from, run: got.lengthOfTheFall ?? value.run, rolling: got.rollingGround ?? value.rolling, floor: got.churchFloor, apron: got.clearGround }
   useEffect(() => { if (first.current) { first.current = false; return } onChange(next) }, Object.values(next)) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
@@ -70,7 +72,7 @@ export interface LandPanelProps {
 }
 /** The ground the church stands on: how it lies, the tools that shape it, and what it asks of the builders. */
 export function LandPanel({ value, design, hold, using, brushes, onChange, onHold, onUse, undo, redo, revision, onSoil }: LandPanelProps) {
-  const [ledger, setLedger] = useState<Ledger | null>(null), [busy, setBusy] = useState(false), hand = useRef<Hand | null>(null), ask = useRef<((a: { l: LandDesign; d: BayDesign }) => void) | null>(null), now = useRef(value), [reset, setReset] = useState(0), level = isLevel(value)
+  const [ledger, setLedger] = useState<Ledger | null>(null), [busy, setBusy] = useState(false), hand = useRef<Hand | null>(null), ask = useRef<((a: { l: LandDesign; d: BayDesign }) => void) | null>(null), now = useRef(value), [reset, setReset] = useState(0), [seeking, setSeeking] = useState(false), level = isLevel(value)
   useEffect(() => { now.current = value }, [value])
   useEffect(() => { const h = new Hand(); hand.current = h; ask.current = latest((a: { l: LandDesign; d: BayDesign }) => h.run('reckon', a.d, a.l), setLedger); return () => h.end() }, [])
   useEffect(() => { ask.current?.({ l: value, d: design }) }, [value, design])
@@ -80,9 +82,10 @@ export function LandPanel({ value, design, hold, using, brushes, onChange, onHol
     <div className="lead"><h2>Shape of the land</h2><p>The ground the church stands on. Choose how it lies, then shape it by hand.</p></div>
     <div className="row2"><button onClick={undo} disabled={!undo}>Undo</button><button onClick={redo} disabled={!redo}>Redo</button></div>
     <div className="turn"><span>How it lies</span>
-      <SegmentedControl value={value.form} onValueChange={v => v && onChange({ form: v as Form })} aria-label="How the land lies"><SegmentedControlIndicator />{LIES.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
+      <SegmentedControl value={value.form} onValueChange={(v, how) => { if (v === 'real' && !value.real) { how.cancel(); setSeeking(true) } else if (v) onChange({ form: v as Form }) }} aria-label="How the land lies"><SegmentedControlIndicator />{LIES.map(([id, name]) => <SegmentedControlItem key={id} value={id}>{name}</SegmentedControlItem>)}</SegmentedControl>
       <p className="fact">{LIES.find(l => l[0] === value.form)![2]}</p></div>
-    {value.form !== 'level' && value.form !== 'hill' && <div className="turn"><span>It falls to the {WINDS[at][0]}</span>
+    <RealPlace value={value.form === 'real' ? value.real : undefined} open={seeking} onOpen={setSeeking} onChange={(real, what) => { onChange({ real, form: 'real', ...(what ? {} : { moved: '', floor: 0 }) }, what); if (!what) setReset(r => r + 1) }} />
+    {value.form !== 'level' && value.form !== 'hill' && value.form !== 'real' && <div className="turn"><span>It falls to the {WINDS[at][0]}</span>
       <div className="winds" role="group" aria-label="Which way it falls">{WINDS.map(([name, mark], i) => <button key={name} aria-pressed={i === at} aria-label={name} title={name} onClick={() => onChange({ toward: i * 45 })}>{mark}</button>)}</div></div>}
 
     <h3>Shape it by hand</h3>
@@ -98,7 +101,7 @@ export function LandPanel({ value, design, hold, using, brushes, onChange, onHol
       <SegmentedControl value={value.edge} onValueChange={v => v && onChange({ edge: v as Edge })} aria-label="Where the ground falls away"><SegmentedControlIndicator /><SegmentedControlItem value="walls">Stone walls</SegmentedControlItem><SegmentedControlItem value="earth">Banked earth</SegmentedControlItem></SegmentedControl>
       <p className="fact">{value.edge === 'walls' ? 'The church stands on a stone platform that goes down to the ground.' : 'Earth is heaped up to the floor, and its banks run out into the land.'}</p></div>
     {!level && <div className="row2"><button disabled={busy} title="Finds the floor height at which the earth dug away fills the hollows" onClick={() => void work(async h => ({ floor: await h.run('evenFloor', design, value) }))}>Balance digging and filling</button>
-      <button disabled={busy} onClick={() => void work(async h => ({ moved: await h.run('settleLand', design, value) }))}>Let it all slide</button></div>}
+      {value.form !== 'real' && <button disabled={busy} onClick={() => void work(async h => ({ moved: await h.run('settleLand', design, value) }))}>Let it all slide</button>}</div>}
     {ledger && !level && <Facts l={ledger} land={value} />}
     <p className="fact">A cut in {SOILS[soil]} stands at up to about {STANDS[soil]}°. <button onClick={onSoil}>Change the soil</button></p>
     {value.moved && <button className="more" onClick={() => onChange({ moved: '' })}>Clear what was shaped by hand</button>}
