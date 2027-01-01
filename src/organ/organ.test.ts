@@ -2,17 +2,21 @@ import { describe, expect, test } from 'vitest'
 import { DEFAULT, PRESETS } from '../model/params'
 import { fromFile, toFile } from '../model/store'
 import { buildOrgan, packOrgan } from './build'
+import { palletFor } from './action'
+import { even, heard, powers } from './balance'
 import { checkOrgan } from './check'
-import { mendOrgan, STYLES, type OrganDesign, type StyleId } from './design'
+import { mendOrgan, pipesOf, STYLES, temperOf, type OrganDesign, type StyleId } from './design'
 import { Engine, stock, type Kept } from './engine'
+import { furnish } from './inside'
 import { hidden, layoutOrgan, settle } from './layout'
 import { midiActs, readMidi } from './midi'
-import { normal, pipe, reckon } from './pipes'
+import { pipeList, scaleList } from './papers'
+import { normal, pipe, reckon, settings } from './pipes'
 import { acts, PIECES } from './pieces'
 import PIPES from './recorded/pipes.json'
 import { blend, BLENDS, whole } from './registrations'
 import { KINDS, TONES, type Stop, type Tone } from './stops'
-import { fifthOff, keyHz, TEMPERS, thirdOff, type TemperId } from './tuning'
+import { beats, fifthOff, keyHz, readScala, TEMPERS, toScala, thirdOff, type TemperId } from './tuning'
 
 const IDS = Object.keys(STYLES) as StyleId[], RATE = 24000
 /** A bank of plain sines, one second each, at the pitch of every row. */
@@ -49,7 +53,7 @@ describe('in the church', () => {
     for (const p of PRESETS) for (const id of IDS) { const c = checkOrgan(settle(STYLES[id].build(), p.design), p.design); expect(c.findings.filter(f => f.status === 'fails').map(f => `${p.id} ${id} ${f.id}`)).toEqual([]) }
   })
   test('every fix that is offered helps', () => {
-    const o = STYLES.north.build(), d = PRESETS.find(p => p.id === 'paris')!.design, broken: OrganDesign = { ...o, bellows: 2, case: { ...o.case, front: 60 }, divisions: o.divisions.map((q, i) => (i ? q : { ...q, stops: q.stops.filter(s => s.feet !== 2 && s.feet !== 4).map(s => ({ ...s, voice: s.kind === 'principal' ? 3.2 : s.voice })) })) }
+    const o = STYLES.north.build(), d = PRESETS.find(p => p.id === 'paris')!.design, broken: OrganDesign = { ...o, bellows: 2, case: { ...o.case, front: 60, crown: 'pinnacles' }, divisions: o.divisions.map((q, i) => (i ? q : { ...q, stops: q.stops.filter(s => s.feet !== 2 && s.feet !== 4).map(s => ({ ...s, voice: s.kind === 'principal' ? 3.2 : s.voice })) })) }
     const rank = { stands: 0, risk: 1, fails: 2 }, c = checkOrgan(broken, d), bad = c.findings.filter(f => f.status !== 'stands'); expect(bad.map(f => f.id)).toEqual(expect.arrayContaining(['height', 'wind', 'speech', 'chorus-back']))
     for (const f of bad) for (const x of f.fixes) { const after = checkOrgan(x.organ, d).findings.find(q => q.id === f.id); expect(after ? rank[after.status] : 0, `${f.id}: ${x.say}`).toBeLessThan(rank[f.status]) }
   })
@@ -99,4 +103,42 @@ describe('MIDI files', () => {
   test('reads notes, running status and a change of tempo', () => { const f = file([0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 96, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0xff, 0x2f, 0], [0, 0x90, 60, 100, 96, 60, 0, 0, 62, 80, 96, 62, 0, 0, 0xff, 0x2f, 0]), { notes } = readMidi(f); expect(notes.map(n => [n.key, n.at, n.long])).toEqual([[60, 0, 0.5], [62, 0.5, 1]]) })
   test('gives the lowest of three voices to the feet', () => { const t = (k: number) => [0, 0x90, k, 90, 96, 0x80, k, 0, 0, 0xff, 0x2f, 0], a = midiActs(file(t(72), t(60), t(40)), STYLES.north.build()).acts; expect(a.filter(x => x.do === 'on').map(x => ('div' in x ? `${x.div}${x.key}` : '')).sort()).toEqual(['great60', 'great72', 'pedal40']) })
   test('refuses what is not one', () => { expect(() => readMidi(new ArrayBuffer(3))).toThrow(); expect(() => readMidi(new Uint8Array(40).buffer)).toThrow() })
+})
+
+describe('The drawing office', () => {
+  const north = STYLES.north.build(), bare = (o: OrganDesign) => JSON.parse(JSON.stringify(o)) as OrganDesign
+  test('gives every pallet the opening Colin Pykett asks, and no heavy one', () => {
+    const p = palletFor(36, 1568, 75); expect(p.count * p.fall * (p.length + p.width) * 1e6).toBeCloseTo(3.5 * 1568, 0); expect(p.width).toBeGreaterThanOrEqual(2 * p.fall); expect(p.length).toBeLessThanOrEqual(0.3); expect(p.pluck).toBeLessThanOrEqual(200)
+  })
+  test('bends a scale only where it is bent', () => {
+    const s = { ...north.divisions[0].stops[0], curve: { scale: [0, 0, 0, 4, 0, 0] } }, was = north.divisions[0].stops[0]
+    expect(settings(s, 72).scale - settings(was, 72).scale).toBeCloseTo(4); expect(settings(s, 66).scale - settings(was, 66).scale).toBeCloseTo(2); expect(settings(s, 48).scale).toBe(settings(was, 48).scale)
+    expect(pipe(s, 500, 75, 72).width).toBeGreaterThan(pipe(was, 500, 75, 72).width)
+  })
+  test('keeps what the designer wrote, and mends what is broken', () => {
+    const o = bare(north), d = o.divisions[1], t = d.stops.find(s => s.kind === 'mixture')!; d.wind = 90; d.stand = 'above'; t.breaks = [{ key: 36, feet: [2, 1] }, { key: 60, feet: [4, 2, 2] }]; d.stops[0].to = 70; d.stops[0].mouth = 0.2; d.stops[0].curve = { voice: [0, 0.1, 0, 0, 0, 0] }; o.action = 'lever'; o.case.deep = 4; o.own = { ...temperOf(o), since: 0, cents: [0, 90, 190, 300, 390, 500, 590, 700, 790, 890, 1000, 1090] }
+    const back = mendOrgan(JSON.parse(JSON.stringify(o)))!; expect(back).toEqual(o); expect(mendOrgan(back)).toEqual(back)
+    expect(pipesOf(back.divisions[1], back.divisions[1].stops.find(s => s.id === t.id)!, 60).reduce((a, r) => a + r.count, 0)).toBe(3)
+    const bad = JSON.parse(JSON.stringify(o)); bad.divisions[1].wind = 'x'; bad.divisions[1].stand = 'moon'; bad.divisions[1].stops[0].curve = { scale: [1, null], nose: 3 }; bad.own = { cents: [1] }; bad.divisions[1].stops.find((s: { id: string }) => s.id === t.id).breaks = [{ key: 1e9, feet: 'no' }]
+    const m = mendOrgan(bad)!; expect(m.own).toBeUndefined(); expect(() => { checkOrgan(m, DEFAULT); pipeList(m); scaleList(m) }).not.toThrow()
+  })
+  test('reads the Scala file it writes', () => {
+    const t = temperOf(north), r = readScala(toScala(t)); expect(r).toBeTruthy(); (r as { cents: number[] }).cents.forEach((c, i) => expect(c).toBeCloseTo(t.cents[i], 3))
+    expect(beats(440, 660, 3, 2)).toBeCloseTo(0)
+  })
+  test('lists every pipe of every organ it can begin from', () => {
+    for (const k of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
+      const o = STYLES[k].build(), rows = pipeList(o).trim().split('\r\n').slice(1).map(r => r.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!)
+      expect(rows.reduce((n, r) => n + parseInt(r[5]), 0), k).toBe(reckon(o).pipes); expect(rows.reduce((n, r) => n + parseInt(r[5]) * parseFloat(r[22]), 0) / reckon(o).metal, k).toBeGreaterThan(0.5)
+      expect(pipeList(o)).not.toMatch(/NaN|undefined|Infinity/)
+    }
+  })
+  test('stands the chests apart from each other, inside the case', () => {
+    for (const k of Object.keys(STYLES) as (keyof typeof STYLES)[]) { const o = STYLES[k].build(), l = layoutOrgan(o, DEFAULT), f = furnish(o, l.main, !!l.back); expect(f.deep, k).toBeLessThanOrEqual(l.main.depth + 0.06)
+      const ps = f.placed.filter(p => p.stand !== 'rail'); ps.forEach((p, i) => ps.slice(i + 1).forEach(q => { if (p.y === q.y) expect(p.x1 <= q.x0 + 1e-6 || q.x1 <= p.x0 + 1e-6 || p.z1 <= q.z0 + 1e-6 || q.z1 <= p.z0 + 1e-6, `${k} ${p.division.name} ${q.division.name}`).toBe(true) })) }
+  })
+  test('voices a stop even over its keys', () => {
+    const d = north.divisions[0], s = d.stops[0], way = Array(8).fill(1), n = { ...s, curve: { ...s.curve, loud: even(north, d, s, way) } }, run = (q: Stop) => [36, 48, 60, 72, 84].map(k => heard(powers(north, d, q, k), way)), gap = (v: number[]) => Math.max(...v) - Math.min(...v)
+    expect(gap(run(n))).toBeLessThan(Math.max(0.6, gap(run(s)) * 0.3))
+  })
 })

@@ -1,5 +1,5 @@
-import { KINDS, ranksAt, type KindId, type Stop } from './stops'
-import { TEMPERS, type TemperId } from './tuning'
+import { AT_C, BENT, COMPOUND, KINDS, ranksAt, type KindId, type Stop } from './stops'
+import { TEMPERS, type Temper, type TemperId } from './tuning'
 
 export type DivisionId = 'great' | 'back' | 'upper' | 'breast' | 'swell' | 'echo' | 'pedal'
 export interface Division {
@@ -8,10 +8,17 @@ export interface Division {
   from: number; to: number
   /** Behind shutters, which the player opens and closes. */
   boxed?: boolean
+  /** Wind of its own, where it differs from the rest of the organ. */
+  wind?: number
+  /** Where its chest stands. Left out, it goes where such a keyboard usually does. */
+  stand?: Stand
   stops: Stop[]
 }
 /** From one keyboard to another: playing `on` sounds `adds` too, `up` semitones higher. */
 export interface Coupler { on: DivisionId; adds: DivisionId; up?: number }
+/** In the back case, over the desk, behind the front, above that, behind it, or at either side. */
+export const STANDS = ['rail', 'breast', 'front', 'above', 'behind', 'sides'] as const
+export type Stand = (typeof STANDS)[number]
 export type Place = 'west' | 'nest' | 'choir'
 export interface OrganCase {
   /** Towers of round or pointed plan, with flats of pipes between them. */
@@ -27,6 +34,8 @@ export interface OrganCase {
   carving: number
   /** A smaller case at the player’s back, on the rail of the gallery. */
   back: boolean
+  /** Depth from the front to the back, in metres. Left out, it is as deep as the chests ask. */
+  deep?: number
 }
 export type StyleId = 'blockwerk' | 'nest' | 'italian' | 'north' | 'french' | 'symphonic'
 export interface OrganDesign {
@@ -35,6 +44,10 @@ export interface OrganDesign {
   place: Place
   /** Pitch of a′ in hertz, and how the notes are tempered. */
   a: number; temper: TemperId
+  /** A tuning of one's own, which then stands in place of `temper`. */
+  own?: Temper
+  /** Whether the keys pull the pallets themselves, or a small bellows at each key does it for them. */
+  action?: 'tracker' | 'lever'
   /** Wind, as builders measure it: millimetres of water. */
   wind: number
   /** Wedge bellows, and the area of one, in square metres. */
@@ -46,11 +59,11 @@ export interface OrganDesign {
 
 export const RANGE = {
   a: [392, 506, 1], wind: [40, 130, 1], bellows: [2, 24, 1], bellowsArea: [1, 6, 0.1], give: [0, 1, 0.05],
-  front: [4, 32, 1], gilding: [0, 1, 0.05], carving: [0, 1, 0.05], scale: [-12, 12, 0.5], voice: [0.8, 2.9, 0.05], loud: [-9, 6, 0.5], ranks: [1, 12, 1], every: [5, 24, 1],
+  front: [4, 32, 1], gilding: [0, 1, 0.05], carving: [0, 1, 0.05], scale: [-12, 12, 0.5], voice: [0.8, 2.9, 0.05], loud: [-9, 6, 0.5], ranks: [1, 12, 1], every: [5, 24, 1], mouth: [0.16, 0.3, 0.005], deep: [0.8, 6, 0.1],
 } as const
 export type Measure = keyof typeof RANGE
 /** A typed value may go past the sliders, as far as this. */
-const HARD: Partial<Record<Measure, [number, number]>> = { a: [340, 560], wind: [20, 400], bellows: [1, 60], bellowsArea: [0.3, 12], front: [2, 64], scale: [-20, 24], voice: [0.4, 3.4], loud: [-24, 12], ranks: [1, 20], every: [3, 60] }
+const HARD: Partial<Record<Measure, [number, number]>> = { a: [340, 560], wind: [20, 400], bellows: [1, 60], bellowsArea: [0.3, 12], front: [2, 64], scale: [-20, 24], voice: [0.4, 3.4], loud: [-24, 12], ranks: [1, 20], every: [3, 60], mouth: [0.1, 0.4], deep: [0.6, 9] }
 export const clampOrgan = (k: Measure, v: number) => { const [lo, hi] = HARD[k] ?? [RANGE[k][0], RANGE[k][1]], c = Math.min(hi, Math.max(lo, v)); return RANGE[k][2] === 1 ? Math.round(c) : c }
 
 let n = Date.now() % 1e8
@@ -117,7 +130,7 @@ export const STYLES: Record<StyleId, Style> = {
     name: 'The symphonic organ', year: 1890, place: 'after Saint-Ouen, Rouen',
     text: 'One great swelling sound, from strings behind closed shutters to a wall of reeds. Foundations at eight feet come first, and the wind rises towards the treble.',
     source: { text: 'Aristide Cavaillé-Coll, 1890: 64 stops, 56 notes and a pedal of 30. His list is followed here for three manuals and pedal.', url: 'https://mypipeorganhobby.blogspot.com/2010_07_08_archive.html' },
-    build: () => ({ style: 'symphonic', place: 'west', a: 440, temper: 'equal', wind: 100, bellows: 8, bellowsArea: 5, give: 0.05,
+    build: () => ({ style: 'symphonic', place: 'west', a: 440, temper: 'equal', wind: 100, bellows: 8, bellowsArea: 5, give: 0.05, action: 'lever',
       divisions: [
         D('great', 'Grand-Orgue', C2, 91, [stop('montre', 16), stop('bourdon', 16), stop('montre', 8), stop('montre', 8, 'Diapason', { scale: 2, voice: 1.4 }), stop('bourdon', 8), stop('harmonic', 8), stop('salicional', 8), stop('montre', 4, 'Prestant'), stop('montre', 2, 'Doublette'), stop('mixture', 2.667, 'Fourniture', { ranks: 5 }), stop('cornet', 16, 'Cornet', { ranks: 5, from: 48 }), stop('bombarde', 16), stop('harmonique', 8, 'Trompette en chamade'), stop('harmonique', 4, 'Clairon en chamade')]),
         D('back', 'Positif', C2, 91, [stop('montre', 8), stop('bourdon', 8), stop('gambe', 8), stop('unda', 8), stop('salicional', 4, 'Dulciane'), stop('chimney', 4, 'Flûte douce'), stop('montre', 2, 'Doublette'), stop('mixture', 1.333, 'Plein jeu', { ranks: 5 }), stop('trompette', 8), stop('cromorne', 8), stop('trompette', 4, 'Clairon')]),
@@ -145,22 +158,27 @@ export function mendOrgan(x: unknown): OrganDesign | null {
     const stops = (Array.isArray(d.stops) ? d.stops : []).filter(s => s && s.kind in KINDS && Number.isFinite(s.feet) && s.feet > 0.2 && s.feet <= 64).slice(0, 40).map(s => {
       let id = String(s.id ?? s.kind).replace(/[^\w+-]/g, '') || s.kind; while (ids.has(id)) id += '+'; ids.add(id)
       const out: Stop = { id, kind: s.kind, name: String(s.name ?? KINDS[s.kind].name).slice(0, 40), feet: s.feet }
-      for (const m of ['scale', 'voice', 'loud', 'ranks', 'every'] as const) if (typeof s[m] === 'number' && Number.isFinite(s[m])) out[m] = clampOrgan(m, s[m]!)
-      if (typeof s.from === 'number' && Number.isFinite(s.from)) out.from = Math.round(s.from)
+      for (const m of ['scale', 'voice', 'loud', 'ranks', 'every', 'mouth'] as const) if (typeof s[m] === 'number' && Number.isFinite(s[m])) out[m] = clampOrgan(m, s[m]!)
+      for (const m of ['from', 'to'] as const) if (typeof s[m] === 'number' && Number.isFinite(s[m])) out[m] = Math.round(s[m]!)
+      if (s.tin === null || (typeof s.tin === 'number' && s.tin >= 0 && s.tin <= 1)) out.tin = s.tin
+      if (s.curve && typeof s.curve === 'object') { const c: Stop['curve'] = {}; for (const m of BENT) { const v = s.curve[m]; if (Array.isArray(v) && v.length === AT_C.length && v.every(x => typeof x === 'number' && Math.abs(x) <= 40)) c[m] = [...v] } if (Object.keys(c).length) out.curve = c }
+      if (Array.isArray(s.breaks) && COMPOUND.includes(s.kind)) { const b = s.breaks.filter(q => q && Number.isFinite(q.key) && Array.isArray(q.feet)).slice(0, 40).map(q => ({ key: Math.round(q.key), feet: q.feet.filter(f => typeof f === 'number' && f > 0.05 && f <= 64).slice(0, 24) })).filter(q => q.feet.length).sort((x, y) => x.key - y.key); if (b.length) out.breaks = b }
       return out
     })
-    divisions.push({ id: d.id!, name: String(d.name ?? d.id).slice(0, 40), from, to, stops, ...(d.boxed ? { boxed: true } : {}) })
+    divisions.push({ id: d.id!, name: String(d.name ?? d.id).slice(0, 40), from, to, stops, ...(d.boxed ? { boxed: true } : {}), ...(typeof d.wind === 'number' && Number.isFinite(d.wind) ? { wind: clampOrgan('wind', d.wind) } : {}), ...(STANDS.includes(d.stand!) ? { stand: d.stand } : {}) })
   }
   if (!divisions.length) return base
-  const has = (id: unknown) => divisions.some(d => d.id === id)
+  const has = (id: unknown) => divisions.some(d => d.id === id), t = o.own, mine = t && Array.isArray(t.cents) && t.cents.length === 12 && t.cents.every(v => typeof v === 'number' && Number.isFinite(v)) ? { own: { name: String(t.name ?? 'My own').slice(0, 60), since: 0, about: String(t.about ?? '').slice(0, 200), cents: [...t.cents] } } : {}
   return {
     style, place: near(o.place, ['west', 'nest', 'choir'] as const, base.place), a: num('a', o.a, base.a), temper: near(o.temper, Object.keys(TEMPERS) as TemperId[], base.temper), wind: num('wind', o.wind, base.wind),
-    bellows: num('bellows', o.bellows, base.bellows), bellowsArea: num('bellowsArea', o.bellowsArea, base.bellowsArea), give: num('give', o.give, base.give), divisions,
+    bellows: num('bellows', o.bellows, base.bellows), bellowsArea: num('bellowsArea', o.bellowsArea, base.bellowsArea), give: num('give', o.give, base.give), ...mine, ...(o.action === 'lever' ? { action: 'lever' as const } : {}), divisions,
     couplers: (Array.isArray(o.couplers) ? o.couplers : []).filter(q => q && has(q.on) && has(q.adds) && q.on !== q.adds).map(q => ({ on: q.on, adds: q.adds, ...(q.up ? { up: Math.max(-12, Math.min(12, Math.round(q.up))) } : {}) })),
-    case: { towers: near(c.towers, [3, 5, 7] as const, base.case.towers), middle: near(c.middle, ['high', 'low'] as const, base.case.middle), front: num('front', c.front, base.case.front), crown: near(c.crown, ['pinnacles', 'pediment', 'lantern'] as const, base.case.crown), wings: typeof c.wings === 'boolean' ? c.wings : base.case.wings, gilding: num('gilding', c.gilding, base.case.gilding), carving: num('carving', c.carving, base.case.carving), back: typeof c.back === 'boolean' ? c.back : base.case.back },
+    case: { towers: near(c.towers, [3, 5, 7] as const, base.case.towers), middle: near(c.middle, ['high', 'low'] as const, base.case.middle), front: num('front', c.front, base.case.front), crown: near(c.crown, ['pinnacles', 'pediment', 'lantern'] as const, base.case.crown), wings: typeof c.wings === 'boolean' ? c.wings : base.case.wings, gilding: num('gilding', c.gilding, base.case.gilding), carving: num('carving', c.carving, base.case.carving), back: typeof c.back === 'boolean' ? c.back : base.case.back, ...(typeof c.deep === 'number' && Number.isFinite(c.deep) ? { deep: clampOrgan('deep', c.deep) } : {}) },
   }
 }
 
 /** Every pipe that a key wakes in a stop, or none where the stop does not reach. */
-export const pipesOf = (d: Division, s: Stop, key: number) => (key < Math.max(d.from, s.from ?? 0) || key > d.to ? [] : ranksAt(s, key - C2))
+export const pipesOf = (d: Division, s: Stop, key: number) => (key < Math.max(d.from, s.from ?? 0) || key > Math.min(d.to, s.to ?? 127) ? [] : ranksAt(s, key - C2))
 export const LOW = C2
+export const windOf = (o: OrganDesign, d: Division) => d.wind ?? o.wind
+export const temperOf = (o: OrganDesign): Temper => o.own ?? TEMPERS[o.temper]

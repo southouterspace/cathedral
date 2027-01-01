@@ -139,3 +139,10 @@ export function disposeGroup(o: THREE.Object3D) {
   o.traverse(c => { (c as THREE.Mesh).geometry?.dispose() })
   o.removeFromParent()
 }
+
+/** The ground in a drawing: lines of equal height on the plan, or the ground cut through, with the land as it was found drawn faintly. */
+export function landLines(l: { thin: number[]; bold: number[]; done: number[]; found: number[] }) {
+  const group = new THREE.Group(), earth = '#c39a63'
+  if (l.thin.length) group.add(lines(l.thin, earth, 1, 0.4)); if (l.bold.length) group.add(lines(l.bold, earth, 1.6, 0.8)); if (l.found.length) group.add(lines(l.found, earth, 1.2, 0.5)); if (l.done.length) group.add(lines(l.done, earth, 2.4, 0.95))
+  return group
+}

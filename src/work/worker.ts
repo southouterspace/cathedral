@@ -4,9 +4,16 @@ import type { OrganDesign } from '../organ/design'
 import { blockGround, buildOrgan, packOrgan } from '../organ/build'
 import { bulkOf, layoutOrgan } from '../organ/layout'
 import { stopAt } from '../heights/walk'
+import { pack as packLand, type LandDesign } from '../land/design'
+import { podium } from '../land/podium'
+import { evenFloor, reckon } from '../land/ledger'
+import { Site } from '../land/site'
+import { settle } from '../land/tools'
+import { lay } from '../model/plan'
 import { belfryTowers } from '../build/front'
 import type { Scope } from '../build/church'
-import { buffers, edges, packDouble, packShape, type Packed } from '../build/pack'
+import { kindOf } from '../build/stone'
+import { buffers, edges, merge, packDouble, packShape, type Packed } from '../build/pack'
 import { analyse, type PartId } from '../structure/analyse'
 import { judgeChurch, withStage } from '../structure/church'
 import { reach } from '../structure/reach'
@@ -27,6 +34,12 @@ export const jobs = {
     return [s, buffers(...Object.values(s.stone), ...Object.values(s.glass), ...Object.values(s.flame))] as const
   },
   double: (d: BayDesign, scope: Scope, bays: number, organ: OrganDesign | null = null) => { const s = packDouble(d, scope, bays); if (organ && scope === 'church') blockGround(s.ground, layoutOrgan(organ, d)); return [s, [...buffers(...s.stone, ...s.glass), s.ground.solid.buffer as ArrayBuffer]] as const },
+  /** The platform under the church, its walls and its steps. */
+  podium: (d: BayDesign, land: LandDesign, fallen: boolean) => { const p = merge(podium(new Site(land, lay(d), d.soil), fallen).build().map(q => ({ g: q.geometry, kind: kindOf(d, q.part, q.finish) }))); return [p, buffers(p)] as const },
+  reckon: (d: BayDesign, land: LandDesign) => [reckon(new Site(land, lay(d), d.soil)), []] as const,
+  evenFloor: (d: BayDesign, land: LandDesign) => [evenFloor(land, d), []] as const,
+  /** Lets all the ground slide to where it can rest, and answers with the hand work as it then lies. */
+  settleLand: (d: BayDesign, land: LandDesign) => { const s = new Site(land, lay(d), d.soil); settle(s); return [packLand(s.moved), []] as const },
   forces: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [scope === 'church' ? judgeChurch(d, belfry) : analyse(d), []] as const,
   repair: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => [repair(d, scope === 'church' ? x => judgeChurch(x, belfry) : analyse), []] as const,
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },

@@ -18,6 +18,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | Flag | Turns on |
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
+| `land` | The shape of the ground under the church, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 
 `?flags=bay` turns it on in that browser and is remembered. `?flags=` turns everything off.
@@ -29,7 +30,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/build`: turns a design into stone. Everything is generated; there are no imported models.
 - `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
 - `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
-- `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings.
+- `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
 
 ## What the structural model is, and is not

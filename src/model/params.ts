@@ -18,6 +18,8 @@ export interface BayDesign {
   chapels?: ChapelsDesign
   /** The bell stage and the tops of the west towers. Left out, they are of the plain kind. */
   stage?: Stages
+  /** True where the ground is shaped, so that the church stands on a platform and brings no paving of its own beyond its doors. */
+  land?: true
   scheme: Scheme
   /** Pier axis to pier axis across the nave. */
   naveSpan: number

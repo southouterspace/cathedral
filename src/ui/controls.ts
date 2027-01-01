@@ -3,7 +3,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -139,6 +139,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'labyrinth', label: 'Labyrinth', kind: 'choice', options: yes }, { key: 'crosses', label: 'Consecration crosses', kind: 'choice', options: yes },
     ],
   },
+  { id: 'land', group: 'The place', church: true, name: 'Shape of the land', note: 'How the ground lies, and the tools that shape it.', controls: [] },
   {
     id: 'ground', group: 'The place', name: 'Ground and wind', note: 'What it stands on and what blows against it.', controls: [
       { key: 'soil', label: 'Soil', kind: 'choice', options: [{ value: 'rock', label: 'Rock' }, { value: 'gravel', label: 'Dense gravel' }, { value: 'sand', label: 'Sand' }, { value: 'clay', label: 'Clay' }] },

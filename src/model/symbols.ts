@@ -19,7 +19,7 @@ export const PARTS = {
   altar: 'Altar', altarSteps: 'Altar steps', ambulatory: 'Ambulatory and chapels', crypt: 'Crypt', sacristy: 'Sacristy', cloister: 'Cloister', font: 'Font', labyrinth: 'Labyrinth',
   light: 'Light', window: 'Windows', tracery: 'Tracery', foundation: 'Foundation', wall: 'Walls', pier: 'Piers', capital: 'Capitals', vault: 'Vault', roof: 'Roof', pavement: 'Pavement', stair: 'Spiral stairs',
   triforium: 'Triforium', buttress: 'Buttresses and flyers', consecration: 'Consecration crosses', piscina: 'Piscina', aumbry: 'Aumbry', niche: 'Niches', burial: 'Tombs',
-  number: 'Numbers', stone: 'Stone', mortar: 'Mortar', glass: 'Glass', timber: 'Timber', gold: 'Gold', gems: 'Precious stones', bronze: 'Bronze', brick: 'Brick', lead: 'Lead',
+  site: 'The site', number: 'Numbers', stone: 'Stone', mortar: 'Mortar', glass: 'Glass', timber: 'Timber', gold: 'Gold', gems: 'Precious stones', bronze: 'Bronze', brick: 'Brick', lead: 'Lead',
 } as const
 export type SymbolPart = keyof typeof PARTS
 
@@ -117,6 +117,9 @@ export const SYMBOLS: readonly ChurchSymbol[] = [
   { part: 'window', title: 'Holy Scripture', text: 'Windows keep out wind and rain and let in the sun, as Scripture keeps out harm and lets God’s light into the heart. They are wider inside than out, because the hidden sense is larger than the plain one.', source: 'Durandus, Rationale I.1.24', quote: 'transmit the light of the true Sun, that is, God, into the hearts of the faithful' },
   { part: 'window', title: 'The senses', text: 'Windows are also the senses of the body.', source: 'Durandus, Rationale I.1.24', quote: 'shut to the vanities of this world, and open to receive with all freedom spiritual gifts' },
   { part: 'tracery', title: 'Prophets, and two shafts', text: 'The lattice work of a window is the prophets and other teachers who speak darkly. Two shafts in a window are the two commandments of charity, or the Apostles sent out two by two.', source: 'Durandus, Rationale I.1.25', quote: 'the prophets or other obscure teachers of the Church Militant' },
+  { part: 'site', title: 'A city on a mountain', text: 'Christ says this of his disciples, whose good works are to be seen by all.', source: 'Matthew 5:14', quote: 'A city seated on a mountain cannot be hid.' },
+  { part: 'site', title: 'The house upon a rock', text: 'Whoever hears the words of Christ and does them is like a man who built where rain, flood and wind could not bring the house down.', source: 'Matthew 7:24–25', quote: 'and it fell not, for it was founded on a rock' },
+  { part: 'site', title: 'The mountain of the Lord', text: 'The psalm asks who may go up to the holy place, and answers that it is the innocent in hands and clean of heart.', source: 'Psalm 23:3–4', quote: 'Who shall ascend into the mountain of the Lord: or who shall stand in his holy place?' },
   { part: 'foundation', title: 'Christ', text: 'Suger remembered these words as he laid the foundations of his west front.', source: '1 Corinthians 3:11; Suger, De consecratione II', quote: 'For other foundation no man can lay, but that which is laid: which is Christ Jesus.' },
   { part: 'foundation', title: 'Faith', text: 'The foundation is faith, which rests on what is not seen.', source: 'Durandus, Rationale I.1.16', quote: 'the foundation is faith, which is conversant with unseen things' },
   { part: 'wall', title: 'Four Evangelists, four virtues', text: 'The four walls are the teaching of the four Evangelists. They are also justice, fortitude, temperance and prudence.', source: 'Durandus, Rationale I.1.15, 17', quote: 'built on the doctrine of the Four Evangelists' },
