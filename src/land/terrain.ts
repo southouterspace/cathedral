@@ -12,9 +12,9 @@ const { float, fwidth, max, mix, mx_fractal_noise_float, normalWorldGeometry, po
 
 /** How far apart the lines of the ground lie: close about the church, wider towards the horizon. */
 const NEAR = 1.25
-function axis(lo: number, hi: number, FAR: number) {
+function axis(lo: number, hi: number, FAR: number, fine: boolean) {
   const mid: number[] = [], n = Math.ceil((hi - lo) / NEAR); for (let i = 0; i <= n; i++) mid.push(lo + ((hi - lo) * i) / n)
-  const out = (from: number, way: number) => { const l: number[] = []; let s = NEAR, v = from; while (Math.abs(v) < FAR) { s = Math.min(s * 1.05, Math.abs(v) < HALF ? 3.5 : Math.abs(v) < REACH[1] ? 14 : 48); v += way * s; l.push(Math.abs(v) > FAR ? way * FAR : v) } return l }
+  const out = (from: number, way: number) => { const l: number[] = []; let s = NEAR, v = from; while (Math.abs(v) < FAR) { s = Math.min(s * 1.05, Math.abs(v) < HALF ? (fine ? 2.2 : 3.5) : Math.abs(v) < REACH[1] ? (fine ? 9 : 14) : 48); v += way * s; l.push(Math.abs(v) > FAR ? way * FAR : v) } return l }
   return [...out(lo, -1).reverse(), ...mid, ...out(hi, 1)]
 }
 
@@ -27,18 +27,20 @@ export class Terrain {
   private xs: number[]; private zs: number[]; private off: Float32Array; private pos: Float32Array; private nor: Float32Array
   constructor(public site: Site) {
     const px = site.outline.map(p => p[0]), pz = site.outline.map(p => p[1]), m = site.land.apron + 24, far = reachOf(site)
-    this.xs = axis(Math.min(...px) - m, Math.max(...px) + m, far); this.zs = axis(Math.min(...pz) - m, Math.max(...pz) + m, far)
+    this.xs = axis(Math.min(...px) - m, Math.max(...px) + m, far, far > 500); this.zs = axis(Math.min(...pz) - m, Math.max(...pz) + m, far, far > 500)
     const w = this.xs.length, h = this.zs.length, n = w * h; this.off = new Float32Array(n); this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3)
     for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const x = this.xs[i], z = this.zs[j]; this.off[k] = Math.abs(x) > 210 || Math.abs(z) > 210 ? 200 : site.off(x, z); this.pos[k * 3] = x; this.pos[k * 3 + 2] = z }
-    // Nothing is laid under the platform, where a crypt may be.
-    const idx: number[] = [], under = (k: number) => this.off[k] < -1
-    for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + 1, c = a + w, d = c + 1; if (under(a) || under(b) || under(c) || under(d)) continue; if ((i + j) % 2) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b) }
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage)); this.geometry.setIndex(idx)
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage))
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), far * 1.75)
     this.draw()
+    // Nothing is laid under the platform, where a crypt may be.
+    // Each square of a real place is folded the way its ground runs, or a steep bank would look like a comb.
+    const real = site.land.form === 'real', y = (k: number) => this.pos[k * 3 + 1], idx: number[] = [], under = (k: number) => this.off[k] < -1
+    for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + 1, c = a + w, d = c + 1; if (under(a) || under(b) || under(c) || under(d)) continue; if (real ? Math.abs(y(b) - y(c)) < Math.abs(y(a) - y(d)) : (i + j) % 2) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b) }
+    this.geometry.setIndex(idx)
   }
   /** Whether this sheet was laid out for the same church with the same clear ground, so that only its heights differ. */
-  fits(s: Site) { return reachOf(s) === reachOf(this.site) && s.land.apron === this.site.land.apron && s.outline.length === this.site.outline.length && s.outline.every((p, i) => p[0] === this.site.outline[i][0] && p[1] === this.site.outline[i][1]) }
+  fits(s: Site) { return reachOf(s) === reachOf(this.site) && (s.land.form !== 'real' || s.land.real?.heights === this.site.land.real?.heights) && s.land.apron === this.site.land.apron && s.outline.length === this.site.outline.length && s.outline.every((p, i) => p[0] === this.site.outline[i][0] && p[1] === this.site.outline[i][1]) }
   draw(p: Patch = { x0: -1e9, x1: 1e9, z0: -1e9, z1: 1e9 }) {
     const { xs, zs, pos, nor, off, site } = this, w = xs.length, h = zs.length, first = (l: number[], v: number) => { const i = l.findIndex(q => q >= v); return i < 0 ? l.length : i }, a = first(xs, p.x0), b = Math.min(w, first(xs, p.x1) + 1), c = first(zs, p.z0), d = Math.min(h, first(zs, p.z1) + 1)
     for (let j = c; j < d; j++) for (let i = a; i < b; i++) { const k = j * w + i; pos[k * 3 + 1] = site.earth(xs[i], zs[j], off[k]) }

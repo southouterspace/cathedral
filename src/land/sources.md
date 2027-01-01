@@ -19,7 +19,7 @@ Matthew 5:14, Matthew 7:24–25 and Psalm 23:3–4, in the Douay-Rheims, kept in
 Heights are fetched when a place is chosen and are then kept inside the design. The credit in the panel names whose they are.
 
 - Worldwide: [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), 'terrarium' squares. Each square says in a header which surveys it was cut from. The wording of the credits follows the [list kept by its makers](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Much of Europe comes from EU-DEM, about 25 m between heights. That is a model of the surface, so roofs and trees may have raised it.
-- France: IGN, RGE ALTI, 1 m, bare ground, from the [Géoplateforme](https://geoservices.ign.fr/rgealti), Licence Ouverte 2.0.
+- France: IGN, bare ground, from the [Géoplateforme](https://geoservices.ign.fr/rgealti), Licence Ouverte 2.0. LiDAR HD, 1 m, where it reaches. On 2027-01-01 it answered at Bourges, Vézelay, Le Puy, Amiens and Annecy, and not at Chartres or Laon. RGE ALTI fills in. It is described as 1 m, but at all seven it was served in steps of 5 m, so it is read as 5 m.
 - United States: [USGS 3DEP](https://www.usgs.gov/3d-elevation-program), bare ground, public domain.
 - Streets on the map and the search for places: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Searches go to Nominatim only when the button is pressed, as its [rules](https://operations.osmfoundation.org/policies/nominatim/) ask.
 - The ten starting spots were checked against Mapbox's place search on 2027-01-01. How the real churches there are turned was not looked up, so every one starts with its altar due east.
