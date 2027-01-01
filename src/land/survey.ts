@@ -3,7 +3,7 @@ import { abroad, cubic, LEVELS, packHeights, REACH, type Real } from './real'
 /** A picture whose points are heights. `x` and `y` turn a place into columns and rows. */
 export interface Raster { w: number; h: number; data: ArrayLike<number>; /** Column and row of a place, in the raster's own directions. */ x: (u: number) => number; y: (v: number) => number }
 /** Measured ground about a spot. Answers with metres above the sea, or NaN where nothing was measured. */
-export interface Survey { height: (east: number, north: number, level: number) => number; credit: string; grain: number }
+export interface Survey { height: (east: number, north: number, level: number) => number; credit: string; grain: number; /** The finer survey that should cover the place did not answer. */ missed?: boolean }
 
 const rad = Math.PI / 180
 /** Metres in a degree of latitude and of longitude on the WGS 84 ellipsoid. */
@@ -23,7 +23,7 @@ export const sound = (d: ArrayLike<number>, gap?: number) => Float32Array.from(d
 /** Cuts the three grids out of a survey, turned to the church. Gaps take the height of what lies beside them. */
 export function cutOut(s: Survey, turn: number): { base: number; heights: string } | null {
   const base = s.height(0, 0, 0); if (!(base === base)) return null
-  const g = LEVELS.map(({ n, cell }, k) => { const h = new Float32Array(n * n), m = (n - 1) / 2; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [e, o] = abroad((i - m) * cell, (j - m) * cell, turn); h[j * n + i] = s.height(e, o, k) - base } mend(h, n); return h })
+  const g = LEVELS.map(({ n, cell }, k) => { const h = new Float32Array(n * n), m = (n - 1) / 2; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [e, o] = abroad((i - m) * cell, (j - m) * cell, turn); const q = cell / 4; h[j * n + i] = (s.height(e - q, o - q, k) + s.height(e + q, o - q, k) + s.height(e - q, o + q, k) + s.height(e + q, o + q, k)) / 4 - base } mend(h, n); return h })
   return { base: Math.round(base * 10) / 10, heights: packHeights(g) }
 }
 function mend(h: Float32Array, n: number) {
@@ -40,32 +40,40 @@ function mend(h: Float32Array, n: number) {
 const got = new Map<string, Promise<unknown>>()
 /** Remembers what was fetched, so that turning the church asks for nothing again. */
 function once<T>(key: string, f: () => Promise<T>): Promise<T> { let p = got.get(key) as Promise<T> | undefined; if (!p) { p = f(); got.set(key, p); p.catch(() => got.delete(key)); if (got.size > 90) got.delete(got.keys().next().value!) } return p }
-async function ask(url: string) { const r = await fetch(url, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`); return r }
+async function ask(url: string, seconds = 20, tries = 2): Promise<Response> { try { const r = await fetch(url, { signal: AbortSignal.timeout(seconds * 1000) }); if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`); return r } catch (e) { if (tries < 2) throw e; return ask(url, seconds, tries - 1) } }
 
 /** Half the width of each piece that is asked for, and the distance between its heights, m. Wide enough to turn about in. */
-const PIECES = REACH.map((r, k) => ({ half: r * Math.SQRT2 + LEVELS[k].cell * 3, grain: [1, 5, 30][k] }))
+const PIECES = REACH.map((r, k) => ({ half: r * Math.SQRT2 + LEVELS[k].cell * 3 }))
 /** The pieces of a survey that answers for any rectangle of latitude and longitude. */
-async function pieces(lat: number, lon: number, get: (box: [number, number, number, number], w: number) => Promise<ArrayLike<number>>): Promise<Raster[]> {
+async function pieces(lat: number, lon: number, get: (box: [number, number, number, number], w: number) => Promise<ArrayLike<number>>, grains = [1, 5, 30]): Promise<Raster[]> {
   const [n, e] = degree(lat)
-  return Promise.all(PIECES.map(async ({ half, grain }) => {
-    const w = Math.ceil((2 * half) / grain), x0 = lon - half / e, y0 = lat - half / n, x1 = lon + half / e, y1 = lat + half / n, data = await get([x0, y0, x1, y1], w); if (data.length < w * w) throw new Error('The survey sent too little')
+  return Promise.all(grains.map(async (grain, k) => {
+    const { half } = PIECES[k], w = Math.ceil((2 * half) / grain), x0 = lon - half / e, y0 = lat - half / n, x1 = lon + half / e, y1 = lat + half / n, data = await get([x0, y0, x1, y1], w); if (data.length < w * w) throw new Error('The survey sent too little')
     return { w, h: w, data, x: u => ((u - x0) / (x1 - x0)) * w - 0.5, y: v => ((y1 - v) / (y1 - y0)) * w - 0.5 } satisfies Raster
   }))
 }
 const over = (lat: number, lon: number, r: Raster[]) => { const [n, e] = degree(lat); return (east: number, north: number, k: number) => sample(r[k], lon + east / e, lat + north / n) }
 
-/** IGN's 1 m ground model of France, without its buildings. */
-async function france(lat: number, lon: number): Promise<Survey> {
-  const r = await pieces(lat, lon, async ([x0, y0, x1, y1], w) => {
-    const u = new URL('https://data.geopf.fr/wms-r/wms'); u.search = new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', STYLES: '', CRS: 'CRS:84', BBOX: [x0, y0, x1, y1].join(), WIDTH: `${w}`, HEIGHT: `${w}`, FORMAT: 'image/x-bil;bits=32' }).toString()
-    const b = await (await ask(u.href)).arrayBuffer(); if (b.byteLength !== w * w * 4) throw new Error('IGN did not send heights'); return sound(new Float32Array(b))
-  })
-  return { height: over(lat, lon, r), credit: 'Ground: © IGN, RGE ALTI, Licence Ouverte 2.0', grain: 1 }
+/** Averages over the spots about each one, which turns the steps of a coarse grid back into the slopes between its heights. */
+export function soften(d: ArrayLike<number>, w: number, by: number): Float32Array {
+  const pass = (s: ArrayLike<number>, one: number, other: number) => { const o = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { let sum = 0, n = 0; for (let q = Math.max(0, i - by); q <= Math.min(w - 1, i + by); q++) { const v = s[j * other + q * one]; if (v === v) { sum += v; n++ } } o[j * other + i * one] = n ? sum / n : NaN } return o }
+  return pass(pass(d, 1, w), w, 1)
 }
-/** The United States Geological Survey's bare earth, 1 m where it has been flown and 10 m elsewhere. */
+/** Heights from IGN, which now and then leaves a question unanswered, so it is asked again. */
+const ign = (layer: string) => async ([x0, y0, x1, y1]: readonly number[], w: number) => {
+  const u = new URL('https://data.geopf.fr/wms-r/wms'); u.search = new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer, STYLES: '', CRS: 'CRS:84', BBOX: [x0, y0, x1, y1].join(), WIDTH: `${w}`, HEIGHT: `${w}`, FORMAT: 'image/x-bil;bits=32' }).toString()
+  const b = await (await ask(u.href, 9, 3)).arrayBuffer(); if (b.byteLength !== w * w * 4) throw new Error('IGN did not send heights'); return sound(new Float32Array(b))
+}
+/** France without its buildings. LiDAR HD measures every metre but does not reach everywhere yet. The older model fills in; it is served in steps of 5 m. */
+async function france(lat: number, lon: number): Promise<Survey> {
+  const [close, wide] = await Promise.all([pieces(lat, lon, ign('IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'), [1, 5]).catch(() => null), pieces(lat, lon, ign('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES'), [1, 2.5, 30]).then(r => r.map((q, k) => (k < 2 ? { ...q, data: soften(q.data, q.w, [2, 1][k]) } : q)))])
+  const a = close && over(lat, lon, close), b = over(lat, lon, wide), near = !!a && a(0, 0, 0) === a(0, 0, 0)
+  return { height: (e, n, k) => { const h = a && k < 2 ? a(e, n, k) : NaN; return h === h ? h : b(e, n, k) }, credit: `Ground: © IGN, ${near ? 'LiDAR HD and ' : ''}RGE ALTI, Licence Ouverte 2.0`, grain: near ? 1 : 5 }
+}
+/** The United States Geological Survey's bare earth, 1 m where it has been flown and 10 m elsewhere. Left to itself the server widens the box to make its points square. */
 async function states(lat: number, lon: number): Promise<Survey> {
   const r = await pieces(lat, lon, async (box, w) => {
-    const u = new URL('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'); u.search = new URLSearchParams({ f: 'image', format: 'tiff', pixelType: 'F32', bbox: box.join(), bboxSR: '4326', imageSR: '4326', size: `${w},${w}`, interpolation: 'RSP_BilinearInterpolation' }).toString()
+    const u = new URL('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'); u.search = new URLSearchParams({ f: 'image', format: 'tiff', pixelType: 'F32', bbox: box.join(), bboxSR: '4326', imageSR: '4326', size: `${w},${w}`, interpolation: 'RSP_BilinearInterpolation', adjustAspectRatio: 'false' }).toString()
     const { fromArrayBuffer } = await import('geotiff'), img = await (await fromArrayBuffer(await (await ask(u.href)).arrayBuffer())).getImage(); if (img.getWidth() !== w || img.getHeight() !== w) throw new Error('The USGS did not send heights')
     return sound(await img.readRasters({ interleave: true }) as ArrayLike<number>, img.getGDALNoData() ?? undefined)
   })
@@ -102,11 +110,12 @@ async function world(lat: number, lon: number): Promise<Survey> {
 
 const inFrance = (a: number, o: number) => a > 41.3 && a < 51.2 && o > -5.3 && o < 9.7, inStates = (a: number, o: number) => (a > 24.4 && a < 49.5 && o > -125 && o < -66.8) || (a > 51 && a < 71.5 && o > -170 && o < -129.9) || (a > 18.8 && a < 22.4 && o > -160.5 && o < -154.7)
 /** The finest open survey that covers a place. Where the national one is silent the worldwide set fills in. */
-export const surveyOf = (lat: number, lon: number) => once(`survey ${lat.toFixed(6)} ${lon.toFixed(6)}`, async (): Promise<Survey> => {
+const named = (lat: number, lon: number) => `survey ${lat.toFixed(6)} ${lon.toFixed(6)}`
+export const surveyOf = (lat: number, lon: number) => once(named(lat, lon), async (): Promise<Survey> => {
   const fine = inFrance(lat, lon) ? france : inStates(lat, lon) ? states : null
   if (!fine) return world(lat, lon)
   const [a, b] = await Promise.allSettled([fine(lat, lon), world(lat, lon)])
-  if (a.status === 'rejected' || !(a.value.height(0, 0, 0) === a.value.height(0, 0, 0))) { if (a.status === 'rejected') console.warn(a.reason); if (b.status === 'rejected') throw b.reason; return b.value }
+  if (a.status === 'rejected' || !(a.value.height(0, 0, 0) === a.value.height(0, 0, 0))) { if (a.status === 'rejected') console.warn(a.reason); if (b.status === 'rejected') throw b.reason; return { ...b.value, missed: a.status === 'rejected' } }
   if (b.status === 'rejected') return a.value
   // The two sets count from slightly different seas, so the coarse one is brought to the fine one at the crossing.
   const lift = a.value.height(0, 0, 2) - b.value.height(0, 0, 2); let used = false
@@ -116,8 +125,8 @@ export const surveyOf = (lat: number, lon: number) => once(`survey ${lat.toFixed
 
 /** Takes the land at a place, turned so that the altar points as asked. */
 export async function take(at: { name: string; lat: number; lon: number; turn: number }): Promise<Real> {
-  const s = await surveyOf(at.lat, at.lon), cut = cutOut(s, at.turn); if (!cut) throw new Error('No heights have been measured there')
-  return { ...at, ...cut, credit: s.credit, grain: s.grain }
+  const s = await surveyOf(at.lat, at.lon); if (s.missed) got.delete(named(at.lat, at.lon)); const cut = cutOut(s, at.turn); if (!cut) throw new Error('No heights have been measured there')
+  return { ...at, ...cut, credit: s.credit, grain: s.grain, ...(s.missed ? { missed: true } : {}) }
 }
 
 /** Places by name, from OpenStreetMap. Asked only when someone presses the button, as its keepers require. */

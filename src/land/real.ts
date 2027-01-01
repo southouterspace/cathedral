@@ -15,6 +15,8 @@ export interface Real {
   /** Distance between the heights that were measured, m. */
   grain: number
   heights: string
+  /** The finer survey did not answer when this was taken. */
+  missed?: boolean
 }
 export const LEVELS = [{ n: 201, cell: 2, step: 0.01 }, { n: 129, cell: 10, step: 0.05 }, { n: 129, cell: 60, step: 0.2 }] as const
 export const REACH = LEVELS.map(l => ((l.n - 1) * l.cell) / 2), WIDE = REACH[2]
@@ -74,5 +76,5 @@ export function readReal(x: unknown): Real | undefined {
   if (!x || typeof x !== 'object') return
   const r = x as Record<string, unknown>; if (typeof r.heights !== 'string' || r.heights.length > 900000 || !unpackHeights(r.heights)) return
   const lat = num(r.lat, -85, 85), lon = num(r.lon, -180, 180)
-  return { name: text(r.name, 120) || 'A real place', ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}), turn: num(r.turn, 0, 360) ?? 90, base: num(r.base, -500, 9000) ?? 0, credit: text(r.credit, 600), grain: num(r.grain, 0.1, 1000) ?? 30, heights: r.heights }
+  return { name: text(r.name, 120) || 'A real place', ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}), turn: num(r.turn, 0, 360) ?? 90, base: num(r.base, -500, 9000) ?? 0, credit: text(r.credit, 600), grain: num(r.grain, 0.1, 1000) ?? 30, ...(r.missed === true ? { missed: true } : {}), heights: r.heights }
 }

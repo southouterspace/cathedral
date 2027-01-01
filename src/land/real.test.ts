@@ -7,7 +7,7 @@ import { LAND_DEFAULT, readLand } from './design'
 import { openChart, readGrid, surveyFile } from './file'
 import { abroad, heightOf, LEVELS, packHeights, REACH, readReal, unpackHeights, type Real } from './real'
 import { Site } from './site'
-import { colours, cutOut, degree, mercator, sample, unmercator, type Survey } from './survey'
+import { colours, cutOut, degree, mercator, sample, soften, unmercator, type Survey } from './survey'
 
 /** A hill 40 m high with a long slope to the east, on ground 100 m above the sea. */
 const hill = (e: number, n: number) => 100 + 40 * Math.exp(-(e * e + n * n) / 90000) + e * 0.02
@@ -51,6 +51,9 @@ describe('surveys', () => {
     expect([...colours([128, 100, 128, 255, 127, 246, 0, 255])]).toEqual([100.5, -10])
     for (const [a, o] of [[48.4478, 1.4878], [-33.9, 151.2]]) { const [x, y] = mercator(a, o, 15), [b, p] = unmercator(x, y, 15); expect(b).toBeCloseTo(a, 8); expect(p).toBeCloseTo(o, 8) }
     expect(degree(45)[0]).toBeCloseTo(111132, -2); expect(degree(45)[1]).toBeCloseTo(78847, -2)
+  })
+  it('turns the steps of a coarse grid back into a slope', () => {
+    const w = 40, d = Float32Array.from({ length: w * w }, (_, k) => Math.floor((k % w) / 5) * 5 + 2), s = soften(d, w, 2); for (let i = 7; i < 32; i++) expect(s[20 * w + i]).toBeCloseTo(i, 4)
   })
   it('reads between the points, and not beyond them', () => {
     const r = { w: 5, h: 5, data: Float32Array.from({ length: 25 }, (_, i) => (i % 5) * 2 + Math.floor(i / 5)), x: (u: number) => u, y: (v: number) => v }

@@ -32,8 +32,9 @@ export function RealPlace({ value, open, onOpen, onChange }: { value?: Real; ope
   }
   return <>
     {value && <div className="real">
-      <Facts items={[['Place', value.name], value.lat !== undefined && ['Crossing', `${Math.abs(value.lat).toFixed(4)}° ${value.lat < 0 ? 'S' : 'N'}, ${Math.abs(value.lon!).toFixed(4)}° ${value.lon! < 0 ? 'W' : 'E'}`], ['Above the sea', `${value.base.toFixed(0)} m`], ['Heights measured', `${value.grain < 1.5 ? 1 : Math.round(value.grain)} m apart`]]} />
+      <Facts items={[['Place', value.name], value.lat !== undefined && ['Crossing', `${Math.abs(value.lat).toFixed(4)}° ${value.lat < 0 ? 'S' : 'N'}, ${Math.abs(value.lon!).toFixed(4)}° ${value.lon! < 0 ? 'W' : 'E'}`], ['Above the sea', `${value.base.toFixed(0)} m`], ['Heights measured', value.credit.includes('3DEP') ? '1 to 10 m apart' : `${value.grain < 1.5 ? 1 : Math.round(value.grain)} m apart`]]} />
       {value.grain >= 15 && <p className="fact">The ground here is smoother than it is, and roofs and trees may have raised it.</p>}
+      {value.missed && <Notice>The finer survey of this country did not answer, so these are the worldwide heights. Choose the spot again to ask once more.</Notice>}
       {stays ? <Slider label="The altar points" show={`${WORDS[Math.round(turn / 45) % 8]}, ${turn.toFixed(0)}°`} min={0} max={359} step={1} value={turn} onChange={point} /> : <p className="fact">Open the file again to turn or move the church.</p>}
       <Button onClick={() => onOpen(true)}>Choose another spot</Button>
       {note && <Notice>{note}</Notice>}
