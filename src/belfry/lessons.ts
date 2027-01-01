@@ -31,7 +31,7 @@ export { km }
 export const LESSONS: Lesson[] = [
   { id: 'praise', title: 'Praise first, then call', line: 'A bell sings to God, and the people hear it and come.',
     body: 'An old inscription has the bell say so itself: Laudo Deum verum, plebem voco. I praise the true God, I call the people. So the aim is a noble voice that carries, not noise. It should be gentle in the square and clear in the fields.',
-    quote: { text: 'Praise him on high sounding cymbals: praise him on cymbals of joy', source: "Psalm 150:5, Douay-Rheims" },
+    quote: { text: 'Praise him on high sounding cymbals: praise him on cymbals of joy', source: 'Psalm 150:5, Douay-Rheims' },
     now: (_, k) => `Heard over the day’s work to ${km(k.carry.calls)}, and on a still evening to ${km(k.carry.reaches)}`,
     hear: [{ label: 'In the square', far: 50, how: 'peal' }, { label: 'In the fields', far: 2000, how: 'peal' }] },
   { id: 'bronze', title: 'Weight gives it a voice', line: 'Twice the bronze makes twice the sound.',
@@ -50,7 +50,7 @@ export const LESSONS: Lesson[] = [
     hear: [{ label: 'Hanging still', far: 50, how: 'one', change: () => ({ hanging: 'still' }) }, { label: 'Swinging', far: 50, how: 'peal' }] },
   { id: 'height', title: 'Lift it above the roofs', line: 'By day, height carries the sound where more bronze cannot.',
     body: 'Sun-warmed ground bends sound upward, so beyond a certain distance it passes over people’s heads. The higher the bells, the farther off that begins. On a still evening the air bends it back down, and the bells are heard for miles.',
-    quote: { text: 'Their sound hath gone forth into all the earth: and their words unto the ends of the world', source: "Psalm 18:5, Douay-Rheims" },
+    quote: { text: 'Their sound hath gone forth into all the earth: and their words unto the ends of the world', source: 'Psalm 18:5, Douay-Rheims' },
     now: (_, k) => `The sound leaves ${Math.round(k.carry.high)} m above the ground` },
   { id: 'chamber', title: 'Bare stone, open windows', line: 'Stone gives the sound back until it finds a way out.',
     body: 'A bare stone wall swallows only about three parts in a hundred of what strikes it. The sound goes round the chamber, the bells blend, and it leaves by the openings. Tall openings help most when they are small. Past that, more opening adds little and costs the tower its strength.',

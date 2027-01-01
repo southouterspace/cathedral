@@ -30,7 +30,7 @@ const house = (x: number) => `M${x - 9} 232V220L${x} 211L${x + 9} 220V232Z`
 /** A drawing for each lesson, made from this belfry where that says something. */
 export function Picture({ of, whole: w, known: k }: { of: LessonId; whole: Whole; known: Known }) {
   const ring = castRing(w), great = ring[0]
-  if (of === 'strength' || of === 'stroke') return <Section design={w} towers={k.towers} label="The bells in their frames" />
+  if (of === 'strength' || of === 'stroke') return <div className="belfry frames"><Section design={w} towers={k.towers} label="The bells in their frames" /></div>
   if (of === 'praise') return <Frame label="The voice of the bell rises to God and goes out to the people">
     <path className="land" d="M0 232H640V260H0Z" /><path className="stone" d={tower(320, 128, 34)} /><path className="bronze" d={bell(320, 168, 22)} />
     {[1, 2, 3, 4, 5].map(i => <path key={i} className="wave" style={{ strokeOpacity: 1.1 - i * 0.18 }} d={arc(320, 158, 24 + i * 24, Math.PI, 2 * Math.PI)} />)}

@@ -186,7 +186,7 @@ export function BelfryPanel({ value, towersFor, judge, onChange, onPreview, onSe
       <div className="lead"><h2>Belfry</h2><label><Switch checked={guided} onCheckedChange={guidance} />Guidance</label></div>
 
       <button className="learn" onClick={() => { drop(); learn(true) }}><span><b>Make the bells carry</b><small>Heard to {km(now.carry.calls)} by day, {km(now.carry.reaches)} on a still evening</small></span><span aria-hidden>→</span></button>
-      {learning && <Suspense><Guide value={value} know={know} hear={sounds ? (id, w, how, far) => hear(id, w, how, 0, far) : undefined} ringing={ringing} onChange={choose} undo={past.length ? undo : undefined} onClose={() => { stop.current?.(); learn(false) }} onSee={onSee && (() => { learn(false); onSee('towers') })} /></Suspense>}
+      {learning && <Suspense><Guide value={value} know={know} hear={sounds ? (id, w, how, far) => hear(id, w, how, 0, far) : undefined} ringing={ringing} halt={() => stop.current?.()} onChange={choose} undo={past.length ? undo : undefined} onClose={() => { stop.current?.(); learn(false) }} onSee={onSee && (() => { learn(false); onSee('towers') })} /></Suspense>}
 
       <figure className="view" data-trying={!!tried} data-tall={stony}>
         {stony ? <Elevation design={shown} now={tried ? value : undefined} towers={then.towers} were={tried ? towers : undefined} label="Both towers from the west, the north one on the left" />
