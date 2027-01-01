@@ -3,7 +3,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'waves'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'lighting' | 'waves'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number]; /** Later than High Gothic at any size but 0. */ later?: true }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean; /** No builder's custom sets its range. */ free?: boolean }
@@ -97,7 +97,11 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'waves', group: 'Outside', name: 'Waved walls', note: 'Outer walls of the aisles that swell between their buttresses, by one measure at the foot and another at the top.', controls: [
       { key: 'waveFoot', label: 'Wave at the foot', kind: 'length', range: [-2, 4, 0.1], later: true }, { key: 'waveTop', label: 'Wave at the top', kind: 'length', range: [-2, 4, 0.1], later: true },
-      { key: 'waveCount', label: 'Waves in a bay', kind: 'count', range: [1, 3], later: true }, { key: 'waveCore', label: 'Inside', kind: 'choice', options: cast.filter(c => c.value !== 'concrete') },
+      { key: 'waveCount', label: 'Waves at the foot', kind: 'count', range: [1, 4], later: true }, { key: 'waveCountTop', label: 'Waves at the top', kind: 'count', range: [1, 4], later: true },
+      { key: 'waveSlideFoot', label: 'Slide of the foot', kind: 'number', range: [-100, 100, 1], unit: '%', free: true }, { key: 'waveSlideTop', label: 'Slide of the top', kind: 'number', range: [-100, 100, 1], unit: '%', free: true },
+      { key: 'waveBreadth', label: 'Breadth of crests', kind: 'number', range: [-100, 100, 1], unit: '%', free: true }, { key: 'waveBoth', label: 'Out and in by turns', kind: 'number', range: [0, 100, 1], unit: '%', free: true },
+      { key: 'waveRest', label: 'Straight at buttresses', kind: 'length', range: [0, 6, 0.1], later: true }, { key: 'waveBow', label: 'Bow of the uprights', kind: 'length', range: [-2, 2, 0.1], later: true },
+      { key: 'waveCore', label: 'Inside', kind: 'choice', options: cast.filter(c => c.value !== 'concrete') },
     ],
   },
   {
@@ -133,6 +137,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   { id: 'masonry', group: 'The carver', name: 'Stonework', note: 'How every stone is cut, laid and jointed.', controls: [] },
+  { id: 'lighting', group: 'The carver', church: true, name: 'Lighting', note: 'Lights for the vaults, the people, the altar and the night.', controls: [] },
   { id: 'organ', group: 'The carver', church: true, name: 'Organ', note: 'Its case, its stops, its wind and its voice.', controls: [] },
   {
     id: 'saints', group: 'The carver', church: true, name: 'Saints', note: 'Statues in the portals, beside the Cross and over the chapel altars. Click one in the building to choose who stands there.', controls: [

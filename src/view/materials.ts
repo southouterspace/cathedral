@@ -11,6 +11,7 @@ import { MATERIALS } from '../structure/materials'
 import { towerLevels, ways } from '../heights/plan'
 import { GH, GW } from './glass'
 import { Stain } from './stain'
+import { electric } from '../lighting/light'
 import { TILE } from './surfaces'
 import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 
@@ -65,13 +66,19 @@ export class Indoors {
   private beside: N = uniform(new THREE.Vector4(0, 0, 0, 0))
   /** How far those chapels reach from the middle, half the width of the Lady chapel, where it begins, and the middle of its round end. */
   private rooms: N = uniform(new THREE.Vector4(0, 0, 0, 0))
-  /** Waved walls of the aisles: size at the foot and the top, swells in a bay and height; then length of a bay, its straight ends, and where the first begins; then how many bays have them, west, east and in the arms. */
-  private wave: N = uniform(new THREE.Vector4(0, 0, 1, 1))
-  private swells: N = uniform(new THREE.Vector3(1, 0, 0))
+  /** Waved walls of the aisles: size at the foot and the top, bow and height; then length of a bay, its straight ends, where the first begins, and 1 where both ways along are measured; then swells and slide at the foot and the top; then what brings each to size, breadth, and how far they go both ways; then how many bays have them, west, east and in the arms. */
+  private wave: N = uniform(new THREE.Vector4(0, 0, 0, 1))
+  private swells: N = uniform(new THREE.Vector4(1, 0, 0, 0))
+  private crests: N = uniform(new THREE.Vector4(1, 1, 0, 0))
+  private form: N = uniform(new THREE.Vector4(1, 1, 0, 0))
   private waved: N = uniform(new THREE.Vector3(0, 0, 0))
   set(s: Shape) {
-    const v = s.wave; this.wave.value.set(v?.foot ?? 0, v?.top ?? 0, v?.count ?? 1, v?.high ?? 1)
-    if (v) { const n = s.places.centre?.length ?? 0; this.swells.value.set(v.bay, v.rest, s.scope === 'bay' ? (-v.bay / 2) * (n % 2) : s.plan.corner); if (s.scope === 'bay') this.waved.value.set(99, 99, 0); else this.waved.value.set(s.waved.nave, s.waved.choir, s.waved.transept) }
+    const v = s.wave; this.wave.value.set(v?.foot.size ?? 0, v?.top.size ?? 0, v?.bow ?? 0, v?.high ?? 1)
+    if (v) {
+      const n = s.places.centre?.length ?? 0, alone = s.scope === 'bay'; this.swells.value.set(v.bay, v.rest, alone ? (-v.bay / 2) * n : s.plan.corner, alone ? 1 : 0)
+      this.crests.value.set(v.foot.count, v.top.count, v.foot.slide, v.top.slide); this.form.value.set(v.foot.gain, v.top.gain, v.broad, v.both)
+      if (alone) this.waved.value.set(n, n, 0); else this.waved.value.set(s.waved.nave, s.waved.choir, s.waved.transept)
+    }
     const g = s.dims, l = s.plan, w = g.a + g.tw * 0.35
     this.size.value.set(w, g.outer + 0.2, g.H + 0.5, g.arcadeTop + 0.35)
     this.glass.value.set(g.a + 0.02, s.upper && s.upper.high !== false ? g.triTop : 1e6)
@@ -81,10 +88,17 @@ export class Indoors {
     this.beside.value.set(...(b ? [at(b.nave[0]), at(b.nave[1]), at(b.choir[0]), at(b.choir[1])] as const : [0, 0, 0, 0] as const)); this.rooms.value.set(b ? b.x1 + 0.35 : 0, long ? l.chapelR + 0.35 : 0, l.east + l.ring, l.far - l.chapelR - 0.9)
   }
   /** How far the wall of an aisle has moved, `t` metres along its arm. view/ground.ts says the same. */
-  private edge = (t: N, y: N, bays: N): N => { const w = this.wave, q = this.swells, u = t.sub(q.z).div(q.x), k = u.fract().mul(q.x).sub(q.y).div(q.x.sub(q.y.mul(2))).clamp(0, 1); return u.greaterThan(0).and(u.lessThan(bays)).select(mix(w.x, w.y, y.div(w.w).clamp(0, 1)).mul(float(1).sub(k.mul(w.z).mul(Math.PI * 2).cos())).mul(0.5), float(0)) }
+  private edge = (t: N, y: N, bays: N): N => {
+    const w = this.wave, q = this.swells, c = this.crests, f = this.form, u = t.sub(q.z).div(q.x), k = u.fract().mul(q.x).sub(q.y).div(q.x.sub(q.y.mul(2))).clamp(0, 1), h = y.div(w.w).clamp(0, 1)
+    // The same curve as in wave/wave.ts.
+    const form = (v: N): N => { const wide = (x: N): N => x.add(x.mul(float(1).sub(x.mul(x))).mul(f.z.max(0)).mul(0.5)); return f.z.greaterThan(0).select(wide(wide(v)), v.mul(v.abs().max(1e-6).pow(f.z.min(0).mul(-2)))) }
+    const curve = (n: N, slide: N): N => { const r = k.sub(slide.mul(k.mul(Math.PI).sin().pow2()).div(Math.PI)), a = r.mul(n).mul(Math.PI * 2), end = float(1).div(n.mul(4)); return mix(form(float(1).sub(a.cos()).mul(0.5)), form(a.sin().mul(smoothstep(float(0), end, r)).mul(smoothstep(float(0), end, float(1).sub(r)))), f.w) }
+    const a = curve(c.x, c.z).mul(f.x), b = curve(c.y, c.w).mul(f.y), g = float(1).sub(h)
+    return u.greaterThan(0).and(u.lessThan(bays)).select(w.x.mul(a).mul(g).add(w.y.mul(b).mul(h)).add(h.mul(g).mul(4).mul(w.z).mul(mix(a, b, h))), float(0))
+  }
   at = (p: N): N => Fn(() => {
     const s = this.size, r = this.reach, w = p.y.greaterThan(this.glass.y).select(this.glass.x, s.x).toConst(), x = p.x.abs(), z = p.z.abs(), along = p.z.lessThan(r.x).and(p.z.greaterThan(r.y.negate())), across = x.lessThan(r.z)
-    const high = p.y.lessThan(s.z).and(x.lessThan(w).and(along).or(z.lessThan(w).and(across))), n = this.waved, low = p.y.lessThan(s.w).and(x.lessThan(s.y.add(this.edge(z, p.y, p.z.greaterThan(0).select(n.x, n.y)))).and(along).or(z.lessThan(s.y.add(this.edge(x, p.y, n.z))).and(across)))
+    const high = p.y.lessThan(s.z).and(x.lessThan(w).and(along).or(z.lessThan(w).and(across))), n = this.waved, low = p.y.lessThan(s.w).and(x.lessThan(s.y.add(this.edge(mix(z, p.z, this.swells.w), p.y, p.z.greaterThan(0).select(n.x, n.y)))).and(along).or(z.lessThan(s.y.add(this.edge(x, p.y, n.z))).and(across)))
     const q = vec2(p.x, p.z.sub(this.apse.x)).toConst(), d = q.length(), behind = q.y.lessThan(0.5)
     const round = behind.and(d.lessThan(w).and(p.y.lessThan(s.z)).or(d.lessThan(this.apse.y).and(p.y.lessThan(s.w))))
     // Chapels open one to each side of the apse.
@@ -222,6 +236,7 @@ export class Materials {
     // A lantern in the hand, a little below the eye.
     const beam = cameraPosition.sub(vec3(0, 0.35, 0)).sub(positionWorld), far = beam.length()
     mat.emissiveNode = colour.mul(vec3(1, 0.72, 0.44)).mul(max(dot(normalWorld, beam.div(far)), 0).mul(0.85).add(0.15)).mul(this.lantern.mul(1.2)).div(far.mul(far).mul(0.16).add(1.6))
+    if (electric) { electric.indoors = this.indoors.at; mat.emissiveNode = mat.emissiveNode.add(electric.glow(colour, positionWorld, normalWorld)) }
     const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark'))), shiny = tone.greaterThanEqual(FIRST_QUARRY).and(tone.sub(FIRST_QUARRY).bitAnd(1).equal(1))
     mat.roughnessNode = gilt.or(tin).select(float(0.32), slab.select(float(0.26), polished.select(texel.a.mul(0.5), texel.a.mul(shiny.select(float(0.36), float(1))))))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), tin.select(float(0.5), float(0))))
@@ -283,7 +298,7 @@ export class Materials {
       const n = normalWorldGeometry.normalize(), lean = dot(n, toEye), up = lean.mul(2).mul(n.y).sub(toEye.y), aslant = lean.abs().oneMinus().max(0).pow(4).mul(0.6).add(0.07)
       const sheen = mix(vec3(0.05, 0.06, 0.04), mix(vec3(0.62, 0.7, 0.78), vec3(0.24, 0.4, 0.68), up.max(0)), smoothstep(-0.08, 0.06, up)).mul(aslant).mul(this.glass.sky)
       // From outside it is dark by day, and glows with the candles by night.
-      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen)
+      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen).add(electric ? t.mul(electric.within) : vec3(0))
       return frontFacing.select(inside, outside)
     })()
     if (collapsing) mat.positionNode = falling()
@@ -295,7 +310,7 @@ export class Materials {
   flame = (() => {
     const m = new THREE.MeshBasicNodeMaterial() as N, t = (TSL as N).time, o = positionWorld.x.mul(7.3).add(positionWorld.z.mul(11.1))
     const flick = sin(t.mul(9).add(o)).mul(0.12).add(sin(t.mul(23).add(o.mul(1.7))).mul(0.08)).add(1)
-    m.colorNode = vec3(3.4, 1.75, 0.55).mul(flick)
+    m.colorNode = vec3(3.4, 1.75, 0.55).mul(flick).mul(electric ? electric.relief : float(1))
     m.positionNode = positionGeometry.add(vec3(sin(t.mul(3.1).add(positionGeometry.x.mul(9))).mul(0.004), 0, cos(t.mul(2.7).add(positionGeometry.z.mul(9))).mul(0.004)))
     return m as THREE.Material
   })()
