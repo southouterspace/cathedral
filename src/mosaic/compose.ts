@@ -14,6 +14,18 @@ export const stoneSize = (w: number, h: number, mm: number) => Math.max(mm / 100
 
 export const GROUNDS: Record<GroundId, string> = { gold: INK.gold, night: INK.night, white: INK.white, green: INK.green }
 
+/** The largest round that fits a surface, with its like on the other side where an arch takes the middle away. */
+export function rounds(outline: P2[], edge: number): { x: number; y: number; r: number }[] {
+  const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+  const within = (x: number, y: number) => { let hit = false; for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) { const [ax, ay] = outline[i], [bx, by] = outline[j]; if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hit = !hit } return hit }
+  const room = (x: number, y: number) => (within(x, y) ? Math.min(...outline.map(([ax, ay], i) => { const [bx, by] = outline[(i + 1) % outline.length], l = (bx - ax) ** 2 + (by - ay) ** 2, t = l ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l)) : 0; return Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) })) : 0)
+  // Only an arch is this much in the way. Everything else keeps its picture in the middle.
+  if (within(mid.x, mid.y)) return [{ ...mid, r: Math.min(x1 - x0, y1 - y0) / 2 - edge * 1.25 }]
+  let best = { x: x0, y: y0, r: 0 }, step = (x1 - x0) / 40
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 40; j++) { const x = x0 + i * step, y = y0 + ((y1 - y0) * j) / 40, r = room(x, y); if (r > best.r) best = { x, y, r } }
+  for (let n = 0; n < 6; n++) { step /= 2; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = best.x + i * step, y = best.y + j * step, r = room(x, y); if (r > best.r && x < mid.x) best = { x, y, r } } }
+  const r = best.r - edge * 1.1; return r > 0.15 ? [{ ...best, r }, { x: x0 + x1 - best.x, y: best.y, r }] : []
+}
 /** The picture before any stone is laid. */
 export async function cartoon(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Cartoon> {
   const { w, h, choice: c, art: d } = job
@@ -25,7 +37,8 @@ export async function cartoon(job: Job, picture: (file: string) => Promise<Image
   else if (d.pattern === 'scrolls') scrolls(b, c.scale)
   else b.all(GROUNDS[c.ground])
   if (d.pattern === 'cross') cross(b, c.scale * Math.min(1, (Math.min(x1 - x0, y1 - y0) - edge * 2.2) / 3), cx, cy)
-  if (d.scene) scene(b, d.scene, cx, cy, (Math.min(x1 - x0, y1 - y0) / 2 - edge * 1.25) * c.scale)
+  // On a wall over an arch there are two rounds. One that is given no scene has the jewelled cross.
+  if (d.scene) rounds(job.outline, edge).forEach(({ x, y, r }, i) => { const id = i ? c.beside?.replace(/^scene:/, '') : d.scene; if (id) scene(b, id, x + c.x, y - c.y, r * c.scale); else cross(b, (r * c.scale) / 1.5, x + c.x, y - c.y) })
   if (d.file) {
     const im = await picture(d.file), ratio = im.width / (im.height / 2)
     // It fills the room inside the border at a scale of 1, however large the wall.
