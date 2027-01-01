@@ -1,3 +1,5 @@
+import type { StatueFinish } from './finishes'
+
 /**
  * Scans of real sculptures. Each file is `public/statues/masters/<id>.glb`, loaded with `loadStatue('masters/<id>')`.
  * They are true to size in metres, stand on y = 0 and face +z. A scan is all one stone, so use a bare finish and not a painted one.
@@ -19,6 +21,17 @@ export interface Master {
   note?: string
 }
 export interface Scan { from: string; number: string; url: string; licence: string }
+
+/** How a place names a scan, so that it is not taken for the carved saint of the same name. It is also its file. */
+export const PRE = 'masters/'
+export const masterOf = (who: string) => (who.startsWith(PRE) ? MASTERS.find(m => m.id === who.slice(PRE.length)) : undefined)
+/** What the original is made of, or the nearest stone the workshop has. */
+export const nativeFinish = (m: Master): StatueFinish => (/marble/i.test(m.original) ? 'marble' : /bronze/i.test(m.original) ? 'bronze' : /terracotta/i.test(m.original) ? 'alabaster' : 'limestone')
+/** A scan is all one stone, so it can wear only what is one stuff throughout. */
+export const BARE: StatueFinish[] = ['limestone', 'marble', 'alabaster', 'bronze', 'oak']
+export const barely = (m: Master, f?: StatueFinish) => (f && BARE.includes(f) ? f : nativeFinish(m))
+/** A relief hangs where a relief was meant to hang, and nothing else does. */
+export const suits = (m: Master, role: string) => (m.kind === 'relief') === (role === 'relief')
 
 /** The museum's casts were scanned and given to the public domain. No credit is asked, but it is owed. */
 const smk = (number: string, file: string): Scan => ({

@@ -41,7 +41,7 @@ import { tread } from '../heights/tread'
 import { reach, type Stretch } from '../heights/walk'
 import { landLines, drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
 import { standing } from '../model/saints'
-import { Saints } from './company'
+import { nearLamps, Saints } from './company'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
 import { picturesFor } from './programme'
 import { daylight, MOON, moonlight, nightfall, skyTexture, sunDirection, type SkyTime } from './sun'
@@ -105,6 +105,8 @@ export class Viewer {
   private group = new THREE.Group()
   private sets = new Map<string, Company>()
   readonly saints = new Saints(m => { if ((m as N).envNode !== this.materials.daylight) { (m as N).envNode = this.materials.daylight; m.needsUpdate = true } }, () => { this.sun.shadow.needsUpdate = true; this.invalidate(3) })
+  /** The candles of the great statues: only those nearest the eye give light. */
+  private tapers = Array.from({ length: 2 }, () => new THREE.PointLight('#ffb970', 0, 8, 2))
   private lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffb066', 0, 60, 2))
   scope: Scope = 'church'
   /** Where a walker can stand. */
@@ -155,7 +157,7 @@ export class Viewer {
     ;(this.ground.material as N).colorNode = meadow(this.turf.over)
     ;(this.ground.material as N).opacityNode = this.turf.fade; (this.ground.material as N).outputNode = this.turf.seen
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
-    this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps)
+    this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps, ...this.tapers)
     this.plain.visible = false
   }
 
@@ -420,8 +422,8 @@ export class Viewer {
     this.survey(); this.dig(shape); if (this.lie) this.seat({ d, l: this.lie }); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
     if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = (this.led.kind === 'way' ? way : tale)(shape) }
     this.ascent = undefined; this.footing()
-    shape.fitted.lamps.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
-    for (let i = shape.fitted.lamps.length; i < LAMPS; i++) this.lamps[i].intensity = 0
+    const big = shape.fitted.lamps.filter(l => !l.small); big.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
+    for (let i = big.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
     this.assemble(); this.people(); if (this.tiles) { this.tiles.build(shape, d); this.onBuilt?.() }
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
@@ -685,7 +687,7 @@ export class Viewer {
     if (this.bake.at < total) {
     // The shadows of the carved building already lie ready, and serve its double as well.
     const shadow = this.sun.shadow; Object.defineProperty(shadow, 'needsUpdate', { get: () => false, set: () => {}, configurable: true })
-    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1; this.sky.intensity = 0
+    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1; this.sky.intensity = 0; for (const t of this.tapers) t.intensity = 0
     try { this.grid!.bake(this.renderer, this.scene, { cubemapSize: 16, near: 0.1, far: 200, start: this.bake.at, count: step, pass: this.bake.pass }) }
     finally {
       this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0
@@ -750,10 +752,14 @@ export class Viewer {
 
   /** Set while the model is looked at from inside, where the day does not reach. */
   private closeup = false
+  private taper() {
+    const e = this.persp.position, near = nearLamps(this.bay, e)
+    this.tapers.forEach((t, i) => { const l = near[i], k = l ? Math.min(1, Math.max(0, (16 - Math.hypot(l.x - e.x, l.y - e.y, l.z - e.z)) / 7)) : 0; t.intensity = k * (l?.power ?? 0) * 26; if (l) t.position.set(l.x, l.y, l.z) })
+  }
   /** Brings the eye to a statue. */
   visit(id: string) {
     const s = this.saints.standing.find(s => s.id === id); if (!s || isDrawing(this.view) || this.view === 'wire') return
-    const n = s.niche, far = n.height * (this.view === 'walk' ? 1.5 : 2.6), x = n.x + Math.cos(n.turn) * far, z = n.z - Math.sin(n.turn) * far, y = n.y + n.height * 0.55
+    const n = s.niche, far = Math.max(n.height * (this.view === 'walk' ? 1.5 : 2.6), n.role === 'great' ? 3.6 : 0), x = n.x + Math.cos(n.turn) * far, z = n.z - Math.sin(n.turn) * far, y = n.y + n.height * 0.55
     if (this.view === 'model') { this.orbit.target.set(n.x, y, n.z); this.persp.position.set(x, y + n.height * 0.15, z); this.orbit.update(); this.closeup = indoors(this.bay!, x, y, z); this.mood() }
     else if (y > 4) return void this.setView('model')
     else { this.land(x, z); this.persp.position.copy(this.pos); this.yaw = Math.atan2(-(n.x - x), -(n.z - z)); this.pitch = Math.atan2(y - this.pos.y, far); this.look(); this.move() }
@@ -1181,7 +1187,7 @@ export class Viewer {
       // Gold shows the room about it, so it waits until the room is lit.
       if (T.stale && (this.lit || (this.bake?.pass && this.bake.at === 0)) && this.view === 'walk' && !T.layer.busy && !shadow.needsUpdate && shadow.map) { this.send(true); T.reflect(this.renderer, this.scene, new THREE.Vector3(0, this.bay!.dims.H * 0.3, this.bay!.scope !== 'bay' ? this.bay!.plan.corner : 0)) }
     }
-    if (this.saints.group.visible) this.saints.near(this.persp.position)
+    if (this.saints.group.visible) { this.saints.near(this.persp.position); this.taper() }
     this.send(!flat && (shadow.needsUpdate || !shadow.map))
     if (!isDrawing(this.view) && this.view !== 'wire' && !shadow.map) { this.renderer.render(this.scene, this.persp); if (!shadow.map) return this.invalidate(2) }
     this.pipeline().render()

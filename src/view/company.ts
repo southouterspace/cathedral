@@ -1,9 +1,13 @@
 import * as THREE from 'three/webgpu'
+import type { Fitted } from '../build/fittings'
 import type { StatueFinish } from '../model/finishes'
-import type { Standing } from '../model/saints'
+import { scaleOf, type Standing } from '../model/saints'
 import { STATUE_HEIGHT, STATUES } from '../model/statues'
 import { statueMaterial, stillStatue } from './statueMaterials'
 import { loadStatue, type StatueGeometry } from './statues'
+
+/** The two statues' candles nearest to a point. */
+export const nearLamps = (s: { fitted: Fitted } | null | undefined, e: { x: number; y: number; z: number }) => (s?.fitted.lamps ?? []).filter(l => l.small).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z)).slice(0, 2)
 
 interface Figure { who: string; finish: StatueFinish; mesh: THREE.Mesh; made?: StatueGeometry; level: number }
 const paintOf = (who: string) => STATUES.find(s => s.id === who)?.paint ?? {}
@@ -29,7 +33,7 @@ export class Saints {
       let f = this.figures.get(s.id)
       if (!f) { f = { who: '', finish: s.finish, mesh: new THREE.Mesh(), level: 2 }; f.mesh.castShadow = f.mesh.receiveShadow = true; f.mesh.name = s.id; f.mesh.visible = false; this.figures.set(s.id, f); this.group.add(f.mesh) }
       const { mesh } = f, n = s.niche; f.finish = s.finish
-      mesh.position.set(n.x, n.y, n.z); mesh.rotation.y = n.turn + Math.PI / 2; mesh.scale.setScalar(n.height / STATUE_HEIGHT); mesh.updateMatrixWorld()
+      mesh.position.set(n.x, n.y, n.z); mesh.rotation.y = n.turn + Math.PI / 2; mesh.scale.setScalar(scaleOf(s)); mesh.updateMatrixWorld()
       const m = statueMaterial(s.finish, { age, paint: paintOf(s.who) }); this.dress(m); mesh.material = m
       if (f.who !== s.who) {
         f.who = s.who; const mine = f
@@ -50,7 +54,7 @@ export class Saints {
   /** Puts a gold ring at the feet of one of them. */
   choose(id: string | null) {
     this.chosen = id; const s = this.standing.find(s => s.id === id); this.mark.visible = !!s
-    if (s) { this.mark.position.set(s.niche.x, s.niche.y + 0.03, s.niche.z); this.mark.scale.setScalar(s.niche.height / STATUE_HEIGHT) }
+    if (s) { this.mark.position.set(s.niche.x, s.niche.y + 0.03, s.niche.z); this.mark.scale.setScalar(Math.max(s.niche.height / STATUE_HEIGHT, (s.niche.room?.[0] ?? 0) / 1.1)) }
   }
   get meshes() { return [...this.figures.values()].flatMap(f => (f.made ? [f.mesh] : [])) }
   /** The same company for the still renderer, at its finest where it counts. */

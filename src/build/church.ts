@@ -75,7 +75,7 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const make = <T>(name: string, at: Place[], work: (y: Yard) => T, alike = false, fit?: Fit, bays = 0): T => {
     const done = ({ d, l, fit, bays }: { d: BayDesign; l: Plan; fit?: Fit; bays: number }) => { const y = { ...yard(), d, l, fit, bays }, made = work(y); return { pieces: y.p.build(), niches: y.niches, made } }
     const y = alike ? remember(`${name} ${coarse} ${hung}`, { d, l, fit, bays }, done) : done({ d, l, fit, bays }); add(name, y.pieces, at)
-    for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
+    for (const p of at) { const c = Math.cos(p.turn), s = Math.sin(p.turn); for (const n of y.niches) niches.push({ ...n, at: n.at ?? p.id ?? name, x: p.x + n.x * c + n.z * s, z: p.z + n.z * c - n.x * s, turn: n.turn + p.turn }) }
     return y.made
   }
 

@@ -183,17 +183,19 @@ export class Materials {
     const n = (scale: N) => texture3D(this.noise, positionWorld.mul(scale).div(8), 0).r.mul(2).sub(1)
     // Damp and soot settle low on the walls and in long streaks.
     const age = n(vec3(0.21)).mul(0.5).add(n(vec3(1.3, 0.35, 1.3)).mul(0.35)).mul(0.16).add(1).mul(mix(0.86, 1, smoothstep(0, 1.6, positionWorld.y)))
-    // Tin, bronze and paint have no joints, so they leave out the picture of the stone.
-    const tin = tone.equal(TONES.indexOf('tin')), plain = tin.or(tone.equal(TONES.indexOf('azure'))).or(tone.equal(TONES.indexOf('bronze')))
-    const colour = this.marked(plain.select(vec3(0.5), texel.rgb.mul(texel.rgb)).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55).toVar()
+    // Tin, bronze, paint, linen and wax have no joints, so they leave out the picture of the stone.
+    const tin = tone.equal(TONES.indexOf('tin')), plain = tin.or(tone.equal(TONES.indexOf('azure'))).or(tone.equal(TONES.indexOf('bronze'))).or(tone.equal(TONES.indexOf('linen'))).or(tone.equal(TONES.indexOf('wax')))
+    // Gilding has none either, nor the polished slabs of an altar; only a floor is laid in squares.
+    const leaf = tone.equal(TONES.indexOf('gold')), slab = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark'))).and(part.notEqual(PARTS.indexOf('floor'))), smooth = plain.or(leaf).or(slab)
+    const colour = this.marked(smooth.select(slab.select(vec3(0.34), leaf.select(vec3(0.4), vec3(0.5))), texel.rgb.mul(texel.rgb)).mul(this.tones.element(tone)).mul(vec3(age, age.mul(0.995), age.mul(0.98))), part, 0.55).toVar()
     mat.colorNode = colour
     // A lantern in the hand, a little below the eye.
     const beam = cameraPosition.sub(vec3(0, 0.35, 0)).sub(positionWorld), far = beam.length()
     mat.emissiveNode = colour.mul(vec3(1, 0.72, 0.44)).mul(max(dot(normalWorld, beam.div(far)), 0).mul(0.85).add(0.15)).mul(this.lantern.mul(1.2)).div(far.mul(far).mul(0.16).add(1.6))
     const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark')))
-    mat.roughnessNode = gilt.or(tin).select(float(0.32), polished.select(texel.a.mul(0.5), texel.a))
+    mat.roughnessNode = gilt.or(tin).select(float(0.32), slab.select(float(0.26), polished.select(texel.a.mul(0.5), texel.a)))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), tin.select(float(0.5), float(0))))
-    mat.normalNode = normalMap(plain.select(vec3(0.5, 0.5, 1), texture(normalStack, at).depth(layer).rgb))
+    mat.normalNode = normalMap(smooth.select(vec3(0.5, 0.5, 1), texture(normalStack, at).depth(layer).rgb))
     if (collapsing) mat.positionNode = falling()
     return mat as THREE.Material
   }
@@ -226,9 +228,9 @@ export class Materials {
   private stills = new Map<string, THREE.MeshStandardMaterial>()
   async still(d: BayDesign, part: Part, finish: Finish) {
     if (finish === 'glass') return new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.3, side: THREE.DoubleSide })
-    const id = surfaceFor(stoneOf(d, part), finish), tone = toneOf(d, part, finish), key = id + tone, hit = this.stills.get(key)
+    const id = surfaceFor(stoneOf(d, part), finish), tone = toneOf(d, part, finish), key = id + tone + (part === 'floor'), hit = this.stills.get(key)
     if (hit) return hit
-    const m = new THREE.MeshStandardMaterial({ ...(finish === 'tin' || finish === 'azure' ? {} : await flatSurface(id)), color: toneColour(tone), roughness: finish === 'tin' ? 0.45 : 1, metalness: finish === 'lead' ? 0.35 : finish === 'tin' ? 0.6 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
+    const m = new THREE.MeshStandardMaterial({ ...(finish === 'tin' || finish === 'azure' || finish === 'linen' || finish === 'wax' || finish === 'gold' || (part !== 'floor' && (finish === 'marble' || finish === 'dark')) ? {} : await flatSurface(id)), color: toneColour(tone), roughness: finish === 'tin' ? 0.45 : finish === 'gold' ? 0.35 : part !== 'floor' && (finish === 'marble' || finish === 'dark') ? 0.26 : 1, metalness: finish === 'lead' ? 0.35 : finish === 'tin' ? 0.6 : 0, side: finish === 'lead' ? THREE.DoubleSide : THREE.FrontSide })
     this.stills.set(key, m)
     return m
   }

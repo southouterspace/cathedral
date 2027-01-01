@@ -5,6 +5,7 @@ import { OIDNDenoiser, WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu'
 import { lightRecordStruct } from 'three-gpu-pathtracer/src/webgpu/nodes/structs.wgsl.js'
 import { wgslTagFn } from 'three-mesh-bvh/webgpu'
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
+import { nearLamps } from './company'
 import type { Viewer } from './viewer'
 import type { GlassLight } from './materials'
 
@@ -86,7 +87,7 @@ export class Still {
     for (const m of v.tiles?.layer.stills() ?? []) {
       const s = m.material as THREE.MeshStandardMaterial; this.own.push(s, ...[s.map, s.normalMap, s.roughnessMap].filter(t => !!t)); scene.add(m)
     }
-    if (inside) for (const l of v.bay!.fitted.lamps.slice(0, 4)) { const p = new THREE.PointLight('#ffb066', l.power * 26, 0, 2); p.position.set(l.x, l.y, l.z); scene.add(p) }
+    if (inside) for (const l of [...v.bay!.fitted.lamps.filter(l => !l.small).slice(0, 4), ...nearLamps(v.bay, v.persp.position)]) { const p = new THREE.PointLight('#ffb066', l.power * 26, 0, 2); p.position.set(l.x, l.y, l.z); scene.add(p) }
     if (!inside) {
       const soil = new THREE.Mesh(v.earth() ?? new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2).translate(0, -0.04, 0), new THREE.MeshStandardMaterial({ color: '#8b8a6c', roughness: 1 }))
       this.own.push(soil.geometry, soil.material); scene.add(soil)

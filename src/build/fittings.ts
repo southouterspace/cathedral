@@ -1,6 +1,7 @@
 import { opensAt } from '../chapels/beside'
 import { numbered } from '../chapels/design'
 import * as THREE from 'three'
+import { crossBays, great } from './great'
 import { crucifix, robed } from './figures'
 import { nicheAt, pinnacle, walled, type Yard } from './front'
 import { labyrinthLines } from './labyrinth'
@@ -13,7 +14,7 @@ const at = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().ma
 /** A raised floor, for whoever walks there. */
 export interface Step { x0: number; x1: number; z0: number; z1: number; y: number; /** Only this far from the middle of the apse. */ r?: number }
 /** Where a candle or a lamp burns. Large ones light the stone about them. */
-export interface Lamp { x: number; y: number; z: number; power: number }
+export interface Lamp { x: number; y: number; z: number; power: number; /** The candles of one statue, lit only for whoever is near. */ small?: true }
 
 const circle = (r: number, n: number, y = 0, cx = 0, cz = 0): Vec3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r] })
 /** A flat band on the floor, `w` wide, along a path. */
@@ -169,10 +170,9 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
   if (d.crosses === 'yes' && !coarse) {
     // They stand under the aisle windows, six to a side, spread evenly from the doors to the choir.
     const x = g.outer - g.outerWall / 2, r = 0.3, cy = Math.min(1.75, Math.min(2.6, g.arcadeTop * 0.22) - r - 0.3), mouth = l.beside ? l.beside.half : 0
-    const mids = [...Array.from({ length: Math.max(0, l.nave - 2) }, (_, i) => l.corner + (i + 0.5) * g.L).reverse(), ...Array.from({ length: l.choir }, (_, i) => -l.corner - (i + 0.5) * g.L)], many = Math.min(6, mids.length)
-    for (const k of [1, -1]) for (let i = 0; i < many; i++) {
+    for (const k of [1, -1]) for (const mid of crossBays(l)) {
       // Where a chapel opens, the cross is on the stone between its mouth and the shafts of the pier.
-      const mid = mids[many > 1 ? Math.round((i * (mids.length - 1)) / (many - 1)) : 0], z = opensAt(l, mid) ? mid + (mouth + g.L / 2 - 0.46) / 2 : mid
+      const z = opensAt(l, mid) ? mid + (mouth + g.L / 2 - 0.46) / 2 : mid
       p.from(at(k * x, cy, z, k > 0 ? 0 : Math.PI), () => {
         const face = (f: 'marble' | 'dark' | 'gold', pts: P2[], out: number) => p.get('fitting', f).slab(poly(new THREE.Shape(), ccw(pts)), -out, 0.02, 0, 1), ring = (q: number): P2[] => circle(q, 32).map(c => [c[0], c[2]])
         face('gold', ring(r), 0.03); face('dark', ring(r * 0.9), 0.036)
@@ -183,6 +183,9 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       })
     }
   }
+
+  // ---- Altars, plinths and a frame for the great statues
+  const own = great({ d, l, p, coarse, niches }, candle); steps.push(...own.steps); lamps.push(...own.lamps)
 
   // ---- The font by the west door
   const fx = -g.a * 0.0, fz = l.west - g.L * 0.62

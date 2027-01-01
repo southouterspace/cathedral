@@ -124,7 +124,7 @@ thead input { background: none; border: 1px solid transparent; border-radius: 5p
 .caption.scene canvas { display: block; width: min(190px, 24vh); height: auto; margin: 0 auto 14px; }
 @media (max-width: 760px) { .caption.scene { left: 10px; right: 10px; top: auto; bottom: 84px; width: auto; max-height: 44vh; } .caption.scene canvas { width: 110px; } }
 .caption small { display: block; font-size: 14px; color: #c3cfdd; } .caption .then { margin-top: 9px; }
-.saints { display: grid; gap: 12px; } .saints .row { align-items: center; justify-content: space-between; }
+.saints { display: grid; gap: 12px; } .saints .row { align-items: center; justify-content: space-between; } .saints .k-tile img { width: 100%; display: block; border-radius: 4px; }
 .making { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; } .making p { margin: 0 0 8px; } .making table { width: 100%; font-size: 12px; margin: 10px 0; } .making thead th { text-align: right; } .making .row { margin: 0 0 10px; } .making tbody th { white-space: normal; text-align: left; min-width: 0; } .making .row button { flex: 1; } .making :is(th, td) { padding: 5px 6px 5px 0; vertical-align: top; } .making td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .making small { display: block; color: var(--soft); font-weight: 400; }
 .alone { margin: 0 0 10px; } .alone [data-slot='segmented-control-item'] { flex: 1; } .alone .fact { margin: 7px 0; } .alone .row { justify-content: flex-start; }
 .compass { display: flex; flex-wrap: wrap; gap: 5px; } .compass .fact { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; }
