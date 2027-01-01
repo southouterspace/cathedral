@@ -1,7 +1,10 @@
 import type { Shape } from '../build/pack'
-import { CHAPTERS, STORY, type ChapterId, type Scene } from '../model/story'
+import type { Placement } from '../mosaic/library'
+import { CHAPTERS, LIFE_ORDER, pairOfScene, STORY, type ChapterId, type Scene, type StoryPair } from '../model/story'
 import { symbolsOf, type SymbolPart } from '../model/symbols'
-import { CLIMAX, rows, type StoryWindow } from '../model/windows'
+import type { StoryWindow } from '../model/windows'
+import { picturesFor } from './programme'
+import { overAltar, scenesOn, sideOf, stages, storyOnly } from './route'
 
 /** Something to read or hear at a stop. `scene` names the picture that belongs to it, and `over` says what kind of thing it is. */
 export interface Reading { over?: string; title: string; text: string; quote?: string; source: string; scene?: string; silent?: boolean; then?: { title: string; text: string; quote?: string; source: string }; scholar?: { who: string; text: string; source: string; link: string } }
@@ -39,26 +42,45 @@ export function way(s: Shape): Station[] {
   ]
 }
 
-/** Genesis to Christ: from the west door to the altar, turning at every window from the promise to its answer. */
-export function tale(s: Shape): Station[] {
-  const l = s.plan, g = l.g, at = rows(l), aisle = s.windows.aisle, mid = aisle.sill + (aisle.spring + aisle.rise - aisle.sill) * 0.5, reach = (i: number) => Math.abs(s.story[i]?.x ?? g.outer), up = (i: number) => Math.atan2(mid - 1.7, reach(i)), out: Station[] = []
-  const fov = (i: number) => Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.52, reach(i)) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
-  let told: ChapterId | null = null
-  at.forEach((z, i) => {
-    for (const id of s.story[i]?.pairs ?? []) {
-      const p = STORY.find(p => p.id === id)!
-      if (p.chapter !== told) { told = p.chapter; stop({ x: 0, z: z + 2.5, yaw: 0, pitch: 0.2, read: chapter(told) }) }
-      stop({ x: 0, z, yaw: H, pitch: up(i), fov: fov(i), read: telling(id, 'type') }); stop({ x: 0, z, yaw: -H, pitch: up(i), fov: fov(i), read: telling(id, 'fulfilment') })
+/** What was chosen for the glass and the mosaic, so that the guide tells what is there. */
+export interface Chosen { pictures?: string; mosaic?: readonly Placement[] }
+/** Genesis to Christ: from the west door to the altar, turning at every window from the promise to its answer. Nothing is told twice at length. */
+export function tale(s: Shape, { pictures = '', mosaic = [] }: Chosen = {}): Station[] {
+  const l = s.plan, g = l.g, aisle = s.windows.aisle, mid = aisle.sill + (aisle.spring + aisle.rise - aisle.sill) * 0.5, reach = Math.abs(s.story[0]?.x ?? g.outer), up = Math.atan2(mid - 1.7, reach), out: Station[] = []
+  const fov = Math.min(46, Math.max(16, (2 * Math.atan2((aisle.spring + aisle.rise - aisle.sill) * 0.52, reach) * 180) / Math.PI)), stop = (x: Omit<Station, 'hold'>) => out.push({ ...x, hold: spoken(x.read) })
+  const heard = new Set<string>(), begun = new Set<ChapterId>(), known = (p: StoryPair) => heard.has(p.type.scene) && heard.has(p.fulfilment.scene)
+  const tell = (x: Omit<Station, 'hold' | 'read'>, p: StoryPair, side: 'type' | 'fulfilment') => { const id = p[side].scene; if (!heard.has(id)) { heard.add(id); stop({ ...x, read: telling(p.id, side) }) } }
+  /** The pairs among these pictures of which something has not been told. */
+  const fresh = (list: readonly string[]) => [...new Set(storyOnly(list).filter(x => !heard.has(x)).map(x => pairOfScene(x)!))]
+  const walls = mosaic.filter(m => m.surface.startsWith('spandrel, nave')).flatMap(m => scenesOn(m, m.surface.endsWith('south side'))).filter(x => LIFE_ORDER.includes(x))
+  stages(s, pictures).forEach((row, i) => {
+    const pairs = fresh([...row.north, ...row.south])
+    for (const p of pairs) {
+      if (!begun.has(p.chapter)) { begun.add(p.chapter); stop({ x: 0, z: row.z + 2.5, yaw: 0, pitch: 0.2, read: chapter(p.chapter) }) }
+      // The promise first, wherever in the row it stands.
+      for (const side of ['type', 'fulfilment'] as const) { const id = p[side].scene, north = row.north.includes(id); if (north || row.south.includes(id)) tell({ x: 0, z: row.z, yaw: north ? H : -H, pitch: up, fov }, p, side) }
     }
+    if (!pairs.length) for (const [list, yaw] of [[row.north, H], [row.south, -H]] as const) if (list.length > 1) stop({ x: 0, z: row.z, yaw, pitch: up, fov, read: again(list) })
+    if (!i && walls.length > 7) stop({ x: 0, z: row.z, yaw: 0, pitch: 0.42, fov: 60, read: { over: 'Above the arches', title: 'The Gospel, in its own order', text: `Beside you each promise stands with its answer, so the Gospel is not met in order. Above the arches it is: ${walls.length} pictures, from side to side and bay by bay, from ${name(walls[0])} to ${name(walls.at(-1)!)}.`, quote: 'read by looking at the walls what they cannot read in books', source: 'Gregory the Great, Letters IX.105' } })
   })
   // The greatest scenes are kept for the last: the arms, the altar, and the wheel over the way out.
-  const rose = Math.atan2(g.H * 0.78 - 1.7, l.south), altar = -l.east + Math.min(6, l.choir * g.L * 0.45), apse = Math.atan2((g.triTop + g.H) / 2 - 1.7, altar + l.east + g.a), wheel = Math.atan2(g.H * 0.78 - 1.7, l.west)
-  for (const [id, yaw] of [[CLIMAX.south, -H], [CLIMAX.north, H]] as const) for (const side of ['type', 'fulfilment'] as const) stop({ x: 0, z: 0.5, yaw, pitch: rose, fov: 34, read: telling(id, side) })
-  for (const side of ['type', 'fulfilment'] as const) stop({ x: 0, z: altar, yaw: 0, pitch: apse, fov: 42, read: telling(CLIMAX.altar, side) })
-  for (const side of ['type', 'fulfilment'] as const) stop({ x: 0, z: 2.5, yaw: Math.PI, pitch: wheel, fov: 26, read: telling(CLIMAX.rose, side) })
-  stop({ x: 0, z: 2.5, yaw: Math.PI, pitch: wheel, fov: 40, read: { ...chapter('fulness'), over: 'And now' } })
+  const rose = Math.atan2(g.H * 0.78 - 1.7, l.south), altar = -l.east + Math.min(6, l.choir * g.L * 0.45), apse = Math.atan2((g.triTop + g.H) / 2 - 1.7, altar + l.east + g.a), wheel = Math.atan2(g.H * 0.78 - 1.7, l.west), both = ['type', 'fulfilment'] as const
+  const west = storyOnly(picturesFor(s, 'rose', 0, pictures)), over = overAltar(s, pictures, mosaic)
+  const look = (list: readonly string[], x: (i: number) => Omit<Station, 'hold' | 'read'>) => fresh(list).forEach((p, i) => both.forEach(side => { if (list.includes(p[side].scene)) tell(x(i), p, side) }))
+  look(storyOnly(picturesFor(s, 'rose2', 0, pictures)), i => ({ x: 0, z: 0.5, yaw: i % 2 ? H : -H, pitch: rose, fov: 34 }))
+  const east = { x: 0, z: altar, yaw: 0, pitch: apse, fov: 42 }, news = fresh(over.filter(x => !west.includes(x))).length
+  look(over.filter(x => !west.includes(x)), () => east)
+  // Whoever has heard it all on the way is still brought to the Cross.
+  if (!news) { const cross = pairOfScene('crucifixion')!; if (over.includes('crucifixion')) stop({ ...east, read: { ...telling(cross.id, 'fulfilment'), over: 'Over the altar' } }); stop({ x: 0, z: altar, yaw: 0, pitch: 0.1, read: symbol('altar', 'Christ') }) }
+  const back = { x: 0, z: 2.5, yaw: Math.PI, pitch: wheel, fov: 26 }, last = pairOfScene('majesty')!
+  if (west.includes('majesty') && known(last)) stop({ ...back, read: { ...telling(last.id, 'fulfilment'), over: 'Over the way out' } })
+  look(west, () => back)
+  stop({ ...back, fov: 40, read: { ...chapter('fulness'), over: 'And now' } })
   return out
 }
+const name = (scene: string) => { const p = pairOfScene(scene)!; return p[sideOf(p, scene)].title }
+/** Scenes that were all told before, seen once more in a row. */
+const again = (list: readonly string[]): Reading => ({ over: 'Now in order', title: `${name(list[0])} to ${name(list.at(-1)!)}`, text: `You have met these beside their promises. Here they follow one another: ${list.map(name).join(', ')}.`, source: list.map(x => { const p = pairOfScene(x)!; return p[sideOf(p, x)].source }).join('; ') })
 
 const ease = (t: number) => t * t * (3 - 2 * t)
 export interface Pose { x: number; z: number; yaw: number; pitch: number; fov: number; station: number; done: boolean }

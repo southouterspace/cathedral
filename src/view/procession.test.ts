@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { packDouble, packShape } from '../build/pack'
 import { DEFAULT, PRESETS, type BayDesign } from '../model/params'
 import { STORY } from '../model/story'
+import { CLIMAX } from '../model/windows'
 import { indoors } from './ground'
 import { follow, tale, way } from './procession'
 
@@ -24,6 +25,6 @@ describe.each(designs)('the way in: %s', (_, d) => {
   it('tells the story in order, each promise before its answer', () => {
     const told = s.story.filter(w => w.side === 'type').flatMap(w => w.pairs), order = STORY.map(p => p.id).filter(id => told.includes(id))
     expect(told).toEqual(order); expect(new Set(told).size).toBe(told.length)
-    const heard = tale(s).flatMap(x => (x.read?.scene ? [x.read.scene] : [])); expect(new Set(heard).size).toBe(heard.length); expect(heard.length).toBe(2 * (told.length + 4))
+    const heard = tale(s).flatMap(x => (x.read?.scene ? [x.read.scene] : [])); expect(new Set(heard).size).toBe(heard.length); for (const id of [...told, ...Object.values(CLIMAX)]) { const p = STORY.find(p => p.id === id)!; expect(heard).toContain(p.type.scene); expect(heard.indexOf(p.fulfilment.scene)).toBe(heard.indexOf(p.type.scene) + 1) }
   })
 })

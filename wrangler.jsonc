@@ -1,0 +1,9 @@
+// Where the game is served from. Cloudflare builds main and runs `wrangler deploy`; nothing here runs on a server, it only hands out dist.
+// The address is open to anyone who has the link, as Justin asked. _headers and index.html ask search engines not to list it.
+{
+  "name": "cathedral",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist", "not_found_handling": "none" }
+}

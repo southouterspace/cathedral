@@ -17,7 +17,7 @@ export function teaches(w: Work) {
   const r = raise(w), at = new Map<string, string[]>(), put = (id: string, where: string) => at.set(one(id), [...(at.get(one(id)) ?? []), where])
   for (const l of r.lights) for (const id of shownIn(r, w, l)) if (id !== LEAF) put(id, l.id)
   const laid = new Map<string, string[]>()
-  for (const s of r.surfaces) { const c = choiceFor(s, w.mosaic); if (c) { const k = c.surface === s.id ? s.name : s.groupName ?? s.name, l = laid.get(c.design) ?? []; if (!l.includes(k)) { laid.set(c.design, [...l, k]); if (c.design.startsWith('scene:')) put(c.design.slice(6), `mosaic: ${k}`) } } }
+  for (const s of r.surfaces) { const c = choiceFor(s, w.mosaic); if (c) { const k = c.surface === s.id ? s.name : s.groupName ?? s.name, l = laid.get(c.design) ?? []; if (!l.includes(k)) { laid.set(c.design, [...l, k]); if (c.design.startsWith('scene:')) put(c.design.slice(6), `mosaic: ${k}`) } if (c.beside) put(c.beside.slice(6), `mosaic: ${s.name}`) } }
   const across = (id: string) => id.replace(/north$/, '#').replace(/south$/, 'north').replace(/#$/, 'south')
   const pairs = STORY.map(p => { const a = at.get(one(p.type.scene)) ?? [], b = at.get(one(p.fulfilment.scene)) ?? []; const same = a.find(x => b.includes(x)), over = a.find(x => x.startsWith('aisle') && b.includes(across(x))); return { p, a, b, at: same ? [same] : over ? [over, across(over)] : [a[0], b[0]], how: same ? 'in one window' : over ? 'face to face' : 'apart' } })
   const whole = pairs.filter(x => x.a.length && x.b.length), half = pairs.filter(x => !!x.a.length !== !!x.b.length), none = pairs.filter(x => !x.a.length && !x.b.length)

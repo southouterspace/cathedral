@@ -96,6 +96,8 @@ function facing(s: Surface): View | undefined {
   // The top of the picture is the top of the surface, also on a vault seen from below.
   return { from: round(to.clone().addScaledVector(n, size)).map((v, i) => (i === 1 ? Math.max(1.2, v) : v)) as V3, to: round(to), up: round(P(s.nu >> 1, s.nv).sub(P(s.nu >> 1, 0)).normalize()), inside: true }
 }
+/** A wall whose middle is taken by an arch has room for a picture on either side of it. */
+const arched = (s: Surface) => s.id.startsWith('spandrel')
 /** The choices with these places laid bare. A group gives up what its members had of their own, and one member taken out leaves the rest of its group as it was. */
 function without(w: Work, at: string[]): Placement[] {
   const all = raise(w).surfaces, named = (id: string) => all.filter(s => s.id === id || s.group === id), bare = new Set(at.flatMap(id => named(id).map(s => s.id)))
@@ -105,10 +107,10 @@ export const mosaic = defineTool<Work, object>({
   name: 'mosaic', title: 'Mosaic on vaults, walls and floors', about: 'Gold and glass laid on the stone. Each design says where it was really used, and most are out of period in the north: the pictures then belonged to the glass.',
   measures: createMeasures<object>({}, {}), get: () => ({}), put: w => w,
   places: {
-    how: 'One design to a surface, or to a whole group of them by its group id. A choice for one surface outranks that of its group. "none" takes away what lies there. x and y are metres along the surface from its middle, right and up as seen by someone looking at it. On a ribbed vault the ribs cross a picture, so a smaller one between two ribs reads best.', with: HOW,
-    spots: w => raise(w).surfaces.map(s => { const c = choiceFor(s, w.mosaic); return { id: s.id, where: s.name, group: s.group, groupName: s.groupName, kind: s.kind, room: 1, holds: c ? [c.design] : [], own: !!c, view: () => facing(s) } }),
+    how: 'One design to a surface, and two scenes to a wall above an arch, left and right of it, or to a whole group of them by its group id. A choice for one surface outranks that of its group. "none" takes away what lies there. x and y are metres along the surface from its middle, right and up as seen by someone looking at it. On a ribbed vault the ribs cross a picture, so a smaller one between two ribs reads best.', with: HOW,
+    spots: w => raise(w).surfaces.map(s => { const c = choiceFor(s, w.mosaic); return { id: s.id, where: s.name, group: s.group, groupName: s.groupName, kind: s.kind, room: arched(s) ? 2 : 1, holds: c ? [c.design, ...(c.beside ? [c.beside] : [])] : [], own: !!c, view: () => facing(s) } }),
     shelf: () => DESIGNS.map((d: Design): Item => ({ id: d.id, name: d.name, shelf: SHELVES.find(s => s.id === d.shelf)!.name, text: d.text, source: d.source, ...(d.quote ? { quote: d.quote } : {}), suits: d.suits, after: d.after, note: d.note })),
-    put: (w, at, [id], more) => { const d = designById(id), rest = without(w, at); return { ...w, mosaic: d ? [...rest, ...at.map(s => ({ ...place(s, d, w.mosaic.find(c => c.surface === s)), ...more }) as Placement)] : rest } },
+    put: (w, at, [id, other], more) => { const d = designById(id), rest = without(w, at), beside = other && d?.art.scene && designById(other)?.art.scene ? { beside: other } : {}; return { ...w, mosaic: d ? [...rest, ...at.map(s => ({ ...place(s, d, w.mosaic.find(c => c.surface === s)), ...beside, ...more }) as Placement)] : rest } },
     clear: (w, at) => ({ ...w, mosaic: without(w, at) }),
   },
 })
