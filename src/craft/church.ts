@@ -11,6 +11,9 @@ import { clamp } from '../model/store'
 import { numberSymbol, PARTS, SYMBOLS, symbolsOf, type SymbolPart } from '../model/symbols'
 import { judgeChurch } from '../structure/church'
 import { isHidden, making } from '../structure/core'
+import { checkSeats } from '../seating/check'
+import { SEATING_DEFAULT, SPAN as SEATS, type SeatingDesign } from '../seating/design'
+import { seat } from '../seating/layout'
 import { KNOBS } from '../structure/repair'
 import { movement, pullOf, roofBurns, senses, trials } from '../structure/trials'
 import { SECTIONS } from '../ui/controls'
@@ -102,6 +105,21 @@ export const chapels = defineTool<Work, ChapelsDesign>({
   }, CHAPELS_DEFAULT), get: w => w.chapels, put: (w, chapels) => ({ ...w, chapels }),
 })
 
+const size = (k: 'each' | 'pitch' | 'middle' | 'side', label: string, about?: string): Measure<SeatingDesign> => ({ kind: 'number', label, period: [SEATS[k][0], SEATS[k][1]], unit: 'm', ...(about ? { about } : {}) })
+const seated = (w: Work) => seat(w.seating, built(w), lay(built(w)))
+export const seating = defineTool<Work, SeatingDesign>({
+  name: 'seating', title: 'Where the people and the clergy sit', about: 'How many the church holds, what they see of the altar, and the ways between them. Lengths are metres.',
+  measures: createMeasures<SeatingDesign>({
+    people: { kind: 'choice', label: 'How the people take their places', options: [{ value: 'open', label: 'Standing and kneeling on the open floor, as the period had it' }, { value: 'benches', label: 'Oak benches, later than the period in France' }, { value: 'chairs', label: 'Rush chairs, later than the period' }] },
+    ...Object.fromEntries(([['ledge', 'Stone bench along the aisle walls'], ['arms', 'Places in the arms of the cross'], ['crossing', 'Places under the crossing'], ['aisles', 'Places in the aisles'], ['kneel', 'Boards to kneel on'], ['sedilia', 'Three seats for the ministers, south of the altar'], ['throne', 'The bishop’s seat, north of the altar']] as const).map(([k, label]) => [k, { kind: 'choice', label, options: yes }])),
+    maze: { kind: 'choice', label: 'The labyrinth', options: [{ value: 'clear', label: 'Kept clear' }, { value: 'covered', label: 'Under the seats' }] },
+    middle: size('middle', 'Way down the middle'), side: size('side', 'Ways beside the piers'), pitch: size('pitch', 'From the back of one row to the back of the next'), each: size('each', 'Width for each person'),
+    cross: { kind: 'number', label: 'Bays from one cross way to the next', period: [SEATS.cross[0], SEATS.cross[1]], whole: true },
+  }, SEATING_DEFAULT), get: w => w.seating, put: (w, s) => ({ ...w, seating: s }),
+  judge: w => checkSeats(w.seating, seated(w), w.design).map((f): Finding => ({ id: f.id, label: f.label, grade: f.state, why: f.say, ...(f.fix ? { fix: f.fix.label } : {}) })),
+  facts: w => { const q = seated(w); return { holds: q.all, seats: q.seats, standing: q.standing, onTheStoneBench: q.ledge, wheelchairs: q.wheels, singersInTheChoir: q.stalls, clergy: q.clergy, seatsThatSeeTheAltar: q.sees, furthestSeatMetres: Math.round(q.furthest), seatsGivenUpForTheLabyrinth: q.maze } },
+})
+
 export { begin, built, towersOf, type Work }
 /** Every tool on one church, and what the whole already teaches. */
-export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic], start }); return { ...shop, teaches: () => teaches(shop.now()) } }
+export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, seating], start }); return { ...shop, teaches: () => teaches(shop.now()) } }

@@ -45,13 +45,13 @@ function Sliders({ id, name, values, onChange }: { id: string; name: string; val
   return <><Heading hint={about}>{name}</Heading><Dials section={{ id: `organ-${id}`, name, controls: keys.map(k => ({ key: k, label: DIAL[k]!.label, kind: k === 'bellows' || k === 'ranks' || k === 'every' ? 'count' : 'number', range: RANGE[k] })) }} design={values} onChange={p => onChange(Object.fromEntries((Object.entries(p) as [Measure, number][]).map(([k, v]) => [k, clampOrgan(k, v)])))} /><DialSheet /></>
 }
 
-export interface OrganPanelProps { value: OrganDesign | null; church: BayDesign; onChange: (o: OrganDesign | null) => void; sound: Sound | null; space: () => SpaceAt | null; onSee?: () => void }
+export interface OrganPanelProps { value: OrganDesign | null; church: BayDesign; /** How many sing in the nave, where the seating has been laid out. */ souls?: number; onChange: (o: OrganDesign | null) => void; sound: Sound | null; space: () => SpaceAt | null; onSee?: () => void }
 
 /** Everything about the organ: stops to draw, pipes to scale and voice, wind, pitch and case, all heard in the church as it stands. */
-export function OrganPanel({ value, church, onChange, sound, space, onSee }: OrganPanelProps) {
+export function OrganPanel({ value, church, souls, onChange, sound, space, onSee }: OrganPanelProps) {
   const [guided, setGuided] = useState(false), [draft, setDraft] = useState(false), [round, setRound] = useState(0), [was, setWas] = useState<OrganDesign | null>(null)
   const open = (halt?: () => void) => <Button onClick={() => { halt?.(); setGuided(true) }}>Guide</Button>
-  const guide = guided && <Suspense fallback={null}><Guide church={church} sound={sound} space={space} canSee={!!onSee} onClose={() => setGuided(false)} onTake={(o, then) => { setWas(value); onChange(o); setRound(r => r + 1); setGuided(false); setDraft(then === 'office'); if (then === 'see') onSee?.() }} /></Suspense>
+  const guide = guided && <Suspense fallback={null}><Guide church={church} souls={souls} sound={sound} space={space} canSee={!!onSee} onClose={() => setGuided(false)} onTake={(o, then) => { setWas(value); onChange(o); setRound(r => r + 1); setGuided(false); setDraft(then === 'office'); if (then === 'see') onSee?.() }} /></Suspense>
   if (!value) return <>{guide}<Panel name="organ" title="Organ" about="Begin with one that is on record, or let the guide lead you."><div className="acts"><Button variant="primary" onClick={() => setGuided(true)}>New to organs? Begin here</Button></div><Heading>Organs on record</Heading><Styles church={church} now={null} onPick={onChange} /></Panel></>
   return <>{guide}<Workshop key={round} value={value} church={church} onChange={onChange} sound={sound} space={space} onSee={onSee} guide={open} draft={draft} was={was} /></>
 }

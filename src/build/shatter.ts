@@ -24,15 +24,15 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   spire: { spire: 0, roof: 1.2, vault: 1.5, window: 1.7 },
   fleche: { spire: 0, roof: 0.7, vault: 1 },
   // The vaults of a crypt take the floor with them and what stands on it. The church stands on its own piers.
-  crypt: { crypt: 0, floor: 0.35, fitting: 0.4, figure: 0.4 },
-  footing: { crypt: 0, floor: 0.2, fitting: 0.3, figure: 0.3, pier: 0.5, arcade: 0.8, triforium: 1, wall: 1.1, window: 1.2, vault: 1.2, aisle: 1, flyer: 1.3, roof: 1.6 },
+  crypt: { crypt: 0, floor: 0.35, fitting: 0.4, figure: 0.4, seat: 0.4 },
+  footing: { crypt: 0, floor: 0.2, fitting: 0.3, figure: 0.3, seat: 0.3, pier: 0.5, arcade: 0.8, triforium: 1, wall: 1.1, window: 1.2, vault: 1.2, aisle: 1, flyer: 1.3, roof: 1.6 },
   niche: { chapel: 0, roof: 0.9 },
   ground: { pier: 0, arcade: 0.3, buttress: 0.5, triforium: 0.5, wall: 0.6, window: 0.7, vault: 0.7, aisle: 0.8, flyer: 0.6, roof: 1.1 },
 }
 /** The sets that belong to one place only, and what brings them down. Everything else is brought down wherever it stands. */
 const FRONTS: PartId[] = ['tower', 'spire']
 /** What stands over a crypt goes only where the ground opens under it. */
-const OVER = ['crypt', 'fittings'], DIGS: PartId[] = ['crypt', 'footing']
+const OVER = ['crypt', 'fittings', 'clergy'], DIGS: PartId[] = ['crypt', 'footing']
 const falls = (cause: PartId, part: Part, set: string) => {
   if (OVER.includes(set)) return DIGS.includes(cause) ? ORDER[cause][part] ?? 0.3 : undefined
   if (cause === 'crypt' || (cause === 'niche' && set !== 'apse')) return undefined
