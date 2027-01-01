@@ -167,7 +167,7 @@ const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] 
 export const showsSection = (id: Section) => SHOWS[id] ?? null
 /** Choices that shape one kind of part and nothing else light up that part. */
 const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
-  portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], towerHeight: ['tower'], towerWall: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
+  portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], roseWest: ['rose'], roseArms: ['rose'], towerHeight: ['tower'], towerWall: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
   choirScreen: ['fitting'], altarSteps: ['fitting'], altarCandles: ['fitting'], stalls: ['fitting'], labyrinth: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
@@ -189,5 +189,5 @@ const COLUMN: (keyof BayDesign)[] = ['pierTop', 'flutesFoot', 'flutesTop', 'flut
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
-  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
+  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'rosePetals' && c.key !== 'roseRings') || !d.roseWest || !d.roseArms) && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

@@ -135,6 +135,10 @@ export interface BayDesign {
   roseSize: number
   rosePetals: number
   roseRings: number
+  /** A rose drawn by hand for the west front, as src/tracery writes it. Empty for the wheel of petals. */
+  roseWest: string
+  /** The same for both arms. */
+  roseArms: string
   kings: number
   /** Ground to the parapet of the west towers. */
   towerHeight: number
@@ -199,7 +203,7 @@ export const DEFAULT: BayDesign = {
   pierCore: 'solid', vaultCore: 'solid', flyerCore: 'solid', buttressCore: 'solid', towerCore: 'solid', roofFrame: 'oak', foundation: 'footings', facing: 0.4, rebar: 2, squeeze: 2, hiddenSteel: 'ordinary', roofGuard: 'none', moveJoints: 'none', quake: 0, fireFor: 0, lasts: 0,
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
-  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
+  portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, roseWest: '', roseArms: '', kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', pictures: '', own: '', great: 'yes', crosses: 'yes', drawn: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',

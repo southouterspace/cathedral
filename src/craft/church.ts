@@ -14,7 +14,7 @@ import { isHidden, making } from '../structure/core'
 import { KNOBS } from '../structure/repair'
 import { movement, pullOf, roofBurns, senses, trials } from '../structure/trials'
 import { SECTIONS } from '../ui/controls'
-import { glass, mosaic, saints } from './furnish'
+import { glass, mosaic, saints, tracery } from './furnish'
 import { story, walk } from './journey'
 import { MATTER } from './matter'
 import type { Finding } from './judge'
@@ -109,4 +109,4 @@ export const chapels = defineTool<Work, ChapelsDesign>({
 
 export { begin, built, towersOf, type Work }
 /** Every tool on one church, what the whole already teaches, and how it is met on foot. */
-export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, story], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }
+export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, tracery, story], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }

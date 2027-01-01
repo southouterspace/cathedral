@@ -19,6 +19,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | --- | --- |
 | `bay` | Step 1, the Gothic bay |
 | `masonry` | The stonework itself: a library of stones from real quarries, coursing, bond, joints, lime, tooling, the heart of walls and piers, arches and ribs cut into stones, moulding templates to draw and print full size, and a bill of stones (brings `church` and `bay`) |
+| `tracery` | The rose windows drawn by hand: one stroke of the compass or the rule, repeated round the wheel, after R. W. Billings. Designs to begin from, tools to draw, bend and rub out, and variations on the same lines (brings `church` and `bay`) |
 | `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
@@ -35,6 +36,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
 - `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/guide` leads a newcomer from the first idea to a finished organ, on the shared layout in `src/guide`. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
 - `src/masonry`: the stonework. One design of courses, joints, mortar, tooling and moulding templates is cut into the meshes, painted on the stone and weighed in `src/structure`. The lodge draws every joint and counts the stones. `sources.md` says what was read and what is estimated.
+- `src/tracery`: the rose windows. `design.ts` is what is saved, `solve.ts` finds the openings between the lines and carves them, `vary.ts` grows others, and `plan.ts` hands the stone to the church. `sources.md` says what comes from Billings.
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
 - `src/ui/kit`: the shared parts, which dress DialKit and UI SDK once for every panel. See below.
 

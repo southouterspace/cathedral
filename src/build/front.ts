@@ -13,6 +13,7 @@ import { crownTower, dressOpenings, gargoyle, holesOf, railing } from './bellsta
 import { robed } from './figures'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { addWindow, blindTracery, lift, shaft, type Pieces } from './pieces'
+import { planDrawn } from '../tracery/plan'
 import { archPoints, ccw, foil, opening, planRose, planTracery, poly, rollProfile, type TraceryPlan } from './shapes'
 
 /** A place made for a statue: where it stands, which way it faces, how tall it may be, and who belongs there. */
@@ -179,7 +180,7 @@ export function ends(d: BayDesign, l: Plan, kind: 'west' | 'transept') {
   let cy = g.H - R - 0.5
   const fits = () => { for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI, z = Math.cos(a) * R, y = cy + Math.sin(a) * R; if (y > under(z)) return false } return true }
   while (cy > g.arcadeTop * 0.6 + R && !fits()) cy -= 0.1
-  const bar = 0.08 + 0.1 * d.tracery, rose = planRose(cy, R, d.rosePetals, Math.round(d.roseRings), bar)
+  const bar = 0.08 + 0.1 * d.tracery, rose = planDrawn(cy, R, kind === 'west' ? d.roseWest : d.roseArms) ?? planRose(cy, R, d.rosePetals, Math.round(d.roseRings), bar)
   // A row of lancets fills the wall between the door and the rose.
   const west = kind === 'west', lintel = Math.min(g.arcadeTop * 0.42, 6.2) * (west ? 1 : 0.8), mouth = west ? Math.min(g.a + g.tw / 2 - 0.75, g.a * 0.78) : g.a * 0.52
   // The porch of an arm keeps below its lancets, or they would look out on its back.
@@ -299,7 +300,7 @@ function addRose({ d, p, coarse }: Yard, t: TraceryPlan, x: number, pane: string
   const rim: P2[] = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * (R + 0.03), t.spring + Math.sin(a) * (R + 0.03)] as P2 })
   if (!coarse) {
     stone.slab(walled(rim, t.holes), x - 0.16, x + 0.16, 0.05, 1)
-    if (d.barRoll > 0.05) for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.15), [1, 0, 0], rollProfile(0.05 * d.barRoll, 5), r.closed)
+    if (d.barRoll > 0.05) for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.15), [1, 0, 0], rollProfile((r.light ? 0.035 : 0.05) * d.barRoll, 5), r.closed)
   }
   const geo = new THREE.ShapeGeometry(poly(new THREE.Shape(), rim), 1), u = geo.attributes.uv
   for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) + R) / (2 * R), (u.getY(i) - t.sill) / (2 * R))

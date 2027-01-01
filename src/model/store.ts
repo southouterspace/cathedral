@@ -10,6 +10,7 @@ import { DEFAULT, type BayDesign } from './params'
 import { readDrawn, writeDrawn } from './compass'
 import { readPictures, writePictures } from './glazing'
 import { readOwn, writeOwn } from './own'
+import { readTracery, writeTracery } from '../tracery/design'
 import { readSaints, writeSaints } from './saints'
 
 /** What a design holds besides its own figures. */
@@ -53,6 +54,7 @@ export function readDesign(x: unknown): BayDesign | null {
     if (k === 'drawn') { if (typeof v === 'string') out[k] = writeDrawn(readDrawn(v)); continue }
     if (k === 'own') { if (typeof v === 'string') out[k] = writeOwn(readOwn(v)); continue }
     if (k === 'pictures') { if (typeof v === 'string') out[k] = writePictures(readPictures(v)); continue }
+    if (k === 'roseWest' || k === 'roseArms') { if (typeof v === 'string') out[k] = writeTracery(readTracery(v)); continue }
     if (k === 'saints') { if (typeof v === 'string') out[k] = writeSaints(readSaints(v)); continue }
     if (typeof DEFAULT[k] === 'number' ? typeof v === 'number' && Number.isFinite(v) : CHOICES[k]?.includes(v as string)) { out[k] = typeof v === 'number' ? clamp(k, v) : v; found++ }
   }
