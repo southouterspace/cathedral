@@ -10,8 +10,11 @@ Taken from it:
 - Designs may be mirrored or may whirl. A primary order of bars frames a secondary one. Spaces too small to pierce are sunk.
 - The circles and lines of plates XI, XIII, XVI, XXI and LVII, measured by eye from the diagrams facing them.
 
+**F. A. Paley, *A Manual of Gothic Moldings*.** https://archive.org/details/manualofgothicmo00paleuoft. Read in part. Edges are worked from the square by cutting a chamfer, which may be hollow, or a roll. Hence the four edges: square, splayed, hollow and roll.
+
 Our own:
 
+- How far each bar stands forward, in centimetres, the usual order (rim, ring, lines, thinner bars, cusps) and the drawn profiles. They follow Billings' two orders of bars but copy no measured building.
 - The cusps follow a rule of ours (`shareOut` in `solve.ts`), so the designs named after plates are made from his curves and are not copies of his plates.
 - Repeats other than three, the five "Wheels", "Three flames", the variations and the limits on what is worth cutting.
 - Widths of bars, depth of cusps and the order in which pictures are hung.

@@ -69,3 +69,13 @@ test('the stone of a rose can be chosen, varied and given back, and its glass ha
   put('six', { repeats: 8, variation: 3 }); expect(s.now().design.roseWest).toContain('"n":8'); expect(s.now().design.roseArms).toBe(''); expect(put('nothing').ok).toBeFalsy()
   s.act([{ tool: 'tracery', action: 'clear', at: 'west rose' }]); expect(s.now().design.roseWest).toBe('')
 })
+test('an agent draws a rose by name, all steps or none, and can take it back', () => {
+  const s = openChurch(begin()), on = 'west rose', go = (move: string, w: object) => ({ tool: 'tracery', action: 'trace' as const, on, move, with: w }) as never
+  const look = () => s.look({ tool: 'tracery', on }) as { drawing: { lines: unknown[]; openings: unknown[] }; findings: { grade: string }[] }
+  expect(s.act([go('blank', { repeats: 8 }), go('circle', { middle: 'middle', touching: 'ring', forward: 0.8 }), go('curve', { from: 'middle', to: 'ring foot', forward: -0.5 }), go('wheel', { relief: 0.9, edge: 'roll' })]).ok).toBe(true)
+  expect(look().drawing.lines).toHaveLength(4); expect(look().findings.every(f => f.grade === 'stands')).toBe(true); const kept = s.now().design.roseWest
+  expect(s.act([go('remove', { line: 1 }), go('circle', { middle: 'nowhere', radius: 0.2 })]).ok).toBeFalsy(); expect(s.now().design.roseWest).toBe(kept)
+  expect(JSON.stringify(s.try([go('bend', {})]))).toContain('circle, curve'); expect(JSON.stringify(s.try([go('circle', { center: 'middle' })]))).toContain('takes no')
+  s.act([go('curve', { from: 'ring', to: '0@0.8' })]); expect(look().findings.some(f => f.grade === 'risk')).toBe(true); s.act([{ action: 'undo' }]); expect(s.now().design.roseWest).toBe(kept)
+  s.act([{ tool: 'tracery', action: 'trace', on: 'transept roses', move: 'copy', with: { from: on } }]); expect(s.now().design.roseArms).toBe(kept)
+})
