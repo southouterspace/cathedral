@@ -97,7 +97,7 @@ const dome = N => Array.from({ length: N }, (_, i) => { const u = (i + 0.5) / N,
 export const bvhOf = m => new MeshBVH(new BufferGeometry().setAttribute('position', new BufferAttribute(m.pos, 3)).setIndex(new BufferAttribute(m.idx.slice(), 1)))
 /** Share of the sky each vertex sees: near (hollows of the carving) and far (under the chin, behind the arms). */
 export function shade(m, bvh, near = 0.07, N = 48) {
-  const rays = dome(N), n = m.reg.length, out = new Uint8Array(n * 2), ray = new Ray(), nv = new Vector3(), t = new Vector3(), b = new Vector3(), q = new Vector3()
+  const rays = dome(N), n = m.reg.length, out = new Uint8Array(n * 2), ray = new Ray(), nv = new Vector3(), t = new Vector3(), b = new Vector3()
   for (let i = 0; i < n; i++) {
     nv.fromArray(m.nor, i * 3).normalize(); t.set(Math.abs(nv.y) > 0.9 ? 1 : 0, Math.abs(nv.y) > 0.9 ? 0 : 1, 0).cross(nv).normalize(); b.crossVectors(nv, t)
     let open = 0, sky = 0

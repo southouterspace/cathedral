@@ -18,7 +18,7 @@ export function Swatch({ q, polished = false, across = 0.5, wide = 132, high = 9
       const d = c.createImageData(wide, high), grain = grainOf(q, polished), step = across / wide
       for (let y = 0, i = 0; y < high; y++) for (let x = 0; x < wide; x++, i += 4) { const g = grain(3 + x * step, 2 - y * step, 1.3); for (let k = 0; k < 3; k++) d.data[i + k] = 255 * (g[k] <= 0.0031308 ? g[k] * 12.92 : 1.055 * g[k] ** (1 / 2.4) - 0.055); d.data[i + 3] = 255 }
       drawn.set(key, d); c.putImageData(d, 0, 0)
-    })
+    }, 0)
     return () => clearTimeout(t)
   }, [q, polished, across, wide, high])
   return <canvas ref={at} className="swatch" width={wide} height={high} style={{ background: polished && q.shine ? q.shine : q.tone }} aria-hidden />

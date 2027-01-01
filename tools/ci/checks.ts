@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 /** Seconds each may take in CI before the change that slowed it is refused. */
 const CHECKS: { name: string; run: string; budget: number }[] = [
   { name: 'types', run: 'bun check --no-script --no-pretty', budget: 10 },
+  { name: 'lint', run: 'bun lint --no-script -f agent --max-warnings=0', budget: 10 },
   { name: 'build', run: 'bunx --no-install vite build --logLevel warn', budget: 20 },
 ]
 const done = await Promise.all(CHECKS.map(c => new Promise<{ name: string; run: string; budget: number; code: number | null; out: string; took: number }>(ok => {

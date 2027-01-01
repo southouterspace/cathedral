@@ -79,7 +79,7 @@ export function bounced(a: Air, six: Float32Array, p: V3, n: V3) {
 }
 
 /** A steady run of chance numbers, so that the same church always gives the same figures. */
-function chance(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+function chance(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 /** Picks directions as often as the web throws light along them. */
 function thrower(w: Web) {
   const n = STEPS * 2, m = w.rows.length === 1 ? 1 : 32, sums = new Float64Array(n * m); let s = 0

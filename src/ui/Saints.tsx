@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FINISH_NAMES, FINISHES, type StatueFinish } from '../model/finishes'
 import { flag } from '../flags'
-import { BARE, barely, type Master, masterOf, MASTERS, ONLY, PRE, suits } from '../model/masters'
+import { BARE, type Master, masterOf, MASTERS, ONLY, PRE, suits } from '../model/masters'
 import type { BayDesign } from '../model/params'
 import { readSaints, writeSaints } from '../model/saints'
 import { STATUES } from '../model/statues'
