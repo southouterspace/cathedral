@@ -11,6 +11,7 @@ import { MATERIALS } from '../structure/materials'
 import { towerLevels, ways } from '../heights/plan'
 import { GH, GW } from './glass'
 import { Stain } from './stain'
+import { electric } from '../lighting/light'
 import { TILE } from './surfaces'
 import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 
@@ -214,6 +215,7 @@ export class Materials {
     // A lantern in the hand, a little below the eye.
     const beam = cameraPosition.sub(vec3(0, 0.35, 0)).sub(positionWorld), far = beam.length()
     mat.emissiveNode = colour.mul(vec3(1, 0.72, 0.44)).mul(max(dot(normalWorld, beam.div(far)), 0).mul(0.85).add(0.15)).mul(this.lantern.mul(1.2)).div(far.mul(far).mul(0.16).add(1.6))
+    if (electric) { electric.indoors = this.indoors.at; mat.emissiveNode = mat.emissiveNode.add(electric.glow(colour, positionWorld, normalWorld)) }
     const gilt = tone.equal(TONES.indexOf('gold')).or(tone.equal(TONES.indexOf('bronze'))), polished = tone.equal(TONES.indexOf('marble')).or(tone.equal(TONES.indexOf('dark'))), shiny = tone.greaterThanEqual(FIRST_QUARRY).and(tone.sub(FIRST_QUARRY).bitAnd(1).equal(1))
     mat.roughnessNode = gilt.or(tin).select(float(0.32), slab.select(float(0.26), polished.select(texel.a.mul(0.5), texel.a.mul(shiny.select(float(0.36), float(1))))))
     mat.metalnessNode = layer.equal(LAYERS.indexOf('lead')).select(float(0.35), gilt.select(float(0.85), tin.select(float(0.5), float(0))))
@@ -275,7 +277,7 @@ export class Materials {
       const n = normalWorldGeometry.normalize(), lean = dot(n, toEye), up = lean.mul(2).mul(n.y).sub(toEye.y), aslant = lean.abs().oneMinus().max(0).pow(4).mul(0.6).add(0.07)
       const sheen = mix(vec3(0.05, 0.06, 0.04), mix(vec3(0.62, 0.7, 0.78), vec3(0.24, 0.4, 0.68), up.max(0)), smoothstep(-0.08, 0.06, up)).mul(aslant).mul(this.glass.sky)
       // From outside it is dark by day, and glows with the candles by night.
-      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen)
+      const outside = t.mul(this.glass.sky.mul(0.05).add(smoothstep(0.3, 0.12, this.glass.sky).mul(0.5))).add(vec3(0.035, 0.045, 0.06).mul(this.glass.sky)).add(sheen).add(electric ? t.mul(electric.within) : vec3(0))
       return frontFacing.select(inside, outside)
     })()
     if (collapsing) mat.positionNode = falling()
@@ -287,7 +289,7 @@ export class Materials {
   flame = (() => {
     const m = new THREE.MeshBasicNodeMaterial() as N, t = (TSL as N).time, o = positionWorld.x.mul(7.3).add(positionWorld.z.mul(11.1))
     const flick = sin(t.mul(9).add(o)).mul(0.12).add(sin(t.mul(23).add(o.mul(1.7))).mul(0.08)).add(1)
-    m.colorNode = vec3(3.4, 1.75, 0.55).mul(flick)
+    m.colorNode = vec3(3.4, 1.75, 0.55).mul(flick).mul(electric ? electric.relief : float(1))
     m.positionNode = positionGeometry.add(vec3(sin(t.mul(3.1).add(positionGeometry.x.mul(9))).mul(0.004), 0, cos(t.mul(2.7).add(positionGeometry.z.mul(9))).mul(0.004)))
     return m as THREE.Material
   })()

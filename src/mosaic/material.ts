@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl'
 import { JOINT_COLOUR, REACH, type Hand } from './bake'
 import { CELL, type Laid } from './lay'
 import type { Slabs } from './floors'
+import { electric } from '../lighting/light'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
@@ -107,6 +108,7 @@ export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean
   const rough = mix(float(0.92), mix(mix(float(0.62), float(0.26), glass), h2.mul(h3).mul(0.3).mul(close).add(0.13), gold), solid).add(lean.mul(float(1).sub(close)).mul(0.7)).min(1).toVar()
   mat.colorNode = albedo; mat.roughnessNode = rough; mat.metalnessNode = gold; mat.normalNode = normal
   mat.emissiveNode = shine(room, albedo, gold, glass.sub(gold).max(0), rough)
+  if (electric) mat.emissiveNode = mat.emissiveNode.add(electric.glow(albedo, positionWorld, normalWorld))
   mat.side = THREE.FrontSide
   return { mat, dispose: () => { place.dispose(); colour.dispose(); mat.dispose() } }
 }
@@ -117,5 +119,6 @@ export function slabMaterial(s: Slabs, room: Room): Look {
   const at = uv().div(vec2(s.width, s.height)), t = texture(map, at).toVar(), normal = normalMap(texture(bump, at))
   mat.colorNode = t.rgb; mat.roughnessNode = t.a; mat.normalNode = normal
   mat.emissiveNode = shine(room, t.rgb, float(0), smoothstep(0.55, 0.2, t.a), t.a)
+  if (electric) mat.emissiveNode = mat.emissiveNode.add(electric.glow(t.rgb, positionWorld, normalWorld))
   return { mat, dispose: () => { map.dispose(); bump.dispose(); mat.dispose() } }
 }

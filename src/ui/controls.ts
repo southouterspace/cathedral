@@ -3,7 +3,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'lighting' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number] }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean }
@@ -126,6 +126,7 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   { id: 'masonry', group: 'The carver', name: 'Stonework', note: 'How every stone is cut, laid and jointed.', controls: [] },
+  { id: 'lighting', group: 'The carver', church: true, name: 'Lighting', note: 'Lights for the vaults, the people, the altar and the night.', controls: [] },
   { id: 'organ', group: 'The carver', church: true, name: 'Organ', note: 'Its case, its stops, its wind and its voice.', controls: [] },
   {
     id: 'saints', group: 'The carver', church: true, name: 'Saints', note: 'Statues in the portals, beside the Cross and over the chapel altars. Click one in the building to choose who stands there.', controls: [

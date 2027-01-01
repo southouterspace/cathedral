@@ -50,6 +50,12 @@ import { paintSurfaces, repaint } from './textures'
 import type { MasonryDesign } from '../masonry/design'
 import { Hand, latest } from '../work/client'
 import { Pace } from './pace'
+import { across, luxOfUnit } from '../lighting/photometry'
+import { Bodies } from '../lighting/bodies'
+import { levelOf, type LightingDesign } from '../lighting/design'
+import { electric } from '../lighting/light'
+import { altarZ } from '../lighting/place'
+import { Rig, type Lights } from '../lighting/rig'
 import { guides, type FigureView, type Guide } from '../model/figure'
 import { derive, PIED } from '../model/params'
 
@@ -158,8 +164,10 @@ export class Viewer {
     ;(this.ground.material as N).envNode = this.materials.heaven.mul(0.8)
     ;(this.ground.material as N).colorNode = meadow(this.turf.over)
     ;(this.ground.material as N).opacityNode = this.turf.fade; (this.ground.material as N).outputNode = this.turf.seen
+    if (electric) (this.ground.material as N).emissiveNode = electric.glow((this.ground.material as N).colorNode.rgb, TSL.positionWorld, TSL.normalWorld)
     this.ground.position.y = -0.04; this.ground.receiveShadow = true
     this.scene.add(this.group, this.ground, this.sun, this.sun.target, this.sky, this.wires, this.plain, this.saints.group, ...this.lamps, ...this.tapers)
+    if (this.bodies) this.scene.add(this.bodies.group)
     this.plain.visible = false
   }
 
@@ -201,7 +209,7 @@ export class Viewer {
   setMasonry(m: MasonryDesign | null) { const say = JSON.stringify(m); if (say !== (this.facing || 'null')) { this.facing = say; this.recut(m) } }
 
   dispose() {
-    this.gone = true; this.tiles?.dispose(); this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
+    this.gone = true; this.rig?.end(); this.tiles?.dispose(); this.smith.end(); this.painter.end(); this.glazier.end(); this.materials.glass.stain.dispose()
     this.observer?.disconnect(); this.renderer?.setAnimationLoop(null); this.renderer?.dispose(); this.renderer?.domElement.remove()
   }
   /** Asks for more frames. Large changes keep drawing for a while, because new materials arrive when they have compiled. */
@@ -298,6 +306,46 @@ export class Viewer {
       for (let v = b.first * 3, e = (b.first + b.count) * 3; v < e; v += 3) { const u = s.still.pos[v + i] - k, h = s.still.pos[v + 1] - b.y; pos[v + i] = k + u * c - h * q; pos[v + 1] = b.y + u * q + h * c; const n = s.still.nor[v + i], m = s.still.nor[v + 1]; nor[v + i] = n * c - m * q; nor[v + 1] = n * q + m * c }
     }
     P.needsUpdate = N.needsUpdate = true; this.invalidate(1)
+  }
+
+  // ---- Electric light ------------------------------------------------------------------------------
+  private lighting: LightingDesign | null = null
+  private rig = electric && new Rig(electric, () => { this.fittings(); this.mood(); this.invalidate(3) })
+  private bodies = electric && new Bodies()
+  onLights?: (l: Lights | null) => void
+  /** A fitting has been clicked while the lights are being set. */
+  onLamp?: (id: string) => void
+  /** A point on the stone has been chosen for a light to shine on. */
+  onAim?: (at: [number, number, number]) => void
+  setLighting(x: LightingDesign | null) { if (x === this.lighting || !this.rig) return; this.lighting = x; this.rig.onChange = l => this.onLights?.(l); if (this.bay) this.rig.set(x, this.design, this.bay) }
+  private fittings() { const x = this.lighting; if (!this.bodies) return; this.bodies.group.visible = !!x && !!this.rig!.lamps.length && !this.crash; if (x) this.bodies.set(this.rig!.lamps, g => levelOf(x, g)); if (this.rigging) this.lines() }
+  private rigging: { group: string | null; lamp: string | null; aim: boolean } | null = null
+  /** While the lights are being set, a click finds a fitting, and the beams of the chosen ones are drawn. */
+  setRigging(r: Viewer['rigging']) { this.rigging = r; if (this.renderer) this.renderer.domElement.style.cursor = r?.aim ? 'crosshair' : ''; if (this.bay) this.lines(); this.invalidate() }
+  private metered = false
+  /** Shows every surface in the colours of a light meter. */
+  setMeter(on: boolean) { if (on !== this.metered) { this.metered = on; this.invalidate(4) } }
+  private rays() {
+    const r = this.rigging, out: number[] = [], faint: number[] = []; if (!r || !this.rig) return
+    for (const l of this.rig.lamps) {
+      const one = l.id === r.lamp; if (!one && (r.lamp || l.group !== r.group)) continue
+      const o = new THREE.Vector3(...l.at), d = new THREE.Vector3(...l.aim), e = new THREE.Vector3(...l.side), h = d.clone().cross(e), far = Math.min(this.rig.reaches(l), 60), q = this.lighting!.groups.find(g => g.id === l.group)!
+      out.push(...l.at, ...o.clone().addScaledVector(d, far).toArray())
+      if (l.hook === undefined && l.fixture !== 'bollard') { const a = Math.min(75, across(l.web, 0.5, 0) / 2) * (Math.PI / 180), b = Math.min(75, across(l.web, 0.5, Math.PI / 2) / 2) * (Math.PI / 180), at = (i: number) => { const f = (i / 32) * 2 * Math.PI; return o.clone().addScaledVector(d, far).addScaledVector(e, Math.cos(f) * Math.tan(a) * far).addScaledVector(h, Math.sin(f) * Math.tan(b) * far) }; for (let i = 0; i < 32; i++) { (one || q.every > 0 ? faint : out).push(...at(i).toArray(), ...at(i + 1).toArray()); if (i % 8 === 0) faint.push(...l.at, ...at(i).toArray()) } }
+    }
+    for (const [p, op] of [[out, 0.9], [faint, r.lamp ? 0.55 : 0.22]] as const) if (p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const k = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: op, depthTest: false })); k.renderOrder = 9; this.overlay.add(k) }
+  }
+  /** The fitting nearest to a click, if one is near enough. */
+  private lampAt(e: PointerEvent) {
+    const r = this.renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(); let best: string | null = null, near = 16
+    for (const l of this.rig!.lamps) { v.set(...l.at).project(this.camera); if (v.z > 1) continue; const d = Math.hypot(r.left + ((v.x + 1) / 2) * r.width - e.clientX, r.top + ((1 - v.y) / 2) * r.height - e.clientY); if (d < near) { near = d; best = l.id } }
+    return best
+  }
+  /** Brings the eye to where the light can be judged. */
+  seekLight(where: 'nave' | 'vault' | 'altar' | 'aisle' | 'front' | 'east') {
+    const s = this.bay; if (!s || s.scope !== 'church' || this.view !== 'model') return
+    const l = s.plan, g = l.g, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), [from, to] = { nave: [V(0, 2.2, l.west - 2.5), V(0, g.H * 0.36, l.west - 26)], vault: [V(0, 1.7, l.corner + g.L * 1.5), V(0, g.H * 0.8, l.corner + g.L * 1.5 - 9)], altar: [V(0, 2.2, -l.corner), V(0, 4.5, altarZ(l))], aisle: [V(g.a + g.A / 2, 1.8, l.west - g.L * 1.4), V(g.a + g.A / 2, 4.2, l.west - g.L * 1.4 - 14)], front: [V(l.towerOut * 1.5, 3.2, l.west + l.towerTop * 1.35), V(0, l.towerTop * 0.52, l.west)], east: [V(l.round * 0.9, 5, -l.round - 42), V(0, g.H * 0.62, -l.east)] }[where]
+    this.orbit.target.copy(to); this.persp.position.copy(from); this.orbit.update(); this.closeup = indoors(s, from.x, from.y, from.z); this.mood(); this.invalidate(4)
   }
 
   private organ: OrganDesign | null = null
@@ -432,6 +480,7 @@ export class Viewer {
     const big = shape.fitted.lamps.filter(l => !l.small); big.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = big.length; i < LAMPS; i++) this.lamps[i].intensity = 0
     this.windows()
+    if (this.rig && this.lighting) this.rig.set(this.lighting, d, shape)
     this.assemble(); this.people(); if (this.tiles) { this.tiles.build(shape, d); this.onBuilt?.() }
     // A building that has grown or shrunk a good deal is stepped back from, or drawn nearer to.
     if (this.held) this.framedH = this.extent()
@@ -580,6 +629,7 @@ export class Viewer {
     if (!this.bay || this.crash) return
     if (this.hint?.keys.length) { const t = traceLines(this.bay, this.hint.keys, isDrawing(this.view) || this.view === 'wire'); if (t) this.overlay.add(t) }
     if (this.view === 'walk') return
+    if (this.view === 'model') this.rays()
     this.frameSole()
     const g = this.bay.dims, plan = this.view === 'plan', z = this.front, church = this.bay.scope !== 'bay'
     if (this.showGeometry && church && plan) this.overlay.add(planLines(this.bay.plan))
@@ -633,7 +683,7 @@ export class Viewer {
     const old = this.scene.background as THREE.Texture | null, tex = skyTexture(dir)
     this.turf.sky = L.horizon.clone().multiplyScalar(L.level); this.scene.background = tex; this.materials.heaven.value = tex; this.heaven ??= new Heaven(tex); this.heaven.set(dir, tex)
     if (old) setTimeout(() => old.dispose(), 1000)
-    this.castSun(); this.relight(120); this.mood(); this.invalidate(4)
+    electric?.hour(luxOfUnit(dir.y)); this.castSun(); this.relight(120); this.mood(); this.invalidate(4)
   }
 
   private heaven?: Heaven
@@ -647,7 +697,10 @@ export class Viewer {
     // Eyes grow used to the dark by steps of light, not of brightness.
     this.bloomed.value = 0.05 + 0.27 * this.shade; this.contrast.value = 1.26 - 0.14 * this.shade
     this.exposure.value = Math.exp(Math.log(bright) + (Math.log(dim) - Math.log(bright)) * this.shade)
+    if (electric) { this.squint.value = electric.squint(this.shade); electric.relief.value = 1 / this.squint.value }
   }
+  /** How far the eye has closed against the electric light. */
+  private squint = uniform(1) as N
 
   private castSun() {
     if (!this.bay) return
@@ -694,10 +747,10 @@ export class Viewer {
     if (this.bake.at < total) {
     // The shadows of the carved building already lie ready, and serve its double as well.
     const shadow = this.sun.shadow; Object.defineProperty(shadow, 'needsUpdate', { get: () => false, set: () => {}, configurable: true })
-    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1; this.sky.intensity = 0; for (const t of this.tapers) t.intensity = 0
+    this.plain.visible = true; this.group.visible = false; this.materials.glass.gathering.value = 1; this.sky.intensity = 0; for (const t of this.tapers) t.intensity = 0; electric?.hush(true); const shown = this.bodies?.group.visible; if (this.bodies) this.bodies.group.visible = false
     try { this.grid!.bake(this.renderer, this.scene, { cubemapSize: 16, near: 0.1, far: 200, start: this.bake.at, count: step, pass: this.bake.pass }) }
     finally {
-      this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0
+      this.plain.visible = false; this.group.visible = true; this.materials.glass.gathering.value = 0; electric?.hush(false); if (this.bodies) this.bodies.group.visible = !!shown
       Object.defineProperty(shadow, 'needsUpdate', { value: false, writable: true, configurable: true })
     }
     this.bake.at += step
@@ -823,7 +876,11 @@ export class Viewer {
     this.invalidate(3)
   }
 
-  get exposureNow(): number { return this.exposure.value }
+  get exposureNow(): number { return this.exposure.value * this.squint.value }
+  /** Every electric light that burns now, for the still renderer, with its share of full light. */
+  burning() { const x = this.lighting; return x && this.rig ? this.rig.lamps.map(l => ({ l, v: levelOf(x, l.group) * l.level })).filter(q => q.v > 0) : [] }
+  /** The electric fittings themselves, for the still renderer. */
+  litFittings() { return this.lighting && this.bodies?.group.visible ? this.bodies.still() : [] }
   get currentDesign() { return this.design }
   /** Every piece on its own, for the still renderer. */
   stones(): { matrix: THREE.Matrix4; piece: Piece; pick: number }[] {
@@ -1078,11 +1135,13 @@ export class Viewer {
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera)
     const side = (v: THREE.Vector4, p: THREE.Vector3) => v.x * p.x + v.y * p.y + v.z * p.z
     if (this.crash) return
+    if (this.rigging && !this.rigging.aim && this.view === 'model') { const id = this.lampAt(e); if (id) return this.onLamp?.(id) }
     const saint = this.saints.group.visible ? ray.intersectObjects(this.saints.meshes, false)[0] : undefined
     const drawing = isDrawing(this.view), meshes = [...this.sets].flatMap(([name, c]) => (name === 'end' ? [] : [c.stone, c.glass].filter(m => !!m)))
     const was = meshes.map(m => m.visible); meshes.forEach(m => { m.visible = true; m.boundingSphere = null })
     const hit = ray.intersectObjects(meshes, false).find(h => !drawing || (side(cut, h.point) > cut.w && side(slab, h.point) < slab.w))
     meshes.forEach((m, i) => { m.visible = was[i] })
+    if (this.rigging?.aim && hit) return this.onAim?.(hit.point.toArray() as [number, number, number])
     if (this.laying && this.tiles && !drawing) { const s = this.tiles.hit(ray); if (s && (!hit || s.distance < hit.distance + 0.35)) return this.onSurface?.(s.surface.id) }
     if (saint && (!hit || saint.distance < hit.distance)) return this.onSaint?.(saint.object.name)
     if (!hit) return this.onPick?.(null)
@@ -1199,7 +1258,7 @@ export class Viewer {
   }
 
   private pipeline() {
-    const kind = isDrawing(this.view) ? 'drawing' : this.view === 'wire' ? (this.square ? 'wire flat' : 'wire') : this.view === 'walk' ? 'walk' : 'model'
+    const kind = isDrawing(this.view) ? 'drawing' : this.view === 'wire' ? (this.square ? 'wire flat' : 'wire') : this.metered && electric ? 'lux' : this.view === 'walk' ? 'walk' : 'model'
     let p = this.pipes.get(kind)
     if (!p) { p = new THREE.RenderPipeline(this.renderer); p.outputColorTransform = false; p.outputNode = this.compose(kind); this.pipes.set(kind, p) }
     return p
@@ -1214,6 +1273,7 @@ export class Viewer {
       return over(vec4(plain(vec4(vec3(0.004, 0.008, 0.016).add(c.rgb), 1)).rgb, 1))
     }
     if (kind === 'drawing') return over(this.ink(beauty, this.ortho))
+    if (kind === 'lux') { beauty.overrideMaterial = electric!.meter; const c = beauty.getTextureNode('output'), d = beauty.getTextureNode('depth'); return over(vec4((fxaa(plain(vec4(mix(c.rgb, vec3(0.006, 0.006, 0.012), smoothstep(0.999999, 1, d.r)), 1))) as N).rgb, 1)) }
     beauty.setMRT(mrt({ output, normal: vec4(normalView.mul(0.5).add(0.5), 1) }))
     const color = beauty.getTextureNode('output'), depth = beauty.getTextureNode('depth'), normal = beauty.getTextureNode('normal')
     const occ = ao(depth, (TSL as N).sample((uv: N) => normal.sample(uv).rgb.mul(2).sub(1).normalize()), cam) as N
@@ -1223,6 +1283,7 @@ export class Viewer {
       const air = gaussianBlur(rtt(this.beams(depth, cam), null, null, { resolutionScale: 0.25, type: THREE.HalfFloatType } as never), vec2(1), 2) as N
       c = c.add(air.rgb)
     }
+    if (electric) c = c.mul(this.squint)
     const glow = bloom(vec4(c, 1), 0.3, 0.75, 0.55) as N; glow.strength = this.bloomed
     const out = fxaa(renderOutput(vec4(c.add(glow.rgb).mul(this.exposure), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace)) as N
     // A little more depth than the neutral film gives.
