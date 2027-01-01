@@ -295,12 +295,25 @@ function ledgeEnd(p: Pieces, xo: number, x1: number, y: number, foot: number, k:
 }
 const portalAside = (y: Yard, zc: number, w: number, lintel: number, place: THREE.Matrix4) => portal(y, zc, w, lintel, y.l.portal * 0.86, place, false)
 
+/** Turns the cut of a bar half round about its end, on the side away from the bar. */
+function butt(m: MeshBuilder, [z, y]: P2, [z1, y1]: P2, cut: P2[], x: number) {
+  const half = cut.slice(0, (cut.length + 1) >> 1), from = Math.atan2(y - y1, z - z1) - Math.PI / 2, face = Math.sign(cut[cut.length >> 1][0]), n = 8
+  for (let k = 1; k < half.length; k++) {
+    const [xa, wa] = half[k - 1], [xb, wb] = half[k], ra = Math.abs(wa), rb = Math.abs(wb); if (Math.hypot(xa - xb, ra - rb) < 1e-6) continue
+    m.surface(n, 1, (u, v) => { const a = from + u * Math.PI, r = ra + (rb - ra) * v; return [x + xa + (xb - xa) * v, y + Math.sin(a) * r, z + Math.cos(a) * r] }, (u, v) => [u * Math.PI * Math.max(ra, rb), v * Math.hypot(xa - xb, ra - rb)], face > 0)
+  }
+}
 function addRose({ d, p, coarse }: Yard, t: TraceryPlan, x: number, pane: string) {
   const stone = p.get('rose', 'dressed'), glass = p.get('rose', 'glass', pane), R = t.half, n = coarse ? 14 : 48
   const rim: P2[] = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * (R + 0.03), t.spring + Math.sin(a) * (R + 0.03)] as P2 })
   if (!coarse) {
-    stone.slab(walled(rim, t.holes), x - 0.16, x + 0.16, 0.05, 1)
-    if (d.barRoll > 0.05) for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.15), [1, 0, 0], rollProfile((r.light ? 0.035 : 0.05) * d.barRoll, 5), r.closed)
+    const thick = t.core ?? 0.16; stone.slab(walled(rim, t.holes), x - thick, x + thick, t.core ? 0.012 : 0.05, 1)
+    for (const r of t.rims) for (const cut of r.cut ?? []) {
+      stone.sweep(lift(r.path, x), [1, 0, 0], cut, r.closed)
+      // An open bar is rounded off where it ends, so that it meets others at any angle and height.
+      if (!r.closed) for (const [a, b] of [[r.path[0], r.path[1]], [r.path.at(-1)!, r.path.at(-2)!]]) butt(stone, a, b, cut, x)
+    }
+    if (!t.core && d.barRoll > 0.05) for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.15), [1, 0, 0], rollProfile((r.light ? 0.035 : 0.05) * d.barRoll, 5), r.closed)
   }
   const geo = new THREE.ShapeGeometry(poly(new THREE.Shape(), rim), 1), u = geo.attributes.uv
   for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) + R) / (2 * R), (u.getY(i) - t.sill) / (2 * R))
