@@ -19,6 +19,8 @@ import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
+import { clergy, furniture } from '../seating/build'
+import { seat } from '../seating/layout'
 import { sweepRib } from '../masonry/stones'
 import { planTracery, type TraceryPlan } from './shapes'
 
@@ -153,7 +155,11 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
 
   // ---- The three fronts, the furniture and the floor
   make('west front', [{ x: 0, z: l.west, turn: -H, id: 'west front' }], y => front(y, 'west', new THREE.Matrix4()), true); make('transept front', [{ x: l.south, z: 0, turn: 0, id: 'south front' }, { x: -l.south, z: 0, turn: Math.PI, id: 'north front' }], y => front(y, 'transept', new THREE.Matrix4()), true)
-  const fitted = make('fittings', [{ x: 0, z: 0, turn: 0, id: 'fittings' }], furnish, true)
+  const furnished = make('fittings', [{ x: 0, z: 0, turn: 0, id: 'fittings' }], furnish, true)
+  // ---- Where the people and the clergy sit
+  const sat = d.seating ? seat(d.seating, d, l) : null, chairs = sat ? make('clergy', [{ x: 0, z: 0, turn: 0, id: 'clergy' }], ({ p }) => clergy(d.seating!, sat, l, p, coarse)) : []
+  if (sat) for (const f of furniture(d.seating!, sat, coarse)) make(f.name, f.at, f.work)
+  const fitted = chairs.length ? { ...furnished, steps: [...furnished.steps, ...chairs] } : furnished
 
   const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248)
   const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }

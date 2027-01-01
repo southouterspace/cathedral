@@ -31,6 +31,7 @@ npx vite-node tools/craft.ts -- church.json look '{"tool":"glass","find":"baptis
 npx vite-node tools/craft.ts -- church.json act '[{"tool":"tracery","action":"place","at":"west rose","what":"xi","with":{"repeats":8,"variation":3}}]'   # the stone of a rose. "look" at "tracery" lists the designs, and "see" shows one from inside
 npx vite-node tools/craft.ts -- church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
 npx vite-node tools/craft.ts -- church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story
+npx vite-node tools/craft.ts -- church.json look '{"tool":"seating"}'              # how many it holds, what they see of the altar, ways between the rows and ways out. Open floor is the period's way; benches and chairs are later
 npx vite-node tools/craft.ts -- church.json walk 'nave 9'                          # one stop, with every text and source
 ```
 

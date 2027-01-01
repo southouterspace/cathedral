@@ -18,7 +18,7 @@ const png = ({ w, h, rgb }: Picture) => {
 const [file, verb = 'look', text = '', to] = process.argv.slice(2).filter(a => a !== '--')
 const say = (x: unknown) => console.log(JSON.stringify(x))
 if (!file) { say({ error: 'Name a file, then look, try, act, weigh, reach, matter, meaning, teaches, walk or see.' }); process.exit(1) }
-const saved = existsSync(file) ? fromFile(readFileSync(file, 'utf8')) : null, fresh = begin(saved?.design), shop = openChurch(saved ? { design: saved.design, belfry: saved.belfry ?? fresh.belfry, chapels: saved.chapels ?? fresh.chapels, mosaic: saved.mosaic ?? [] } : fresh)
+const saved = existsSync(file) ? fromFile(readFileSync(file, 'utf8')) : null, fresh = begin(saved?.design), shop = openChurch(saved ? { design: saved.design, belfry: saved.belfry ?? fresh.belfry, chapels: saved.chapels ?? fresh.chapels, seating: saved.seating ?? fresh.seating, mosaic: saved.mosaic ?? [] } : fresh)
 // What no tool here shapes, such as the organ and the land, is handed on untouched.
 const { name: _name, design: _design, ...rest } = saved ?? { name: '', design: null }
 const given = (): never => { try { return JSON.parse(text || '{}') as never } catch { say({ error: 'That is not JSON.' }); process.exit(1) } }

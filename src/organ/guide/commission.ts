@@ -85,4 +85,4 @@ export function commission(w: Wish, d: BayDesign, l: Plan = lay(d)): OrganDesign
 }
 
 export const places = (l: Plan): { first: Place; why: string } => l.nave >= 4 ? { first: 'west', why: 'Your nave is long enough for it. The sound goes down the whole length to the altar, along the middle of the church.' } : { first: 'nest', why: 'Your nave is short, and a west gallery would take much of it. On the wall the organ is close to everyone.' }
-export const wishFor = (l: Plan): Wish => ({ work: 'people', place: places(l).first, souls: Math.min(1000, Math.max(100, seatsIn(l))), voice: 'singing', hush: 'flutes', tuning: 'every', crown: 'pinnacles', gilding: 0.35, carving: 0.6, wings: true, words: '' })
+export const wishFor = (l: Plan, souls = seatsIn(l)): Wish => ({ work: 'people', place: places(l).first, souls: Math.min(1000, Math.max(100, souls)), voice: 'singing', hush: 'flutes', tuning: 'every', crown: 'pinnacles', gilding: 0.35, carving: 0.6, wings: true, words: '' })

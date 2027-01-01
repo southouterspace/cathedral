@@ -22,6 +22,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | `tracery` | The rose windows drawn by hand: one stroke of the compass or the rule, repeated round the wheel, after R. W. Billings. Designs to begin from, tools to draw, bend and rub out, and variations on the same lines (brings `church` and `bay`) |
 | `columns` | Piers that taper from foot to top and carry flutes, with one count at the foot and another at the top (brings `bay`) |
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
+| `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 
