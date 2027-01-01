@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "test": "bun test --parallel",
     "check": "bun check -i",
-    "lint": "bun lint --max-warnings=0"
+    "lint": "bun lint --max-warnings=0",
+    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then git config core.hooksPath .githooks; fi"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
