@@ -59,7 +59,7 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d),
   const M = (face * free) / 2 + blow * (free + arm) + bell + shake * (shaft * (free / 2) + cone * (free + (c0.drum + spire) * 0.3)), W = shaft + cone + hung, off = M / W, tip = b / 2 / Math.max(off, b * 0.025)
   // Lower down each corner stands on a leg, and the two inner legs are piers of the nave.
   const below = cored ? skinned(d, b, tower.wall, tower.density) * (tower.base - g.triTop) : ring * (tower.base - g.triTop) * tower.density * G, legs = W + below, legArea = (Math.PI / 4) * (half * 2) ** 2 * 1.15, leg = legs / 4 + M / (2 * b) + bayWall * 0.75 + (LEAD_ROOF * g.L * g.a) / 2
-  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (graded(d.masonry?.stoneWall ? rockAt(d, 'wall') : MATERIALS.limestone, d.masonry, tower.wall).strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
+  const squash = (Math.min(pierMat.strength, wallMat.strength) * 1e6 * legArea) / leg, wallCrush = (graded(d.masonry?.stoneTower || d.masonry?.stoneWall ? rockAt(d, 'tower') : MATERIALS.limestone, d.masonry, tower.wall).strength * 1e6) / ((W / ring) * (1 + (2 * off) / b)), stands = Math.min(tip, squash, wallCrush)
   if (cored) {
     // The core is a square tube, or four steel corners, tied down into the legs; and the legs run on to the ground with cores of their own.
     // The church holds the legs on every side, so they are given only a small share of the bending.

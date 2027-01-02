@@ -49,7 +49,7 @@ import { follow, tale, telling, way, type Reading, type Station } from './proces
 import { picturesFor } from './programme'
 import { daylight, MOON, moonlight, nightfall, skyTexture, sunDirection, type SkyTime } from './sun'
 import { paintSurfaces, repaint } from './textures'
-import type { MasonryDesign } from '../masonry/design'
+import { stonesOf, type MasonryDesign } from '../masonry/design'
 import { Hand, latest } from '../work/client'
 import { Pace } from './pace'
 import { across, luxOfUnit } from '../lighting/photometry'
@@ -214,6 +214,10 @@ export class Viewer {
     void paintSurfaces().then(() => { this.ready = true; this.invalidate(3) }, e => console.error(e))
     void r.setAnimationLoop(t => this.frame(t))
   }
+
+  private stoned = ''
+  /** Which stone is laid in each place. Only the colour of the stone changes, and then the light it throws back. */
+  setStones(m: MasonryDesign | null) { const say = m ? JSON.stringify([stonesOf(m), m.course, m.vary, m.long, m.bond, m.drum, m.webCourse]) : ''; if (say !== this.stoned) { this.stoned = say; this.materials.setStones(m); this.relight(400); this.invalidate(6) } }
 
   private facing = ''
   private recut = latest((m: MasonryDesign | null) => repaint(m), across => { if (!this.gone) { this.materials.recut(across); this.invalidate(6) } })

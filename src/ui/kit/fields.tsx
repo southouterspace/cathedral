@@ -48,6 +48,11 @@ export function Slider({ label, value, min, max, step, show, onChange }: { label
   return <Track className="k-slider" value={value} min={min} max={max} step={step} onValueChange={v => onChange(v as number)}><span className="k-label">{label}{show && <b>{show}</b>}</span><SliderControl><SliderTrack><SliderIndicator /><SliderThumb aria-label={label} /></SliderTrack></SliderControl></Track>
 }
 
+/** A colour, picked from the system's own palette. */
+export function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <label className="k-colour"><span className="k-label">{label}</span><input type="color" value={value} onChange={e => onChange(e.target.value)} /></label>
+}
+
 /** Words to type. They are taken when the field is left or Enter is pressed. */
 export function TextField({ label, value, bare, onCommit, ...rest }: { label: string; value: string; /** Only the box, where a table already names it. */ bare?: boolean; onCommit: (v: string) => void } & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
   const [text, setText] = useState(value); useEffect(() => setText(value), [value])

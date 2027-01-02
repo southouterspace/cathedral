@@ -110,7 +110,7 @@ const make: Record<SurfaceId, () => Surface> = {
     o.h = f * 0.0016 + (g - 0.5) * 0.0045 + (t - 0.5) * 0.0008
     const c = (dark ? 0.34 : 0.78 + (t - 0.5) * 0.18) + (g - 0.5) * 0.18
     const k = c * (0.6 + 0.4 * f)
-    o.r = k; o.g = k * 0.985; o.b = k * 0.94; o.rough = 0.34 + g * 0.4 + (1 - f) * 0.3
+    o.r = k; o.g = k * 0.985; o.b = k * 0.94; o.rough = 0.34 + g * 0.4 + (1 - f) * 0.3; o.block = f * (0.2 + 0.8 * hash(cx, cy, 73))
   }),
   lead: () => bake(2.4, (u, v, o) => {
     const x = (u * 4) % 1, seam = Math.exp(-(((x - 0.5) / 0.05) ** 2)), lap = smooth(0.985, 1, (v * 2) % 1), g = grain(u, v, 83)

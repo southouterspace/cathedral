@@ -4,7 +4,7 @@ import { both, low, NONE, saint, tomb, TOMB, wallWith, type Wall, type Work } fr
 import { walled, type Yard } from './front'
 import type { P2, Vec3 } from './mesh'
 import { addWindow, lift, shaft, vaultCell } from './pieces'
-import { stemOf, sweepRib, webUv } from '../masonry/stones'
+import { carvedOf, stemOf, sweepRib, webUv } from '../masonry/stones'
 import { archPoints, opening, planTracery, rollProfile, type TraceryPlan } from './shapes'
 
 const turn = (a: number, x = 0) => new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, 0)
@@ -76,7 +76,7 @@ export function wedge(y: Yard, seen?: (window: TraceryPlan) => void) {
     const b = p.get('chapel', 'wall'), c = p.get('chapel', 'dressed')
     b.box([R - 0.08, 0, -0.3], [R + 1.35, eave - 1.2, 0.3]); c.frustum([R + 0.7, 0], [0.7, 0.34], eave - 1.2, [0.2, 0.3], eave + 0.2, [R + 0.45, 0])
     if (coarse) return
-    shaft(c, 0.095, 0.3, vs, R - 0.12, 0, { base: 0.22, cap: 0.32, seg: 10, leaves: 5, carving: d, body: stemOf(p, 'chapel', d) })
+    shaft(p.get('chapel', carvedOf(d, 'dressed')), 0.095, 0.3, vs, R - 0.12, 0, { base: 0.22, cap: 0.32, seg: 10, leaves: 5, carving: d, body: stemOf(p, 'chapel', d) })
     const path: Vec3[] = []; for (let j = 0; j <= 14; j++) { const s = Math.sin((j / 14) * (Math.PI / 2)) * R; path.push([s, vs + archY(R, vr, s), 0]) }
     sweepRib(p, 'chapel', d, path, [0, 0, -1], 0.085, 0.2)
   }

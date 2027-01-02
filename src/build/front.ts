@@ -4,7 +4,7 @@ import type { Tower } from '../belfry/design'
 import { buttressHalf, clearOf as clearThrough, crownOf, G, openingsOf, stageAt, type Crown, type Opening } from '../belfry/stage'
 import type { Fit } from '../chapels/design'
 import { lay, type Plan } from '../model/plan'
-import { rockAt } from '../masonry/quarries'
+import { rockAt, secondAt } from '../masonry/quarries'
 import { cutSlab, hollow, mass, pierce } from '../heights/cut'
 import { drumOf, HALF, towerLevels, towerStair, transeptStair, ways, type TowerStair } from '../heights/plan'
 import { buildStair, type Hands } from '../heights/turret'
@@ -279,7 +279,7 @@ export function front(y: Yard, kind: 'west' | 'transept', place: THREE.Matrix4) 
       }
       const r = 1.15, z = k * (xo + 0.35), top = g.wallTop + 3
       if (!own) {
-      p.get('tower', 'dressed').lathe([[r * 1.25, 0], [r * 1.25, 1], [r, 1.4], [r, top], [r * 1.18, top + 0.2], [r * 1.18, top + 0.6], [r * 0.9, top + 0.7]], T - 0.2, z, 8)
+      p.get('tower', secondAt(d, 'tower') ? 'wall' : 'dressed').lathe([[r * 1.25, 0], [r * 1.25, 1], [r, 1.4], [r, top], [r * 1.18, top + 0.2], [r * 1.18, top + 0.6], [r * 0.9, top + 0.7]], T - 0.2, z, 8)
       spike(p.get('spire', 'dressed'), T - 0.2, z, top + 0.7, top + 0.7 + g.roofRise * 0.62, r * 0.92, coarse ? 0 : d.crockets)
       }
       const w = 0.62, o = k * (g.outer + 0.2); p.get('buttress', 'wall').box([T - 0.2, 0, o - w], [T + 1.7, aTop - 1.6, o + w]); p.get('buttress', 'dressed').frustum([T + 0.75, o], [0.95, w], aTop - 1.6, [0.35, w * 0.9], aTop + 0.6, [T + 0.15, o])
@@ -357,12 +357,12 @@ function rowsOf(d: BayDesign, l: Plan, id: Side) { const { floor, top, half } = 
 function crownFor(d: BayDesign, l: Plan, id: Side) {
   const s = stageAt(d.stage!, id), { half } = bells(l), t = d.heights ? towerStair(d, l, ways(d, l), 1) : null, roof = s.top === 'pyramid' || s.top === 'saddle'
   // A walk must stay open round the foot, and the stair needs room to come out.
-  return crownOf(s, l.spire, half, t ? (roof ? Math.min(drumOf(half), t.trim - 0.6) : drumOf(half) - 0.2) : roof ? half - 0.5 : half * 0.84, rockAt(d, 'wall').density)
+  return crownOf(s, l.spire, half, t ? (roof ? Math.min(drumOf(half), t.trim - 0.6) : drumOf(half) - 0.2) : roof ? half - 0.5 : half * 0.84, rockAt(d, 'tower').density)
 }
 
 /** The towers as whoever hangs the bells needs to know them, in world metres. */
 export function belfryTowers(d: BayDesign, l = lay(d)): Tower[] {
-  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true), density = rockAt(d, 'wall').density
+  const { floor, top, half } = bells(l), o = lightsOf(floor, top, half * fitOf(d, l, half), Math.max(1, Math.round(d.belfryLights)), true), density = rockAt(d, 'tower').density
   const plain: Opening = { at: o.cs, width: o.w * 1.6, sill: o.foot, spring: o.sp, rise: o.rise }, wide = 2 * half * 0.86
   const old: Crown = l.spire > 2 ? { kind: 'stone', drum: 0, spire: l.spire, wide, weight: 0.83 * 4 * (wide / 2) * 0.46 * l.spire * density * G, middle: l.spire / 3, sail: 1, shell: 0.46 } : { kind: 'flat', drum: 0, spire: 0, wide: 0, weight: 0, middle: 0, sail: 0, shell: 0 }
   const own = (id: 'north' | 'south') => { if (!d.stage) return { spire: l.spire, openings: [plain], clear: 1, crown: old }; const s = stageAt(d.stage, id), openings = rowsOf(d, l, id), crown = crownFor(d, l, id); return { spire: crown.drum + crown.spire, openings, clear: clearThrough(s, openings[0]), crown } }

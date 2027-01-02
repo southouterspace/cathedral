@@ -22,8 +22,7 @@ import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
 import { slice, type Solid } from '../drawings/slice'
 import type { MasonryDesign } from '../masonry/design'
-import { grained } from '../masonry/grained'
-import { quarry } from '../masonry/quarries'
+import { grained, type Grained } from '../masonry/grained'
 import { paintSurface, type Surface } from '../view/surfaces'
 import { paintWindow } from '../view/glass'
 import { SOLID, type BayDesign } from '../model/params'
@@ -59,7 +58,7 @@ export const jobs = {
   lay: (stone: Solid[]) => { laid = stone; return [null, []] as const },
   slice: (n: [number, number, number], w: number) => { const f = slice(laid, n, w); return [f, [f.pos.buffer, f.idx.buffer] as ArrayBuffer[]] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
-  grained: (s: Surface, tile: number, id: string, polished: boolean) => { const c = grained(s, tile, quarry(id)!, polished); return [c, [c.buffer] as ArrayBuffer[]] as const },
+  grained: (s: Surface, tile: number, stone: Grained, id: SurfaceId) => { const c = grained(s, tile, stone, id); return [c, [c.buffer] as ArrayBuffer[]] as const },
   surface: (id: SurfaceId, m?: MasonryDesign) => { const s = paintSurface(id, m); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
   /** Follows the light of one group of lamps through the church. */
   lit: (d: BayDesign, lamps: Lamp[], outside: boolean) => { const r = lit(d, lamps, outside); return [r, [r.maps.buffer, r.air.buffer, r.glare.buffer, r.around.buffer, ...Object.values(r.lux).map(a => a.buffer)] as ArrayBuffer[]] as const },
