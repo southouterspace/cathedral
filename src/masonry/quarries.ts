@@ -1,12 +1,14 @@
 import { MATERIALS, type MaterialId } from '../structure/materials'
+import { canMix, shareOf, type Dresses } from './dress'
 
-/** The places in a church that may each have a stone of its own. */
-export const PLACES = { wall: 'Walls', pier: 'Piers', shaft: 'Shafts', arch: 'Arches and ribs', web: 'Vault webs', buttress: 'Buttresses' } as const
+/** The places in a church that may each have a stone of their own. */
+export const PLACES = { wall: 'Walls', pier: 'Piers', shaft: 'Shafts', carving: 'Capitals and bases', arch: 'Arches and ribs', web: 'Vault webs', tracery: 'Window stone', buttress: 'Buttresses', tower: 'Towers and spires', floor: 'Floor' } as const
 export type StonePlace = keyof typeof PLACES
-export const STONE_KEYS = { wall: 'stoneWall', pier: 'stonePier', shaft: 'stoneShaft', arch: 'stoneArch', web: 'stoneWeb', buttress: 'stoneButtress' } as const satisfies Record<StonePlace, string>
+export const PLACE_IDS = Object.keys(PLACES) as StonePlace[]
+export const STONE_KEYS = { wall: 'stoneWall', pier: 'stonePier', shaft: 'stoneShaft', carving: 'stoneCarving', arch: 'stoneArch', web: 'stoneWeb', tracery: 'stoneTracery', buttress: 'stoneButtress', tower: 'stoneTower', floor: 'stoneFloor' } as const satisfies Record<StonePlace, string>
 /** The quarry chosen for each place, or nothing where the plain material stays. */
 export type Stones = Record<(typeof STONE_KEYS)[StonePlace], string>
-export const NO_STONES: Stones = { stoneWall: '', stonePier: '', stoneShaft: '', stoneArch: '', stoneWeb: '', stoneButtress: '' }
+export const NO_STONES: Stones = { stoneWall: '', stonePier: '', stoneShaft: '', stoneCarving: '', stoneArch: '', stoneWeb: '', stoneTracery: '', stoneButtress: '', stoneTower: '', stoneFloor: '' }
 
 export const HUES = { white: 'White', cream: 'Cream', gold: 'Gold', red: 'Red', green: 'Green', grey: 'Grey', dark: 'Dark' } as const
 export type Hue = keyof typeof HUES
@@ -78,24 +80,39 @@ export const QUARRIES: Quarry[] = [
   { id: 'purbeck', name: 'Purbeck marble', from: 'Dorset', hue: 'dark', kin: 'limestone', tone: '#87826f', shine: '#68655a', cloud: ['#5f6152', 0.6, 3, 2], speck: ['#b9b49b', 0.75, 72, 0.24], used: 'Shafts at Salisbury Cathedral', note: 'Packed with freshwater snails. Polished, it makes dark shafts against pale walls.', source: 'https://bathgeolsoc.org.uk/journal/articles/2012/2012_Salisbury_Cathedral_Rocks.pdf' },
   { id: 'volvic', name: 'Volvic lava', from: 'Auvergne', hue: 'dark', kin: 'granite', density: 2300, strength: 10, tone: '#5b5b5d', cloud: ['#4b4b4e', 0.5, 3, 1.5], speck: ['#85858a', 0.35, 150, 0.3], pores: 0.5, used: 'Clermont-Ferrand Cathedral', note: 'Dark lava. The whole cathedral is built of it.', source: 'https://clermontauvergnevolcans.com/fiches/cathedrale-notre-dame-de-lassomption' },
   { id: 'etna', name: 'Etna lava', from: 'Sicily', hue: 'dark', kin: 'granite', density: 2300, strength: 10, tone: '#484644', cloud: ['#3a3837', 0.5, 4, 1], speck: ['#8d8a84', 0.45, 110, 0.38], pores: 0.8, used: 'The apses of Catania Cathedral', note: 'Great blocks of lava, taken from Roman buildings.', source: W + 'Catania_Cathedral' },
+  { id: 'orvieto', name: 'Orvieto basalt', from: 'Umbria', hue: 'dark', kin: 'granite', density: 2300, strength: 10, tone: '#656d76', cloud: ['#565d66', 0.5, 3, 1.5], speck: ['#8d949b', 0.35, 130, 0.3], pores: 0.3, used: 'The stripes of Orvieto Cathedral', note: 'Blue grey, laid in courses between white travertine.', source: W + 'Orvieto_Cathedral' },
+  { id: 'siena-dark', name: 'Dark marble of Siena', from: 'Tuscany', hue: 'dark', kin: 'marble', tone: '#47524b', shine: '#2b352f', cloud: ['#333d37', 0.6, 3, 1.3], vein: ['#9fb0a4', 0.4, 4, 0.03], used: 'The stripes of Siena Cathedral', note: 'Greenish black, laid in courses between white marble.', source: W + 'Siena_Cathedral' },
   { id: 'frosterley', name: 'Frosterley marble', from: 'County Durham', hue: 'dark', kin: 'limestone', tone: '#56544f', shine: '#23221f', cloud: ['#45433f', 0.5, 3, 1.5], speck: ['#dedace', 0.85, 34, 0.42], used: 'Columns in Durham Cathedral', note: 'Black, with pale corals all through it.', source: W + 'Frosterley_Marble' },
 ]
 const byId = new Map(QUARRIES.map(q => [q.id, q]))
-export const quarry = (id: string | undefined) => (id ? byId.get(id) : undefined)
+/** A stone of the library, or one that was mixed for this church. */
+export const quarry = (id: string | undefined, own?: readonly Quarry[]) => (id ? (byId.get(id) ?? own?.find(q => q.id === id)) : undefined)
 /** How light a colour looks, from 0 to 1. */
 export const lightness = (hex: string) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.3 * r + 0.59 * g + 0.11 * b }
 export const LIGHT_TO_DARK = [...QUARRIES].sort((a, b) => lightness(b.tone) - lightness(a.tone))
 
 export interface Rock { name: string; density: number; strength: number; tone: string }
 export const rockOfQuarry = (q: Quarry): Rock => ({ name: q.name, density: q.density ?? MATERIALS[q.kin].density, strength: q.strength ?? MATERIALS[q.kin].strength, tone: q.tone })
-interface Chosen { masonry?: Partial<Stones>; pierStone: MaterialId; vaultStone: MaterialId; buttressStone: MaterialId }
-export const quarryAt = (d: { masonry?: Partial<Stones> }, place: StonePlace) => quarry(d.masonry?.[STONE_KEYS[place]])
-const plainAt = (d: Chosen, place: StonePlace): MaterialId => (place === 'web' || place === 'arch' ? d.vaultStone : place === 'buttress' ? d.buttressStone : place === 'wall' && d.pierStone === 'oak' ? 'limestone' : d.pierStone)
+/** What a design says of its stones. */
+export interface StoneWork extends Stones { dress: Dresses; own: Quarry[] }
+type Cut = { masonry?: Partial<StoneWork> }
+type Chosen = Cut & { pierStone: MaterialId; vaultStone: MaterialId; buttressStone: MaterialId }
+/** The place whose stone is really used: towers are built of the wall's stone until they have their own. */
+const from = (d: Cut, place: StonePlace): StonePlace => (place === 'tower' && !d.masonry?.stoneTower ? 'wall' : place)
+export const quarryAt = (d: Cut, place: StonePlace) => quarry(d.masonry?.[STONE_KEYS[from(d, place)]], d.masonry?.own)
+/** The second stone of a place, and what share of the work it makes. Without a first stone there is no second. */
+export function secondAt(d: Cut, place: StonePlace): { q: Quarry; share: number } | undefined {
+  const at = from(d, place), x = d.masonry?.dress?.[at], q = quarryAt(d, at) && x && canMix(at) ? quarry(x.with, d.masonry?.own) : undefined
+  return q && { q, share: shareOf(x!, at) }
+}
+const plainAt = (d: Chosen, place: StonePlace): MaterialId => (place === 'web' || place === 'arch' ? d.vaultStone : place === 'buttress' ? d.buttressStone : (place === 'wall' || place === 'tower') && d.pierStone === 'oak' ? 'limestone' : d.pierStone)
 /** The plain material a place belongs with, for whatever is only known of its kind. */
 export const kinAt = (d: Chosen, place: StonePlace): MaterialId => quarryAt(d, place)?.kin ?? plainAt(d, place)
-/** What a place is built of, as the checks need it. Ribs and webs are judged together, so a vault is as strong as the weaker. */
+/** How light a place is on the whole, if it has stones of its own. */
+export const paleAt = (d: Cut, place: StonePlace) => { const q = quarryAt(d, place), b = secondAt(d, place); return q && (b ? lightness(q.tone) * (1 - b.share) + lightness(b.q.tone) * b.share : lightness(q.tone)) }
+/** What a place is built of, as the checks need it. Where two stones are mixed the weaker sets the strength. Ribs and webs are judged together in the same way. */
 export function rockAt(d: Chosen, place: StonePlace): Rock {
-  const q = quarryAt(d, place), own: Rock = q ? rockOfQuarry(q) : MATERIALS[plainAt(d, place)]
-  if (place !== 'web') return own
-  const ribs = quarryAt(d, 'arch'); return ribs ? { ...own, strength: Math.min(own.strength, rockOfQuarry(ribs).strength) } : own
+  const q = quarryAt(d, place), b = secondAt(d, place), own: Rock = q ? rockOfQuarry(q) : MATERIALS[plainAt(d, place)], other = b && rockOfQuarry(b.q)
+  const both = other ? { ...own, name: `${own.name} and ${other.name}`, density: own.density * (1 - b.share) + other.density * b.share, strength: Math.min(own.strength, other.strength) } : own
+  return place === 'web' && quarryAt(d, 'arch') ? { ...both, strength: Math.min(both.strength, rockAt(d, 'arch').strength) } : both
 }

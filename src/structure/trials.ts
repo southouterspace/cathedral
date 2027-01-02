@@ -1,5 +1,5 @@
 import { m, type BayDesign } from '../model/params'
-import { kinAt, lightness, quarryAt } from '../masonry/quarries'
+import { kinAt, paleAt } from '../masonry/quarries'
 import { lay, type Plan } from '../model/plan'
 import { airOf } from '../sound/air'
 import { echoTimes } from '../sound/echo'
@@ -81,6 +81,6 @@ const THROUGH = { cobalt: 0.1, ruby: 0.08, grisaille: 0.35 } as const
 /** What the senses find inside: the middle daylight as a share of the light out of doors, and seconds for a sound to die away. */
 export function senses(d: BayDesign, l: Plan = lay(d)) {
   const g = l.g, air = airOf(l), bays = (air.length + 2 * (l.south - l.corner)) / g.L, high = 2 * g.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78, low = 2 * g.arcHalf * Math.min(0.85, d.windowWidth) * g.arcadeTop * 0.55
-  const glass = 2 * bays * (high + low), skin = air.surface / 1.6, own = quarryAt(d, 'wall'), pale = own ? 0.51 * lightness(own.tone) : d.pierStone === 'brick' || d.pierStone === 'oak' ? 0.3 : 0.45
+  const glass = 2 * bays * (high + low), skin = air.surface / 1.6, light = paleAt(d, 'wall'), pale = light !== undefined ? 0.51 * light : d.pierStone === 'brick' || d.pierStone === 'oak' ? 0.3 : 0.45
   return { daylight: (0.7 * THROUGH[d.glass] * (high * 65 + low * 55) / (high + low) * glass) / (skin * (1 - pale * pale)), echo: echoTimes(air)[2], glass }
 }

@@ -11,10 +11,12 @@ export const isLaid = (d: BayDesign) => d.masonry?.crown !== undefined
 /** The finish of a run of voussoirs, and of a single stone, where the masonry is set out. */
 export const cutOf = (d: BayDesign): Finish => (isLaid(d) ? 'cut' : 'dressed')
 export const wholeOf = (d: BayDesign): Finish => (isLaid(d) ? 'whole' : 'dressed')
-/** Shafts stand as single stones set on end, or are built up in courses with the pier. */
-export const shaftOf = (d: BayDesign): Finish => { const tall = isLaid(d) && d.masonry!.shafts === 'monolith'; return d.masonry?.stoneShaft ? (tall ? 'stem' : 'shaft') : tall ? 'whole' : 'dressed' }
+/** Shafts stand as single stones set on end, or are built up in courses with the pier. A shaft in two stones is always built up. */
+export const shaftOf = (d: BayDesign): Finish => { const tall = isLaid(d) && d.masonry!.shafts === 'monolith'; return d.masonry?.stoneShaft ? (tall && !d.masonry?.dress?.shaft?.with ? 'stem' : 'shaft') : tall && !d.masonry?.stoneCarving ? 'whole' : 'dressed' }
+/** Capitals and bases, which may be cut from a finer stone than the work about them. */
+export const carvedOf = (d: BayDesign, plain: Finish): Finish => (d.masonry?.stoneCarving ? 'carved' : plain)
 /** Where the plain length of a lesser shaft goes, if the shafts have a stone of their own. */
-export const stemOf = (p: Pieces, part: Part, d: BayDesign) => (d.masonry?.stoneShaft ? p.get(part, shaftOf(d)) : undefined)
+export const stemOf = (p: Pieces, part: Part, d: BayDesign) => (d.masonry?.stoneShaft ? p.get(part, shaftOf(d)) : d.masonry?.stoneCarving ? p.get(part, 'dressed') : undefined)
 
 /** Stones in one side of an arch. With a key the last of them is a half stone at the crown. */
 export function countStones(length: number, size: number, crown: 'joint' | 'key') {
@@ -29,7 +31,7 @@ export type Lay = (i: number, y: number) => number
  * Sets out an arch along its path. Above the springers the joints point to the middle of the curve. The lowest courses,
  * the tas-de-charge, lie level, so that they bond into the wall and need no centring.
  */
-export function voussoirs(d: BayDesign, path: Vec3[], o: { tas?: boolean; size?: number } = {}): Lay | undefined {
+export function voussoirs(d: BayDesign, path: Vec3[], o: { tas?: boolean; size?: number; /** Stones in a side, where it must match its neighbours. */ count?: number } = {}): Lay | undefined {
   const m = d.masonry; if (!m || !isLaid(d)) return undefined
   const along = [0]; for (let i = 1; i < path.length; i++) along.push(along[i - 1] + Math.hypot(...path[i].map((v, k) => v - path[i - 1][k])))
   const top = path.reduce((a, p, i) => (p[1] > path[a][1] + 1e-9 ? i : a), 0), size = o.size ?? m.voussoir
@@ -38,7 +40,7 @@ export function voussoirs(d: BayDesign, path: Vec3[], o: { tas?: boolean; size?:
     const foot = path[ends][1], high = o.tas && m.tas > 0 ? Math.min(m.tas * m.course, (path[top][1] - foot) * 0.6) : 0
     let length = all, level = foot
     if (high > 0) for (let i = ends; i !== top; i += step) if (path[i + step][1] >= foot + high) { const t = (foot + high - path[i][1]) / (path[i + step][1] - path[i][1]); length = Math.abs(along[i] + (along[i + step] - along[i]) * t - along[top]); level = foot + high; break }
-    const { n } = countStones(length, size, m.crown), rows = Math.max(1, Math.round((level - foot) / m.course)), course = (level - foot) / rows
+    const n = o.count ?? countStones(length, size, m.crown).n, rows = Math.max(1, Math.round((level - foot) / m.course)), course = (level - foot) / rows
     return { length, level, n, course }
   }
   const a = side(0, 1), b = side(path.length - 1, -1)
@@ -66,10 +68,15 @@ export function curveOf(half: number, rise: number) {
   if (rise >= half) { const R = (half * half + rise * rise) / (2 * half), from = Math.atan2(rise, R - half); return { R, cx: half - R, cy: 0, from, turn: from } }
   const R = (half * half + rise * rise) / (2 * rise), low = Math.asin(half / R); return { R, cx: 0, cy: rise - R, from: Math.PI / 2, turn: low }
 }
+/** Where the stones of an arch change colour by turns, every ring of it is cut into as many stones as the outermost, or the colours would fall at random across it. */
+export function inStep(d: BayDesign, half: number, rise: number): number | undefined {
+  const m = d.masonry; if (!m || !isLaid(d) || !m.stoneArch || !m.dress?.arch?.with) return undefined
+  const c = curveOf(half, rise); return countStones(c.R * c.turn, m.voussoir, m.crown).n
+}
 /** The picture's place for any point of a ring of voussoirs, drawn in (s, y) about its springing. */
-export function ringUv(d: BayDesign, half: number, rise: number, y0: number): ((s: number, y: number, z: number, edge: boolean) => P2) | undefined {
+export function ringUv(d: BayDesign, half: number, rise: number, y0: number, count?: number): ((s: number, y: number, z: number, edge: boolean) => P2) | undefined {
   const m = d.masonry; if (!m || !isLaid(d)) return undefined
-  const c = curveOf(half, rise), length = c.R * c.turn, { n } = countStones(length, m.voussoir, m.crown)
+  const c = curveOf(half, rise), length = c.R * c.turn, n = count ?? countStones(length, m.voussoir, m.crown).n
   return (s, y, z, edge) => { const x = Math.abs(s) - c.cx, h = y - y0 - c.cy, angle = Math.atan2(h, x); return [edge ? z : Math.hypot(x, h), jointAt(Math.max(0, c.from - angle) * c.R, length, n) * ROW] }
 }
 

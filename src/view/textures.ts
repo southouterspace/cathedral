@@ -3,6 +3,7 @@ import { LAYERS, type SurfaceId } from '../build/stone'
 import type { MasonryDesign } from '../masonry/design'
 import { isMasonry, tileOf } from '../masonry/paint'
 import { NOISE, noiseData } from '../masonry/grain'
+import type { Grained } from '../masonry/grained'
 import { crowd } from '../work/client'
 import { SIZE, TILE, type Surface } from './surfaces'
 
@@ -48,11 +49,11 @@ const across: Record<SurfaceId, number> = { ...TILE }
 
 const flat = new Map<string, { map: THREE.DataTexture; normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture }>()
 /** The same surface as three separate maps, which is what the renderer of stills reads. */
-export async function flatSurface(id: SurfaceId, stone?: { id: string; polished: boolean }) {
+export async function flatSurface(id: SurfaceId, stone?: Grained & { key: string }) {
   await paintSurfaces()
-  const key = stone ? `${id} ${stone.id} ${stone.polished}` : id, hit = flat.get(key)
+  const key = stone ? `${id} ${stone.key}` : id, hit = flat.get(key)
   if (hit) return hit
-  const s = painted![LAYERS.indexOf(id)], n = SIZE * SIZE * 4, colour = stone ? await crowd([0], h => h.run('grained', s, across[id], stone.id, stone.polished)).then(r => r[0]) : new Uint8Array(s.colour), rough = new Uint8Array(n)
+  const s = painted![LAYERS.indexOf(id)], n = SIZE * SIZE * 4, colour = stone ? await crowd([0], h => h.run('grained', s, across[id], stone, id)).then(r => r[0]) : new Uint8Array(s.colour), rough = new Uint8Array(n)
   for (let i = 0; i < n; i += 4) { rough[i] = rough[i + 3] = 255; rough[i + 1] = colour[i + 3]; colour[i + 3] = 255 }
   const tex = (data: Uint8Array<ArrayBuffer>, srgb = false) => {
     const t = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat)

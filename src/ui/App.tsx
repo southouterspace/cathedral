@@ -156,6 +156,7 @@ export default function App() {
     return () => cancelAnimationFrame(a)
   }, [built, scope, ready])
   useEffect(() => { if (ready === 'yes') viewer.current?.setMasonry(JSON.parse(faced) as MasonryDesign | null) }, [faced, ready])
+  useEffect(() => { if (ready === 'yes') viewer.current?.setStones(jointed ? masonry : null) }, [masonry, jointed, ready])
   useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setLand(land) }, [land, shaping, ready])
   const landing = shaping && section === 'land' && scope === 'church', digging = landing && using && view === 'model'
   useEffect(() => { if (ready === 'yes' && shaping) viewer.current?.setSpade(digging ? hold : null, landing && view !== 'walk') }, [hold, digging, landing, shaping, ready, view])

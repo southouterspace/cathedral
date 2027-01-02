@@ -6,7 +6,7 @@ import { cutSlab } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { widthOf } from '../masonry/profile'
-import { cutOf, cutTo, endToEnd, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
+import { carvedOf, cutOf, cutTo, endToEnd, inStep, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
 import { bend, bentX, strain, swell, waveOf } from '../wave/wave'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
@@ -88,14 +88,15 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   note(['wallThickness'], 'frame', loop([xi, g.capital, 0], [xi, g.wallTop, 0], [xo, g.wallTop, 0], [xo, g.capital, 0]))
 
   // ---- Pier: core, attached shafts, capitals -------------------------------------------------
-  const laid = isLaid(d), cut = cutOf(d), whole = wholeOf(d), pier = frame.get('pier', 'dressed'), carved = frame.get('pier', whole), stem = frame.get('pier', shaftOf(d))
+  const laid = isLaid(d), cut = cutOf(d), whole = wholeOf(d), pier = frame.get('pier', 'dressed'), carved = frame.get('pier', carvedOf(d, whole)), stem = frame.get('pier', shaftOf(d))
   const R = g.D / 2, r = Math.min(m(d.shaftDiameter) / 2, R * 0.45)
   // The core may draw in or swell on its way up. What stands on it stays as wide as the arches need.
   const core = coreIn(d), Rt = core.top, rp = Math.min(r, Rt * 0.45)
   const plinth = 0.45, capH = Math.min(1.25, Rt * 0.95) * d.capitalSize, foot = 0.5 * d.baseSize
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], 0, [R * 1.5, R * 1.5], plinth * 0.7)
   pier.frustum([g.a, 0], [R * 1.5, R * 1.5], plinth * 0.7, [R * 1.4, R * 1.4], plinth)
-  pier.lathe(atticBase(R, plinth, foot), g.a, 0, 40)
+  const base = d.masonry?.stoneCarving ? carved : pier
+  base.lathe(atticBase(R, plinth, foot), g.a, 0, 40)
   const y0 = plinth + foot, neck = g.capital - capH
   if (isFluted(core) && !coarse) pier.carve(courses(core, neck - y0).map(({ t, ends }) => ({ y: y0 + (neck - y0) * t, r: (a: number) => radiusAt(core, t) - cutAt(core, t, a, ends) })), strips(core), g.a, 0)
   else pier.lathe([[R, y0], [Rt, neck]], g.a, 0, 40)
@@ -132,7 +133,7 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const orders = Math.max(1, Math.round(d.mouldings))
   note(['arcadeRise', 'mouldings'], 'panel', lift(archPoints(g.arcHalf, g.arcadeRise, arcSpring, ARC), xi))
   const step = Math.min(0.22, g.arcHalf * 0.09)
-  const outerHalf = g.arcHalf, outerRise = g.arcadeRise
+  const outerHalf = g.arcHalf, outerRise = g.arcadeRise, count = inStep(d, outerHalf, outerRise)
   const spandrel = (half: number, rise: number, top: number): THREE.Shape =>
     poly(new THREE.Shape(), ccw([[-hb, arcSpring], ...archPoints(half, rise, arcSpring, ARC), [hb, arcSpring], [hb, top], [-hb, top]]))
   // Recessed orders: the innermost is the narrowest.
@@ -144,11 +145,11 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
     // The innermost order can carry the mason's own template. It is cut within its depth, so that the opening stays as wide.
     const last = o === orders || h - step < 0.3, drawn = last && !coarse ? d.masonry?.arch : null, deep = drawn ? Math.min(t / widthOf(drawn), step * 0.95) : 0
     const ring = ccw([...archPoints(h + deep, outerRise - step * o + deep, arcSpring, ARC), ...archPoints(outerHalf + 0.02, outerRise + 0.02, arcSpring, ARC).reverse()])
-    arc.slab(poly(new THREE.Shape(), ring), g.a - t, g.a + t, 0, 1, ringUv(d, h, outerRise - step * o, arcSpring))
-    if (drawn) { const path = lift(archPoints(h + deep, outerRise - step * o + deep, arcSpring, ARC), g.a); arc.sweep(path, [1, 0, 0], cutTo(drawn, deep), false, voussoirs(d, path)) }
-    else for (const s of [-1, 1]) { const path = lift(archPoints(h + step * 0.55, outerRise - step * (o - 0.55), arcSpring, ARC), g.a + s * t); arc.sweep(path, [1, 0, 0], rollProfile(step * 0.4), false, voussoirs(d, path)) }
+    arc.slab(poly(new THREE.Shape(), ring), g.a - t, g.a + t, 0, 1, ringUv(d, h, outerRise - step * o, arcSpring, count))
+    if (drawn) { const path = lift(archPoints(h + deep, outerRise - step * o + deep, arcSpring, ARC), g.a); arc.sweep(path, [1, 0, 0], cutTo(drawn, deep), false, voussoirs(d, path, { count })) }
+    else for (const s of [-1, 1]) { const path = lift(archPoints(h + step * 0.55, outerRise - step * (o - 0.55), arcSpring, ARC), g.a + s * t); arc.sweep(path, [1, 0, 0], rollProfile(step * 0.4), false, voussoirs(d, path, { count })) }
   }
-  for (const x of [xi, xo]) { const path = lift(archPoints(outerHalf + 0.16, outerRise + 0.16, arcSpring, ARC), x); arc.sweep(path, [1, 0, 0], rollProfile(0.09), false, voussoirs(d, path, { size: 0.8 })) }
+  for (const x of [xi, xo]) { const path = lift(archPoints(outerHalf + 0.16, outerRise + 0.16, arcSpring, ARC), x); arc.sweep(path, [1, 0, 0], rollProfile(0.09), false, voussoirs(d, path, { size: 0.8, count })) }
 
   // String courses mark the storeys.
   if (d.stringSize > 0.05) for (const y of [g.arcadeTop, g.triTop]) { const path: Vec3[] = [[xi, y, -hb], [xi, y, hb]], own = d.masonry?.string; panel.get('wall', cut).sweep(path, [0, 1, 0], own ? stringOf(own, 0.3 * d.stringSize) : [[-0.13, 0], [-0.05, -0.12], [0.05, -0.16], [0.12, -0.16], [0.14, 0]].map(([a, b]) => [a * d.stringSize, -b * d.stringSize] as P2), false, endToEnd(d, path)) }
@@ -256,10 +257,10 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   const ox = g.outer - g.outerWall / 2
   const respond = new Pieces(), corbelled = new Pieces(), over = HEAD_ROOM + 0.95
   const shafts = (b: MeshBuilder, y: number, body?: MeshBuilder) => { for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(b, q, y, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d, body }) }
-  if (!d.heights) shafts(af, 0.3, stemOf(frame, 'aisle', d))
+  if (!d.heights) shafts(frame.get('aisle', carvedOf(d, 'dressed')), 0.3, stemOf(frame, 'aisle', d))
   else {
-    shafts(respond.get('aisle', 'dressed'), 0.3, stemOf(respond, 'aisle', d))
-    const c = corbelled.get('aisle', 'dressed'); shafts(c, over, stemOf(corbelled, 'aisle', d))
+    shafts(respond.get('aisle', carvedOf(d, 'dressed')), 0.3, stemOf(respond, 'aisle', d))
+    const c = corbelled.get('aisle', carvedOf(d, 'dressed')); shafts(c, over, stemOf(corbelled, 'aisle', d))
     c.box([ox - 0.42, over - 0.14, -0.6], [ox + 0.05, over, 0.6]); c.frustum([ox - 0.02, 0], [0.06, 0.2], over - 0.62, [0.32, 0.52], over - 0.14, [ox - 0.06, 0])
   }
   if (g.capital < aspr) af.box([xo - 0.1, g.capital, -0.4], [xo + 0.25, aspr, 0.4])
