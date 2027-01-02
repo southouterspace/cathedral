@@ -559,7 +559,7 @@ export class Viewer {
     if (G.stack.image.depth !== total) this.painted = []
     G.room(total)
     const jobs = Object.entries(s.windows).flatMap(([pane, plan]) => Array.from({ length: s.sheets[pane].count }, (_, i) => {
-      const pictures = picturesFor(s, pane, i, this.design.pictures), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
+      const pictures = picturesFor(s, pane, i, this.design.pictures), key = JSON.stringify([kind, pane, i, pictures, plan.half, plan.sill, plan.spring, plan.lancets, plan.roses, plan.petals, plan.holes], (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))
       return { layer: s.sheets[pane].base + i, plan: plan as TraceryPlan, seed: s.sheets[pane].base + i * 3 + 3, pictures, key }
     })).filter(j => this.painted[j.layer] !== j.key)
     if (!jobs.length) return
