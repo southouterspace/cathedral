@@ -70,7 +70,7 @@ export function acrossBay(l: Plan, c: { x: number; z: number; turn: number }) { 
 const FACING = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east']
 export const facing = (turn: number) => FACING[Math.round(angle(turn) / 45) % 8]
 /** What a cut shows, in words. */
-export function describe(c: Cut, l: Plan): string {
+export function placed(c: Cut, l: Plan): string {
   const x = metresAt(c.x, l), z = metresAt(c.z, l), t = angle(c.turn) % 180, side = x > 0 ? 'south' : 'north', dist = Math.abs(x)
   if (!square(c.turn)) return 'Aslant through the church'
   if (t < 1 || t > 179) return Math.abs(z) < 0.3 ? 'Through both transepts' : Math.abs(z) <= l.corner ? 'Along a transept aisle' : z > l.west ? 'Through the west front' : z > 0 ? 'Across the nave' : z > -l.east ? 'Across the choir' : z > -l.far ? 'Across the apse' : 'Beyond the east end'

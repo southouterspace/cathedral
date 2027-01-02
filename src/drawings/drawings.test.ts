@@ -4,7 +4,7 @@ import { under } from '../chapels/crypts'
 import { lay } from '../model/plan'
 import { DEFAULT } from '../model/params'
 import { fromFile, toFile } from '../model/store'
-import { another, anotherLevel, baysAt, describe as say, DRAWINGS_DEFAULT, heightAt, met, metresAt, readDrawings, storeyAt, ways, type Cut } from './design'
+import { another, anotherLevel, baysAt, placed, DRAWINGS_DEFAULT, heightAt, met, metresAt, readDrawings, storeyAt, ways, type Cut } from './design'
 import { slice, wraps, type Solid } from './slice'
 
 const l = lay(DEFAULT), still = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
@@ -63,7 +63,7 @@ test('a cut is framed by what it goes through', () => {
 })
 test('the words say what is cut', () => {
   const c = (x: number, z: number, turn: number): Cut => ({ id: 'q', x, z, turn })
-  expect(say(c(0, 3.5, 180), l)).toBe('Across the nave'); expect(say(c(0, -3.5, 0), l)).toBe('Across the choir'); expect(say(c(1.5, 0, 90), l)).toBe('Along the south aisle'); expect(say(c(-3, 0, 270), l)).toBe('Across the north transept'); expect(say(c(0, 3, 30), l)).toContain('Aslant')
+  expect(placed(c(0, 3.5, 180), l)).toBe('Across the nave'); expect(placed(c(0, -3.5, 0), l)).toBe('Across the choir'); expect(placed(c(1.5, 0, 90), l)).toBe('Along the south aisle'); expect(placed(c(-3, 0, 270), l)).toBe('Across the north transept'); expect(placed(c(0, 3, 30), l)).toContain('Aslant')
 })
 test('another section or plan is never the one that is there', () => {
   let cuts = DRAWINGS_DEFAULT.cuts; for (let i = 0; i < 6; i++) cuts = [...cuts, another(cuts, cuts[cuts.length - 1], l, `n${i}`)]

@@ -21,7 +21,7 @@ export function KeyPlan({ design, l, ...rest }: { design: BayDesign; l: Plan; cu
 
 /** The church in small, cut across, with the heights of the plans on it. What rises above the roof is pressed together. */
 export function KeySection({ l, ...rest }: { l: Plan; levels: Level[]; now?: string; onLevel: (v: Level) => void; onDone: () => void; onPick: (id: string) => void }) {
-  const g = l.g, [, , , , ridge, top] = storeys(l), low = l.crypt ? -l.crypt.floor + 1 : 1, PRESS = 0.3, tall = ridge + (top + 4 - ridge) * PRESS + low, k = Math.min((H - 16) / tall, (W - 30) / (2 * (g.outer + g.bd))), foot = H - 6 - low * k, cx = W / 2 + 6
+  const g = l.g, tops = storeys(l), ridge = tops[4], top = tops[5], low = l.crypt ? -l.crypt.floor + 1 : 1, PRESS = 0.3, tall = ridge + (top + 4 - ridge) * PRESS + low, k = Math.min((H - 16) / tall, (W - 30) / (2 * (g.outer + g.bd))), foot = H - 6 - low * k, cx = W / 2 + 6
   const up = (y: number) => foot - (y <= ridge ? y : ridge + (y - ridge) * PRESS) * k, down = (p: number) => { const v = (foot - p) / k; return v <= ridge ? v : ridge + (v - ridge) / PRESS }
   const line = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(cx + x * k).toFixed(1)} ${up(y).toFixed(1)}`).join(''), both = (pts: [number, number][]) => line(pts) + line(pts.map(([x, y]) => [-x, y]))
   const mid = (l.towerIn + l.towerOut) / 2
