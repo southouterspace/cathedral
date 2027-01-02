@@ -27,6 +27,8 @@ export class Pieces {
     v.b.at = this.at
     return v.b
   }
+  /** Where a place falls once whatever holds it has been set down. */
+  here(m: THREE.Matrix4) { return this.at ? this.at.clone().multiply(m) : m }
   /** Lays whatever `work` builds as if from another place. Ask for a builder inside it. */
   from(m: THREE.Matrix4, work: () => void) {
     const was = this.at

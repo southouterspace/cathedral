@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { StatueFinish } from '../model/finishes'
 import { archY, m, type BayDesign } from '../model/params'
 import type { Tower } from '../belfry/design'
 import { buttressHalf, clearOf as clearThrough, crownOf, G, openingsOf, stageAt, type Crown, type Opening } from '../belfry/stage'
@@ -17,7 +18,7 @@ import { planDrawn } from '../tracery/plan'
 import { archPoints, ccw, foil, opening, planRose, planTracery, poly, rollProfile, type TraceryPlan } from './shapes'
 
 /** A place made for a statue: where it stands, which way it faces, how tall it may be, and who belongs there. */
-export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty' | 'saint' | 'great' | 'relief' | 'bust'; at?: string; /** Who stands here unless someone else is chosen, what the place is called, and its width and depth: only for the great statues. */ usual?: string; where?: string; room?: [number, number]; /** Which wall of a chapel it stands on. */ wall?: 'south' | 'north' | 'east' | 'west' }
+export interface Niche { x: number; y: number; z: number; turn: number; height: number; role: 'jamb' | 'trumeau' | 'king' | 'mary' | 'john' | 'altar' | 'angel' | 'majesty' | 'saint' | 'great' | 'relief' | 'bust' | 'corpus'; at?: string; /** What it is made of unless someone chooses, where that is not what stands elsewhere. */ finish?: StatueFinish; /** Who stands here unless someone else is chosen, what the place is called, and its width and depth: only for the great statues. */ usual?: string; where?: string; room?: [number, number]; /** Which wall of a chapel it stands on. */ wall?: 'south' | 'north' | 'east' | 'west' }
 export interface Yard { d: BayDesign; l: Plan; p: Pieces; coarse: boolean; niches: Niche[]; /** The belfry brings its own bells and louvres. */ hung?: boolean; /** What this chapel holds. */ fit?: Fit; /** Bays by which it reaches out beyond the others. */ bays?: number }
 
 const move = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)

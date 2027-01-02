@@ -35,3 +35,13 @@ Figures face +z and stand on y = 0. They are about 2.2 m tall with the plinth.
     node scan.mjs pieta KAS115.stl height=1.76 up=y
 
 Load one with `loadStatue('masters/pieta')`. They are true to size and not 2.2 m tall, so do not scale them by `STATUE_HEIGHT`. They are all one stone, so give them a bare finish: marble, limestone, alabaster, bronze or oak.
+
+## Christ on the Cross
+
+`src/model/crucified.ts` lists the three figures, and `src/build/crucifix.ts` builds the crosses they hang on. Bob is not needed: `corpus.py` carves the body, and `corpus.mjs` bakes the light and writes the levels of detail.
+
+    pip install numpy scikit-image numba
+    python3 corpus.py suffering /tmp/suffering.bin && node corpus.mjs suffering /tmp/suffering.bin
+
+Each takes about three minutes. Add `cell=0.006` to the first and `draft` to the second for a quick look.
+They are life size. They face +z, the lowest toe is at y = 0, and z = 0 is the face of the cross. If a pose changes, copy the heights that `corpus.py` prints into `crucified.ts`.

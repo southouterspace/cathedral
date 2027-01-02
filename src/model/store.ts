@@ -36,7 +36,7 @@ const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   dome: ['no', 'yes'], domePlan: ['round', 'eight', 'twelve', 'sixteen'], domeWindowShape: ['arched', 'round'], domeOrder: ['plain', 'shafts', 'columns', 'pilasters'], domeInside: ['smooth', 'ribs', 'gores', 'coffers', 'star'], domeShells: ['one', 'two'], domeCover: ['lead', 'tile', 'stone'], domeChain: ['none', 'oak', 'iron', 'steel'],
   hiddenSteel: ['ordinary', 'stainless'], roofGuard: ['none', 'divided'], moveJoints: ['none', 'hidden'],
   statueStone: [...FINISHES], statueInside: [...FINISHES],
-  choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], crosses: ['yes', 'no'], great: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
+  choirScreen: ['rood', 'screen', 'open'], corpus: ['suffering', 'reigning', 'atrest', 'simple'], cross: ['gothic', 'gemmed', 'tree', 'plain'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], crosses: ['yes', 'no'], great: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
 }
 /** Beyond these the shapes themselves stop making sense, however free the design. */
 const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {

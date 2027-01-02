@@ -118,7 +118,7 @@ export function shade(m, bvh, near = 0.07, N = 48) {
   return out
 }
 /** Drops stone buried inside other stone, which nobody can see. */
-function hollow(m) {
+export function hollow(m) {
   const s = shade(m, bvhOf(m), 0.07, 14), idx = []
   for (let t = 0; t < m.idx.length; t += 3) if ([0, 1, 2].some(k => s[m.idx[t + k] * 2 + 1] > 0)) idx.push(m.idx[t], m.idx[t + 1], m.idx[t + 2])
   return compact({ ...m, idx })

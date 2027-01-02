@@ -7,7 +7,7 @@ import { readSaints, scaleOf, standing } from '../model/saints'
 import { build } from './church'
 import { crossBays, greatSpots } from './great'
 
-const church = build(DEFAULT, 'church', 0), all = standing(church.niches, DEFAULT), places = all.filter(s => s.niche.usual)
+const church = build(DEFAULT, 'church', 0), all = standing(church.niches, DEFAULT), places = all.filter(s => s.niche.usual && s.niche.role !== 'corpus')
 
 test('each of the masterworks has a place of its own, true to size, and a picture to choose it by', () => {
   expect(places.map(s => s.who).sort()).toEqual(MASTERS.map(m => PRE + m.id).sort())

@@ -4,7 +4,8 @@ import { platformOf } from '../sanctuary/place'
 import { stallsOf } from '../seating/stalls'
 import * as THREE from 'three'
 import { crossBays, great } from './great'
-import { crucifix, robed } from './figures'
+import { crucifix } from './crucifix'
+import { robed } from './figures'
 import { nicheAt, pinnacle, walled, type Yard } from './front'
 import { labyrinthAt, type Lying } from '../labyrinth/place'
 import { band, draw, gauge, ring, type P as Flat } from '../labyrinth/shape'
@@ -42,7 +43,8 @@ function labyrinth(p: Yard['p'], { maze, r, z }: Lying) {
 export interface Fitted { steps: Step[]; lamps: Lamp[]; /** Where the high altar stands along the church, once its sanctuary has been designed. */ altar?: number }
 
 /** Everything the liturgy needs: altar, rood, stalls, lights and floor. */
-export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
+export function furnish(yard: Yard): Fitted {
+  const { d, l, p, coarse, niches } = yard
   const g = l.g, steps: Step[] = [], lamps: Lamp[] = [], gold = () => p.get('fitting', 'gold'), stone = () => p.get('fitting', 'dressed')
   const flame = (x: number, y: number, z: number, k = 1) => { p.get('fitting', 'flame').lathe([[0, y], [0.016 * k, y + 0.03 * k], [0.021 * k, y + 0.06 * k], [0.008 * k, y + 0.12 * k], [0, y + 0.15 * k]], x, z, 6) }
   const candle = (x: number, y: number, z: number, h: number, r = 0.026) => { p.get('fitting', 'wax').lathe([[r, y], [r * 0.92, y + h], [0, y + h - 0.005]], x, z, 8); flame(x, y + h, z, 1 + r * 12) }
@@ -93,7 +95,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       const x = k * (0.42 + ((w - 0.55) * (i + 0.5)) / Math.max(1, each)), z = zA - 0.2, h = 0.42 + 0.06 * (each - i)
       gold().lathe([[0.11, y + 1.1], [0.1, y + 1.13], [0.03, y + 1.17], [0.045, y + 1.17 + h * 0.4], [0.026, y + 1.17 + h * 0.5], [0.026, y + 1.1 + h], [0.075, y + 1.13 + h], [0.02, y + 1.15 + h]], x, z, 12); candle(x, y + 1.14 + h, z, 0.5)
     }
-    p.from(at(0, y + 1.1, zA - 0.28, -Math.PI / 2), () => { p.get('fitting', 'gold').lathe([[0.17, 0], [0.15, 0.05], [0.04, 0.12], [0.03, 0.3]], 0, 0, 12); p.from(at(0, 0.28, 0), () => crucifix(p.get('fitting', 'gold'), p.get('fitting', 'gold'), p.get('fitting', 'marble'), p.get('fitting', 'gold'), 1.35)) })
+    p.from(at(0, y + 1.1, zA - 0.28, -Math.PI / 2), () => { p.get('fitting', 'gold').lathe([[0.17, 0], [0.15, 0.05], [0.04, 0.12], [0.03, 0.3]], 0, 0, 12); crucifix(yard, at(0, 0.28, 0), 1.35, { part: 'fitting', at: 'altar', where: 'On the high altar', metal: true }) })
     // Tall standards at the foot of the steps, and the lamp that never goes out.
     for (const k of [1, -1]) { const x = k * (half + (n - 1) * tread + 0.45), z = zA + 1.2; gold().lathe([[0.26, 0], [0.24, 0.06], [0.07, 0.16], [0.045, 0.4], [0.08, 0.95], [0.04, 1.0], [0.04, 1.7], [0.15, 1.78], [0.03, 1.8]], x, z, 14); candle(x, 1.79, z, 0.9, 0.045) }
     const ly = Math.min(g.capital * 0.72, 6), lz = zA + 3.4
@@ -152,8 +154,8 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       })
     }
     if (!coarse) {
-      const big = Math.min(6.4, (g.spring - yR) * 0.62), oak = () => p.get('fitting', 'timber')
-      p.from(at(0, yR, zR, -Math.PI / 2), () => crucifix(oak(), p.get('fitting', 'gold'), p.get('fitting', 'linen'), p.get('fitting', 'gold'), big))
+      const big = Math.min(6.4, (g.spring - yR) * 0.62)
+      crucifix(yard, at(0, yR, zR, -Math.PI / 2), big, { part: 'fitting', at: 'rood', where: 'Over the way into the choir' })
       for (const k of [1, -1]) { const m = at(k * big * 0.48, yR, zR, -Math.PI / 2); niches.push(nicheAt(m, big * 0.44, k < 0 ? 'mary' : 'john')) }
       for (let i = -6; i <= 6; i++) if (Math.abs(i) > 0) candle((i * span) / 7, yR, zR + 0.14, 0.4, 0.03)
       lamps.push({ x: 0, y: yR + 1.2, z: zR + 1.4, power: 0.5 })

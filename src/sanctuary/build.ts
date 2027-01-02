@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Lamp, Step } from '../build/fittings'
-import { crucifix, robed } from '../build/figures'
+import { crucifix, type Hung } from '../build/crucifix'
+import { robed } from '../build/figures'
 import { walled, type Yard } from '../build/front'
 import type { MeshBuilder, P2, Vec3 } from '../build/mesh'
 import { shaft, type Finish } from '../build/pieces'
@@ -108,7 +109,7 @@ function behind(c: Shop) {
   const leaf = (x0: number, x1: number, high: number, work: () => void) => { b('timber').box([x0, base, -0.06], [x1, high, -0.03]); for (const x of [x0, x1]) b('timber').box([x - 0.03, base, -0.06], [x + 0.03, high, 0.05]); b('timber').box([x0 - 0.03, high - 0.03, -0.06], [x1 + 0.03, high + 0.04, 0.06]); b('gold').box([x0 + 0.03, base + 0.02, -0.03], [x1 - 0.03, high - 0.03, -0.024]); work() }
   const H = t + h - 0.15
   p.from(at(0, 0, zr), () => leaf(-W, W, H, () => {
-    const r = (H - base) * 0.86; p.from(at(0, base + 0.03, 0, WEST), () => crucifix(b('timber'), b('gold'), b('linen'), b('red'), r)); figure(c, -W * 0.56, base + 0.03, 0.01, r * 0.52, 'azure', { seed: 1 }); figure(c, W * 0.56, base + 0.03, 0.01, r * 0.52, 'red', { seed: 2 })
+    const r = (H - base) * 0.86; crucifix(c.y, at(0, base + 0.03, 0, WEST), r, { part: 'altar', at: 'altarpiece', where: 'In the altarpiece' }); figure(c, -W * 0.56, base + 0.03, 0.01, r * 0.52, 'azure', { seed: 1 }); figure(c, W * 0.56, base + 0.03, 0.01, r * 0.52, 'red', { seed: 2 })
     for (let i = -6; i <= 6; i++) b('gold').lathe([[0.02, H + 0.04], [0.035, H + 0.08], [0.012, H + 0.13], [0, H + 0.16]], (i * W) / 6, 0, 6)
   }))
   for (const k of [1, -1]) p.from(at(k * (W + 0.03), 0, zr, -k * 0.42), () => { const a = k > 0 ? 0 : -W, e = k > 0 ? W : 0; leaf(a + 0.03, e - 0.03, H, () => { for (const [i, f] of (['green', 'red', 'violet', 'azure'] as const).entries()) { const x = a + W * (i % 2 ? 0.73 : 0.27), v = base + 0.05 + (i > 1 ? (H - base) * 0.5 : 0); figure(c, x, v, 0, (H - base) * 0.38, f, { seed: i + 3 }); hoop(b('gold'), x, W * 0.2, v, v + (H - base) * 0.3, W * 0.2, 0.02, 0.012) } }) })
@@ -145,12 +146,12 @@ const pyxAt = (s: SanctuaryDesign) => Math.max(1.75, s.behind === 'none' || s.be
 /** The cross and the candles. */
 function crossAndLights(c: Shop) {
   const { b, s, q, y: { p, d, l } } = c, { z, top: y } = q.place, t = y + s.high + 0.014, w = s.wide / 2, count = Math.round(d.altarCandles), each = Math.floor(count / 2), back = s.behind === 'none' || s.behind === 'dossal' ? 0.24 : 0.36, zc = z - s.deep / 2 + back
-  const body = () => crucifix(b('gold'), b('gold'), b('linen'), b('gold'), s.crossHigh), box = s.sacrament === 'tabernacle' ? 0.72 : 0
-  if (s.cross === 'altar') p.from(at(0, t + box, zc, WEST), () => { b('gold').lathe([[0.14, 0], [0.13, 0.03], [0.04, 0.08], [0.028, 0.16]], 0, 0, 12); p.from(at(0, 0.14, 0), body) })
-  else if (s.cross === 'rod') { const zr = z - s.deep / 2 - 0.16, foot = t + Math.max(s.sacrament === 'hung' ? pyxAt(s) + 0.15 : 1.05, s.behind === 'none' ? 0 : s.backHigh + 0.1); b('gold').lathe([[0.1, y], [0.04, y + 0.08], [0.022, y + 0.2], [0.022, foot - 0.06], [0.06, foot - 0.02], [0.02, foot]], 0, zr, 12); p.from(at(0, foot, zr, WEST), body) }
+  const held: Hung = { part: 'altar', at: 'altar', where: s.cross === 'hung' ? 'Hung over the high altar' : s.cross === 'rod' ? 'Behind the high altar' : 'On the high altar', metal: true }, box = s.sacrament === 'tabernacle' ? 0.72 : 0
+  if (s.cross === 'altar') p.from(at(0, t + box, zc, WEST), () => { b('gold').lathe([[0.14, 0], [0.13, 0.03], [0.04, 0.08], [0.028, 0.16]], 0, 0, 12); crucifix(c.y, at(0, 0.14, 0), s.crossHigh, held) })
+  else if (s.cross === 'rod') { const zr = z - s.deep / 2 - 0.16, foot = t + Math.max(s.sacrament === 'hung' ? pyxAt(s) + 0.15 : 1.05, s.behind === 'none' ? 0 : s.backHigh + 0.1); b('gold').lathe([[0.1, y], [0.04, y + 0.08], [0.022, y + 0.2], [0.022, foot - 0.06], [0.06, foot - 0.02], [0.02, foot]], 0, zr, 12); crucifix(c.y, at(0, foot, zr, WEST), s.crossHigh, held) }
   else {
     const foot = t + Math.max(1.5, s.sacrament === 'hung' ? pyxAt(s) + 0.2 : 0, s.over === 'ciborium' ? s.overHigh - s.high + 2.4 : 0), x = s.crossHigh * 0.28, head = foot + s.crossHigh * 0.74, zh = z + 0.1
-    p.from(at(0, foot, zh, WEST), body); for (const k of [1, -1]) b('iron').lathe([[0.006, head], [0.006, l.g.H - 0.3 - q.up]], k * x, zh - 0.02, 5)
+    crucifix(c.y, at(0, foot, zh, WEST), s.crossHigh, held); for (const k of [1, -1]) b('iron').lathe([[0.006, head], [0.006, l.g.H - 0.3 - q.up]], k * x, zh - 0.02, 5)
   }
   // Highest next to the cross, as the custom is.
   const lit = (k: number, i: number): [number, number] => (s.lights === 'altar' ? [k * (0.34 + ((w - 0.5) * (i + 0.5)) / Math.max(1, each)), zc] : [k * (w + 0.3 + i * 0.02), z - s.deep / 2 + 0.15 + (i * (s.deep - 0.3)) / Math.max(1, each - 1 || 1)])
@@ -258,7 +259,7 @@ function common(c: Shop, t: Thing): Step[] {
   p.from(at(0, -c.q.up, 0), () => {
     b('marble').box([q.x0, 0, q.z0], [q.x1, y, q.z1], true); b(f).box([t.x - half + 0.08, y, z - deep + 0.07], [t.x + half - 0.08, y + high - 0.12, z + deep - 0.07]); b(f).box([t.x - half, y + high - 0.12, z - deep], [t.x + half, y + high, z + deep]); if (coarse) return
     drape(b(DYE[s.colour]), [t.x - half + 0.08, z + deep - 0.05], [t.x + half - 0.08, z + deep - 0.05], y + 0.03, y + high - 0.1, 0.006); b('linen').box([t.x - half - 0.01, y + high, z - deep + 0.03], [t.x + half + 0.01, y + high + 0.012, z + deep + 0.01]); for (const k of [1, -1]) { b('linen').box([t.x + k * (half + 0.006) - 0.005, y + high - 0.5, z - deep + 0.05], [t.x + k * (half + 0.006) + 0.005, y + high + 0.01, z + deep - 0.03]); stick(c, t.x + k * (half - 0.16), y + high + 0.012, z - deep + 0.16, 0.34, 0.36) }
-    p.from(at(t.x, y + high + 0.1, z - deep + 0.18, WEST), () => crucifix(b('gold'), b('gold'), b('linen'), b('gold'), 0.55)); b('gold').lathe([[0.1, y + high + 0.01], [0.03, y + high + 0.06], [0.02, y + high + 0.12]], t.x, z - deep + 0.18, 10)
+    crucifix(c.y, at(t.x, y + high + 0.1, z - deep + 0.18, WEST), 0.55, { part: 'altar', at: t.id, where: t.name, metal: true }); b('gold').lathe([[0.1, y + high + 0.01], [0.03, y + high + 0.06], [0.02, y + high + 0.12]], t.x, z - deep + 0.18, 10)
   })
   return [{ ...q, y: y - c.q.up }]
 }

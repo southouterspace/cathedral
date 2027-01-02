@@ -1,6 +1,7 @@
 import type { Niche } from '../build/front'
 import type { BayDesign } from './params'
 import { FINISHES, type StatueFinish } from './finishes'
+import { corpusOf } from './crucified'
 import { barely, masterOf, ONLY, suits } from './masters'
 import { STATUE_HEIGHT, STATUES } from './statues'
 
@@ -18,7 +19,7 @@ const FRONT: Record<string, string> = { 'west front': 'West front', 'north front
 const CHAPELS = ['our-lady', 'stephen', 'nicholas', 'catherine', 'francis', 'baptist', 'peter', 'paul', 'james', 'john', 'andrew', 'thomas', 'philip', 'bartholomew', 'matthew', 'simon', 'jude', 'james-less']
 /** On the side walls of the chapels: beside Our Lady the prophet who foretold her and the king she came from, then apostles two by two. */
 const PAIRS = [['isaiah', 'david'], ['peter', 'paul'], ['john', 'james'], ['andrew', 'thomas'], ['philip', 'bartholomew'], ['matthew', 'simon'], ['jude', 'james-less']]
-export const CARVED: Niche['role'][] = ['jamb', 'trumeau', 'majesty', 'mary', 'john', 'altar', 'saint', 'great', 'relief', 'bust']
+export const CARVED: Niche['role'][] = ['jamb', 'trumeau', 'majesty', 'mary', 'john', 'altar', 'saint', 'great', 'relief', 'bust', 'corpus']
 
 /** The user's own choices, written as `place=saint.finish` and joined by semicolons, either half of which may be left out. */
 export function readSaints(s: string) {
@@ -26,7 +27,7 @@ export function readSaints(s: string) {
   for (const one of s.slice(0, 20000).split(';')) {
     const [id, what = ''] = one.split('='), [who, finish] = what.split('.')
     if (!id || !/^[\w ,/-]{1,60}$/.test(id)) continue
-    const w = who === 'none' || masterOf(who ?? '') || STATUES.some(x => x.id === who) ? who : undefined, f = FINISHES.find(x => x === finish)
+    const w = who === 'none' || masterOf(who ?? '') || corpusOf(who ?? '') || STATUES.some(x => x.id === who) ? who : undefined, f = FINISHES.find(x => x === finish)
     if (w || f) out.set(id, { who: w, finish: f })
   }
   return out
@@ -35,7 +36,7 @@ export const writeSaints = (m: ReturnType<typeof readSaints>) => [...m].filter((
 
 /** How large a figure is made in a place. At a great place a scan is true to size; in a niche it is made to fit, in height, width and depth. */
 export function scaleOf(s: Pick<Standing, 'who' | 'niche'>) {
-  const m = masterOf(s.who), n = s.niche; if (!m) return n.height / STATUE_HEIGHT
+  const m = masterOf(s.who), n = s.niche, c = corpusOf(s.who); if (c) return n.height / c.high; if (!m) return n.height / STATUE_HEIGHT
   const [w, h, t] = m.size, [W, T] = n.room ?? [n.height * 0.5, n.height * 0.5]
   return Math.min(n.room ? 1 : Infinity, n.role === 'great' ? 1 : n.height / h, W / w, T / t)
 }
@@ -71,11 +72,11 @@ export function standing(niches: Niche[], d: Pick<BayDesign, 'saints' | 'statueS
     const door = outside ? doorOf(niche, niches) : ''
     const where = niche.where ? niche.where : niche.role === 'altar' ? (beside ? `${home}, over the altar` : home) : niche.role === 'saint' ? `${home}, ${niche.wall ?? 'side'} wall` : outside ? `${FRONT[at]}, ${niche.role === 'trumeau' ? 'between the doors' : niche.role === 'majesty' ? `over ${door}` : `${door}, ${sideOf(niche, niches)}`}` : 'Beside the Cross'
     // A relief is never stood in a niche, nor a figure hung on a wall or set on a bust's pillar.
-    const asked = mine?.who ?? usual, m = masterOf(asked), fit = asked === 'none' || (m ? suits(m, niche.role) : !ONLY.includes(niche.role)), who = fit ? asked : usual, scan = masterOf(who)
-    out.push({ id, where, niche, who, finish: scan ? barely(scan, mine?.finish) : mine?.finish ?? ((outside ? d.statueStone : d.statueInside) as StatueFinish), own: !!mine })
+    const asked = mine?.who ?? usual, m = masterOf(asked), fit = niche.role === 'corpus' ? !!corpusOf(asked) : corpusOf(asked) ? false : asked === 'none' || (m ? suits(m, niche.role) : !ONLY.includes(niche.role)), who = fit ? asked : usual, scan = masterOf(who)
+    out.push({ id, where, niche, who, finish: scan ? barely(scan, mine?.finish) : mine?.finish ?? niche.finish ?? ((outside ? d.statueStone : d.statueInside) as StatueFinish), own: !!mine })
   }
   // The west front comes first, then the porches, the Cross and the chapels.
   const fronts = ['west front', 'south front', 'north front']
-  const rank = ({ niche: n, id }: Standing) => { const f = fronts.indexOf(n.at ?? ''); return f >= 0 ? f * 100 + (n.role === 'trumeau' ? 0 : n.role === 'majesty' ? 1 : 2) : n.usual ? 300 + niches.indexOf(n) * 0.001 : n.role === 'altar' ? 500 + chapels.indexOf(n) : n.role === 'saint' ? 500 + chapels.findIndex(c => c.at === n.at) + 0.3 + Number(id.split('/').pop()) * 0.1 : 400 }
+  const rank = ({ niche: n, id }: Standing) => { const f = fronts.indexOf(n.at ?? ''); return f >= 0 ? f * 100 + (n.role === 'trumeau' ? 0 : n.role === 'majesty' ? 1 : 2) : n.role === 'corpus' ? 299 + niches.indexOf(n) * 0.001 : n.usual ? 300 + niches.indexOf(n) * 0.001 : n.role === 'altar' ? 500 + chapels.indexOf(n) : n.role === 'saint' ? 500 + chapels.findIndex(c => c.at === n.at) + 0.3 + Number(id.split('/').pop()) * 0.1 : 400 }
   return out.sort((a, b) => rank(a) - rank(b))
 }

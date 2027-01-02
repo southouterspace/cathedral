@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import type { Fitted } from '../build/fittings'
 import type { StatueFinish } from '../model/finishes'
+import { corpusOf } from '../model/crucified'
 import { footOf, scaleOf, type Standing } from '../model/saints'
 import { STATUE_HEIGHT, STATUES } from '../model/statues'
 import { statueMaterial, stillStatue } from './statueMaterials'
@@ -10,7 +11,7 @@ import { loadStatue, type StatueGeometry } from './statues'
 export const nearLamps = (s: { fitted: Fitted } | null | undefined, e: { x: number; y: number; z: number }) => (s?.fitted.lamps ?? []).filter(l => l.small).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z)).slice(0, 2)
 
 interface Figure { who: string; finish: StatueFinish; mesh: THREE.Mesh; made?: StatueGeometry; level: number }
-const paintOf = (who: string) => STATUES.find(s => s.id === who)?.paint ?? {}
+const paintOf = (who: string) => corpusOf(who)?.paint ?? STATUES.find(s => s.id === who)?.paint ?? {}
 
 /** The carved saints. Each stands in a niche the building gives, and shows more of the chisel as one comes near. */
 export class Saints {

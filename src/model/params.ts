@@ -1,3 +1,4 @@
+import type { CorpusId, CrossForm } from './crucified'
 import type { SanctuaryDesign } from '../sanctuary/design'
 import type { SeatingDesign } from '../seating/design'
 import type { Stages } from '../belfry/stage'
@@ -250,6 +251,8 @@ export interface BayDesign {
 
   // ---- What the church is furnished with
   choirScreen: 'rood' | 'screen' | 'open'
+  /** How Christ is shown on the Cross, and what cross he hangs on. */
+  corpus: CorpusId | 'simple'; cross: CrossForm
   altarSteps: number
   altarCandles: number
   stalls: 'yes' | 'no'
@@ -280,7 +283,7 @@ export const DEFAULT: BayDesign = {
   domeRise: 1.48, domeInside: 'ribs', domeRibs: 8, domeRibDepth: 1, domeShell: 2, domeShells: 'two', domeOuterRise: 1.6, domeSwell: 0, domeCover: 'lead', domeOuterRibs: 8, domeEye: 6, domeLantern: 20, domePinnacles: 20, domeChain: 'iron',
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', pictures: '', own: '', great: 'yes', crosses: 'yes', drawn: '',
-  choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', maze: '', corona: 12, floorPattern: 'chequer',
+  choirScreen: 'rood', corpus: 'suffering', cross: 'gothic', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', maze: '', corona: 12, floorPattern: 'chequer',
 }
 
 /** The whole church carried from within, its flyers left as ornament. */
