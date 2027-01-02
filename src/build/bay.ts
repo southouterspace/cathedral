@@ -6,7 +6,7 @@ import { cutSlab } from '../heights/cut'
 import { ways } from '../heights/plan'
 import { HEAD as HEAD_ROOM } from '../heights/vice'
 import { widthOf } from '../masonry/profile'
-import { carvedOf, cutOf, cutTo, endToEnd, inStep, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
+import { hanging, carvedOf, cutOf, cutTo, endToEnd, inStep, isLaid, ringUv, shaftOf, stemOf, stringOf, sweepRib, voussoirs, wholeOf } from '../masonry/stones'
 import { buttressStages, flyerSoffit } from '../structure/analyse'
 import { bend, bentX, strain, swell, waveOf } from '../wave/wave'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
@@ -238,22 +238,24 @@ export function buildBay(d: BayDesign, coarse = false, variant: Variant = {}): B
   sweepRib(frame, 'vault', d, [...half].reverse(), [0, 0, 1], rw * 1.35, rib * 1.05)
   const wallRib: Vec3[] = []
   for (let i = -seg; i <= seg; i++) { const t = Math.sin((i / seg) * (Math.PI / 2)) * g.vb; wallRib.push([xi, Y(g.va, t), t]) }
-  panel.get('vault', cut).sweep(wallRib, [1, 0, 0], ribProfile(rw * 0.7, rib * 0.45, 'chamfer'), false, voussoirs(d, wallRib, { tas: true }))
+  panel.get('vault', cut).sweep(wallRib, hanging(wallRib, [1, 0, 0]), ribProfile(rw * 0.7, rib * 0.45, 'chamfer'), false, voussoirs(d, wallRib, { tas: true }))
 
   // ---- Aisle ---------------------------------------------------------------------------------
   const ax = xo + g.aisleHalf + 0.05, aspr = g.arcadeTop - g.aisleRise - 0.25
   const AY = (x: number, z: number) => aspr + vaultY(g.aisleHalf, g.vb, g.aisleRise, x, z)
   const ad = Math.hypot(g.aisleHalf, g.vb), arb = Math.min(0.26, rib * 0.75)
+  /** The web runs on into the outer wall. Its ribs come down on the face of it, over their capitals. */
+  const landed = (path: Vec3[]) => path.map(([x, y, z]): Vec3 => [Math.min(x, g.outer - g.outerWall / 2), y, z])
   /** The vault over the aisle, which stands whether or not a chapel opens beside it. */
   const overAisle = (p: Pieces) => {
     const aw = p.get('aisle', 'web'), ar = p.get('aisle', whole)
     vaultCell(aw, aw, g.aisleHalf, g.vb, ax, AY, 0.2, coarse, undefined, 0, webs)
-    for (const s of [1, -1]) sweepRib(p, 'aisle', d, arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr), [s * g.vb, 0, -g.aisleHalf], arb * 0.45, arb)
+    for (const s of [1, -1]) sweepRib(p, 'aisle', d, landed(arch(g.aisleHalf, s * g.vb, ad, ax, 0, g.aisleRise, aspr)), [s * g.vb, 0, -g.aisleHalf], arb * 0.45, arb)
     ar.lathe([[0, aspr + g.aisleRise - arb * 1.3], [arb * 0.8, aspr + g.aisleRise - arb * 1.1], [arb, aspr + g.aisleRise - arb * 0.4], [arb * 0.9, aspr + g.aisleRise]], ax, 0, 14)
   }
   overAisle(aisle)
   const af = frame.get('aisle', 'dressed')
-  sweepRib(frame, 'aisle', d, arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr), [0, 0, -1], arb * 0.62, arb * 1.2)
+  sweepRib(frame, 'aisle', d, landed(arch(g.aisleHalf, 0, g.aisleHalf, ax, 0, g.aisleRise, aspr)), [0, 0, -1], arb * 0.62, arb * 1.2)
   const ox = g.outer - g.outerWall / 2
   const respond = new Pieces(), corbelled = new Pieces(), over = HEAD_ROOM + 0.95
   const shafts = (b: MeshBuilder, y: number, body?: MeshBuilder) => { for (const [z, q] of [[0, 0.17], [0.34, 0.12], [-0.34, 0.12]] as const) shaft(b, q, y, aspr, ox - 0.1, z, { cap: 0.45, base: 0.3, seg: 12, carving: d, body }) }

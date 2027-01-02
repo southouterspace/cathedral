@@ -56,7 +56,13 @@ export function ribOf(d: BayDesign, w: number, depth: number): P2[] {
   return p && w <= depth * 0.9 ? cutTo(p, depth) : ribProfile(w, depth, d.ribShape)
 }
 export const cutTo = (p: Profile, depth: number): P2[] => { const all = outline(mirrored(p)).map(([x, y]) => [-x * depth, y * depth] as P2); return [[all[0][0], -0.05], ...all, [all[all.length - 1][0], -0.05]] }
-export function sweepRib(p: Pieces, part: Part, d: BayDesign, path: Vec3[], side: Vec3, w: number, depth: number, tas = true) { p.get(part, cutOf(d)).sweep(path, side, ribOf(d, w, depth), false, voussoirs(d, path, { tas })) }
+/** The side of a moulding that hangs below its arch, whichever way the arch was drawn. */
+export function hanging(path: Vec3[], side: Vec3): Vec3 {
+  const top = path.reduce((a, p, i) => (p[1] > path[a][1] ? i : a), 0), a = path[Math.max(0, top - 1)], b = path[Math.min(path.length - 1, top + 1)]
+  return (b[2] - a[2]) * side[0] > (b[0] - a[0]) * side[2] ? [-side[0], -side[1], -side[2]] : side
+}
+/** A rib under a vault. Its back lies along the path, against the web, and its mouldings hang below. */
+export function sweepRib(p: Pieces, part: Part, d: BayDesign, path: Vec3[], side: Vec3, w: number, depth: number, tas = true) { p.get(part, cutOf(d)).sweep(path, hanging(path, side), ribOf(d, w, depth), false, voussoirs(d, path, { tas })) }
 
 /** The string's template as the builder sweeps it: height first, then how far it stands out. */
 export const stringOf = (p: Profile, tall: number): P2[] => outline(p).map(([x, y]) => [(y - 0.5) * tall, x * tall])

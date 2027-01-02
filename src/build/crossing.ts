@@ -5,7 +5,6 @@ import { spike, type Yard } from './front'
 import type { Vec3 } from './mesh'
 import { atticBase, capital, shaft, vaultCell } from './pieces'
 import { carvedOf, stemOf, sweepRib } from '../masonry/stones'
-import { rollProfile } from './shapes'
 
 /** Where the four arms meet: great piers, four arches, a square vault, the roofs crossing, and a flèche of oak and lead. A dome takes the place of all that stands over the arches. */
 export function crossing({ d, l, p, coarse }: Yard) {
@@ -20,15 +19,16 @@ export function crossing({ d, l, p, coarse }: Yard) {
     for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2, q = R + r * 0.4; shaft(carved, r * (i % 3 === 1 ? 1.25 : 0.85), 0.5, g.spring, x + Math.cos(a) * q, z + Math.sin(a) * q, { cap: (capH * 0.75) / d.capitalSize, seg: 12, rings: [g.arcadeTop, g.triTop], leaves: 6, carving: d, body: stemOf(p, 'crossing', d) }) }
     pier.box([x - R * 1.35, g.spring, z - R * 1.35], [x + R * 1.35, g.spring + 0.3, z + R * 1.35]); wall.box([x - R * 0.8, g.spring + 0.3, z - R * 0.8], [x + R * 0.8, g.wallTop, z + R * 0.8])
   }
-  const half = g.va, seg = 26, rib = g.rib, domed = d.dome === 'yes'
+  const half = g.va, seg = 26, rib = g.rib, R0 = rib * 1.5, domed = d.dome === 'yes'
   const arch = (hx: number, hz: number, diag: number, cx = 0, cz = 0): Vec3[] => Array.from({ length: seg * 2 + 1 }, (_, i) => { const t = Math.sin(((i - seg) / seg) * (Math.PI / 2)); return [cx + hx * t, g.spring + archY(diag, g.vaultRise, t * diag), cz + hz * t] })
   if (!coarse) for (const s of [1, -1]) {
-    // Two orders to each great arch. Under a dome they hang from the broad stone that the arch then shows.
+    // Two orders to each great arch. Under a dome they lie against the broad stone that the arch then shows.
+    const wide = domed ? g.a : half
     for (const [w, h] of [[0.75, 0.55], [0.42, 1.05]]) {
-      if (domed) { sweepRib(p, 'crossing', d, arch(g.a, 0, g.a, 0, s * g.a), [0, 0, 1], w, rib * h * 1.3); sweepRib(p, 'crossing', d, arch(0, g.a, g.a, s * g.a, 0), [-1, 0, 0], w, rib * h * 1.3); continue }
-      sweepRib(p, 'crossing', d, arch(half, 0, half, 0, s * g.a), [0, 0, -1], w, rib * h * 1.3); sweepRib(p, 'crossing', d, arch(0, half, half, s * g.a, 0), [1, 0, 0], w, rib * h * 1.3)
+      sweepRib(p, 'crossing', d, arch(wide, 0, wide, 0, s * g.a), [0, 0, -1], w, rib * h * 1.3); sweepRib(p, 'crossing', d, arch(0, wide, wide, s * g.a, 0), [1, 0, 0], w, rib * h * 1.3)
     }
-    if (!domed) sweepRib(p, 'vault', d, arch(half, s * half, half * Math.SQRT2), [s, 0, -1], rib * 0.46, rib * 0.9)
+    // The crossed ribs stop against the ring at the crown.
+    if (!domed) for (const k of [1, -1]) sweepRib(p, 'vault', d, Array.from({ length: seg + 1 }, (_, i) => { const far = Math.sin((i / seg) * (Math.PI / 2)) * (1 - R0 / (half * Math.SQRT2)) + R0 / (half * Math.SQRT2), t = k * far; return [half * t, g.spring + archY(half * Math.SQRT2, g.vaultRise, far * half * Math.SQRT2), s * half * t] as Vec3 }), [s, 0, -1], rib * 0.46, rib * 0.9)
   }
   if (domed) return
   const web = p.get('vault', 'web'), Y = (x: number, z: number) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z)
@@ -36,8 +36,8 @@ export function crossing({ d, l, p, coarse }: Yard) {
   vaultCell(web, web, g.a, g.a, 0, Y, g.web, coarse, undefined, open ? (rib * 1.05) / g.a : 0, d.masonry?.webs)
   if (!coarse) {
     // An open ring at the crown, through which the bells were once hauled and roses let fall at Pentecost.
-    const b = p.get('vault', 'dressed'), y = g.H - rib * 0.4, R0 = rib * 1.5
-    b.sweep(Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return [Math.cos(a) * R0, y, Math.sin(a) * R0] as Vec3 }), [0, 1, 0], rollProfile(rib * 0.45, 8), true)
+    const b = p.get('vault', 'dressed'), y = g.H - rib * 0.5
+    b.lathe(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [R0 + Math.cos(a) * rib * 0.55, y + Math.sin(a) * rib * 0.55] as [number, number] }), 0, 0, 28)
     if (!open) p.get('vault', 'gold').lathe([[0, g.H - 0.06], [R0, g.H - 0.05]], 0, 0, 24)
   }
   // ---- Roofs
