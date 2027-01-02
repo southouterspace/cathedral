@@ -26,6 +26,9 @@ function pen(color: string, width: number, opacity: number, dash: number) {
   return mat
 }
 
+/** Draws every line wider or finer, for a picture of another size. */
+export function broaden(by: number) { for (const m of pens.values()) m.linewidth *= by }
+
 function lines(pos: number[], color: string, width: number, opacity = 1, dash = 0) {
   const mat = pen(color, width, opacity, dash)
   const o = new LineSegments2(new LineSegmentsGeometry().setPositions(pos), mat)

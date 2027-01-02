@@ -18,8 +18,10 @@ export function contours(s: Site, y: number, reach = 150): { thin: number[]; bol
   return { thin, bold }
 }
 /** The ground cut through along a line: as it will lie, and as it was found beneath the church. */
-export function profile(s: Site, across: boolean, at: number, reach = 130): { done: number[]; found: number[] } {
-  const done: number[] = [], found: number[] = [], P = (u: number, y: number): V => (across ? [u, y, at] : [at, y, u]), spot = (u: number): [number, number] => (across ? [u, at] : [at, u])
+export const profile = (s: Site, across: boolean, at: number, reach = 130) => (across ? profileAlong(s, [0, at], [1, 0], reach) : profileAlong(s, [at, 0], [0, 1], reach))
+/** The same along a line that runs any way, through a point and along a direction on the ground. */
+export function profileAlong(s: Site, through: readonly [number, number], way: readonly [number, number], reach = 130): { done: number[]; found: number[] } {
+  const done: number[] = [], found: number[] = [], mid = through[0] * way[0] + through[1] * way[1], foot = [through[0] - way[0] * mid, through[1] - way[1] * mid], spot = (u: number): [number, number] => [foot[0] + way[0] * u, foot[1] + way[1] * u], P = (u: number, y: number): V => { const [x, z] = spot(u); return [x, y, z] }
   for (let u = -reach; u < reach; u += 1) {
     const a = spot(u), b = spot(u + 1), out = s.outside(...a) && s.outside(...b)
     if (out) done.push(...P(u, s.height(...a)), ...P(u + 1, s.height(...b)))

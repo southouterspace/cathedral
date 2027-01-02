@@ -17,6 +17,8 @@ import { layoutOrgan, settle as fitOrgan } from '../organ/layout'
 import { flag } from '../flags'
 import { CHAPELS_DEFAULT, type ChapelsDesign } from '../chapels/design'
 import { ChapelsPanel } from '../chapels/ChapelsPanel'
+import { DRAWINGS_DEFAULT } from '../drawings/design'
+import { useDrawings } from '../drawings/use'
 import { lay } from '../model/plan'
 import { BLOCK, SEATING_DEFAULT } from '../seating/design'
 import { seat as seatPeople } from '../seating/layout'
@@ -101,6 +103,7 @@ export default function App() {
   // The same holds for the organ: until one is chosen, a Gothic block organ is fitted to the church. Null is a church without one.
   const [ownOrgan, setOrgan] = useState<OrganDesign | null | undefined>(saved.organ), [firstOrgan] = useState(ORGAN_DEFAULT), organ = useMemo(() => (ownOrgan === undefined ? fitOrgan(firstOrgan, design) : ownOrgan), [ownOrgan, firstOrgan, design])
   const lamplit = flag('lighting'), [lighting, setLighting] = useState(saved.lighting ?? LIGHTING_DEFAULT), [lights, setLights] = useState<Lights | null>(null), [rig, setRig] = useState<{ group: string; lamp: string | null; aim: boolean }>({ group: 'vault', lamp: null, aim: false }), [meter, setMeter] = useState(false)
+  const sheets = flag('drawings'), [drawings, setDrawings] = useState(saved.drawings ?? DRAWINGS_DEFAULT)
   const [mosaic, setMosaic] = useState(saved.mosaic ?? []), [surface, setSurface] = useState<string>()
   const [section, setSection] = useState<Section>(flag('church') ? 'plan' : 'bay')
   const [view, setView] = useState<View>('model')
@@ -129,7 +132,7 @@ export default function App() {
   const [tool, setTool] = useState<Kind | null>(null)
   const [saint, setSaint] = useState<string | null>(null)
   const host = useRef<HTMLDivElement>(null), viewer = useRef<Viewer | null>(null), file = useRef<HTMLInputElement>(null)
-  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan, heights: high ? heights : saved.heights, chapels: fitted ? chapels : saved.chapels, land: shaping ? (isLevel(land) ? undefined : land) : saved.land, masonry: jointed ? masonry : saved.masonry, seating: seats ? seating : saved.seating, sanctuary: altared ? sanctuary : saved.sanctuary, lighting: !lamplit ? saved.lighting : lighting === LIGHTING_DEFAULT ? undefined : lighting }), [chosen, mosaic, ownOrgan, high, heights, saved.heights, fitted, chapels, saved.chapels, shaping, land, saved.land, jointed, masonry, saved.masonry, seats, seating, saved.seating, altared, sanctuary, saved.sanctuary, lamplit, lighting, saved.lighting])
+  const extras = useMemo<Extras>(() => ({ belfry: chosen, mosaic: mosaic.length ? mosaic : undefined, organ: ownOrgan, heights: high ? heights : saved.heights, chapels: fitted ? chapels : saved.chapels, land: shaping ? (isLevel(land) ? undefined : land) : saved.land, masonry: jointed ? masonry : saved.masonry, seating: seats ? seating : saved.seating, sanctuary: altared ? sanctuary : saved.sanctuary, drawings: !sheets ? saved.drawings : drawings === DRAWINGS_DEFAULT ? undefined : drawings, lighting: !lamplit ? saved.lighting : lighting === LIGHTING_DEFAULT ? undefined : lighting }), [chosen, mosaic, ownOrgan, high, heights, saved.heights, fitted, chapels, saved.chapels, shaping, land, saved.land, jointed, masonry, saved.masonry, seats, seating, saved.seating, altared, sanctuary, saved.sanctuary, lamplit, lighting, saved.lighting, sheets, drawings, saved.drawings])
 
   const change = useCallback((p: Partial<BayDesign>) => {
     setDesign(d => ({ ...d, ...ownHeight(d, p), ...p })); setVerdict(null)
@@ -272,7 +275,7 @@ export default function App() {
   const fallen = !!verdict?.fell
   const rebuild = () => { viewer.current?.reset(); setVerdict(null) }
   const keep = () => { const n = versions.length + 1; setVersions(v => [...v, { id: crypto.randomUUID(), name: `Version ${n}`, at: Date.now(), design, ...extras }]); setNotice(`Saved as Version ${n}`) }
-  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setOrgan(x.organ); setHeights(x.heights ?? HEIGHTS_DEFAULT); setChapels(x.chapels ?? CHAPELS_DEFAULT); setMasonry(x.masonry ?? MASONRY_DEFAULT); setSeating(x.seating ?? SEATING_DEFAULT); setSanctuary(x.sanctuary ?? SANCTUARY_DEFAULT); forget(); setLighting(x.lighting ?? LIGHTING_DEFAULT); if (shaping) { dig({ ...LAND_DEFAULT, ...x.land }); setRevision(r => r + 1) } }
+  const take = (x: Extras) => { setBelfry(x.belfry); setMosaic(x.mosaic ?? []); setOrgan(x.organ); setHeights(x.heights ?? HEIGHTS_DEFAULT); setChapels(x.chapels ?? CHAPELS_DEFAULT); setMasonry(x.masonry ?? MASONRY_DEFAULT); setSeating(x.seating ?? SEATING_DEFAULT); setSanctuary(x.sanctuary ?? SANCTUARY_DEFAULT); setDrawings(x.drawings ?? DRAWINGS_DEFAULT); forget(); setLighting(x.lighting ?? LIGHTING_DEFAULT); if (shaping) { dig({ ...LAND_DEFAULT, ...x.land }); setRevision(r => r + 1) } }
   const open = async (f?: File) => {
     if (!f) return
     const got = f.size < 1e6 ? fromFile(await f.text()) : null
@@ -284,6 +287,8 @@ export default function App() {
   const compass = draws && <div className="compass" role="group" aria-label="Draw your own figure">{KINDS.map(k => <IconButton key={k.id} icon={k.id} label={`Draw a ${k.name.toLowerCase()}`} aria-pressed={tool === k.id} onClick={() => setTool(t => (t === k.id ? null : k.id))} />)}
     {drawn.length > 0 && <><Button onClick={() => redraw(drawn.slice(0, -1))}>Undo</Button><Button onClick={() => redraw([])}>Clear</Button></>}
     {!quiet && (tool ? <p className="fact">{DRAWING}</p> : drawn.length > 0 && <p className="fact">{HOLDING}</p>)}{quiet && <Hint about="drawing your own figure">{DRAWING} {HOLDING}</Hint>}</div>
+  const floorplan = useMemo(() => lay(built), [built])
+  const { bar, card, marks } = useDrawings({ viewer: ready === 'yes' ? viewer.current : null, on: sheets && scope === 'church', view, l: floorplan, design: built, value: drawings, onChange: setDrawings, onView: setView, north: turn ?? 90, tools: quiet && compass })
   const showing = <>
     <SwitchRow label="Governing geometry" checked={overlays.geometry} onChange={geometry => setOverlays(o => ({ ...o, geometry }))} />{!quiet && compass}
     <SwitchRow label="Lines of thrust" checked={overlays.forces} onChange={forces => setOverlays(o => ({ ...o, forces }))} />
@@ -299,7 +304,7 @@ export default function App() {
 
   return (
     <div className="app" data-view={view} data-locked={locked}>
-      <div className="stage" ref={host} />
+      <div className="stage" ref={host} />{marks}
       {ready === 'nogpu' && <div className="hush"><p>This needs a browser with WebGPU. On a Mac, use a current Chrome, Edge or Safari.</p></div>}
 
       <header className="bar">
@@ -313,7 +318,7 @@ export default function App() {
       </header>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} />
 
-      {(sides || (quiet && compass)) && <div className="faces">{sides}{quiet && compass}</div>}
+      {bar ?? ((sides || (quiet && compass)) && <div className="faces">{sides}{quiet && compass}</div>)}
 
       <aside className="panel left">
         {!quiet && <>{scopes}<div><span className="k-label">Start from</span>{starts}</div></>}
@@ -327,6 +332,7 @@ export default function App() {
       </aside>
 
       <aside className="panel right" onPointerOver={point} onPointerLeave={unpoint} onFocus={point} onBlur={unpoint}>
+        {card}
         {section === 'lighting' ? <Suspense><LightingPanel value={lighting} lights={lights} viewer={viewer.current} time={sky} group={rig.group} lamp={rig.lamp} aiming={rig.aim} meter={meter} onGroup={group => setRig({ group, lamp: null, aim: false })} onLamp={lamp => setRig(r => ({ ...r, lamp, aim: false }))} onAiming={aim => setRig(r => ({ ...r, aim }))} onMeter={setMeter} onHour={hour => setTime(t => ({ ...t, hour }))} onModel={() => { if (view !== 'model') setView('model') }} onChange={setLighting} /></Suspense> : section === 'land' ? <LandPanel value={land} design={built} hold={hold} using={digging} brushes={brushes} onChange={dig} onHold={setHold} onUse={on => { setUsing(on); if (on && view !== 'model') setView('model') }} undo={ground.undo} redo={ground.redo} revision={ground.revision + revision} onSoil={() => setSection('ground')} /> : section === 'masonry' ? <MasonryPanel value={masonry} design={design} worst={analysis.worst} onChange={m => { setMasonry(m); setVerdict(null) }} /> : section === 'heights' ? <HeightsPanel value={heights} design={built} onChange={setHeights} onWalk={() => setView('walk')} /> : section === 'chapels' ? <ChapelsPanel value={chapels} design={design} checks={scope === 'church' ? analysis.checks.filter(c => CHECK_SECTION[c.part] === 'chapels') : []} onChange={f => { setChapels(f); setVerdict(null) }} onSaints={() => setSection('saints')} onCrypt={() => { setScope('church'); setView('walk'); requestAnimationFrame(() => viewer.current?.descend()) }} /> : section === 'seating' && people ? <SeatingPanel value={seating} church={built} seats={people} at={bench} onChange={setSeating} onChurch={change} onSit={(x, z, sitting) => { setView('walk'); requestAnimationFrame(() => viewer.current?.sitAt(x, z, sitting)) }} /> : section === 'sanctuary' && altared ? <SanctuaryPanel value={sanctuary} church={built} onChange={setSanctuary} onChurch={change} onStand={(x, z, kneeling) => { setView('walk'); requestAnimationFrame(() => viewer.current?.sitAt(x, z, kneeling)) }} onSee={() => { setView('walk'); requestAnimationFrame(() => viewer.current?.sitAt(0, 2, false)) }} /> : section === 'belfry' ? <BelfryPanel value={whole} towersFor={towersFor} judge={steadies} onChange={reshapeTowers} onPreview={tryTowers} onSee={where => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekBelfry(where)) }} onRing={on => viewer.current?.swing(on)} sound={bellsound} /> : section === 'organ' ? <Suspense fallback={<Panel title="Organ"><p className="fact">Fetching the organ.</p></Panel>}><OrganPanel value={organ} church={design} souls={people?.people} onChange={setOrgan} sound={organsound} space={() => viewer.current?.space() ?? null} onSee={() => { if (view !== 'model') setView('model'); requestAnimationFrame(() => viewer.current?.seekOrgan()) }} /></Suspense> : section === 'mosaic' && viewer.current ? <Suspense fallback={<Panel title="Mosaic"><p className="fact">Fetching the mosaics.</p></Panel>}><MosaicSide viewer={viewer.current} value={mosaic} onChange={setMosaic} at={surface} /></Suspense> : <Panel key={section} title={def.name} about={def.note} meaning={hasMeaning(def) && <Meanings key={`${section}${one ? one.place : ''}`} def={def} design={shaped} onChange={one ? reshape : replace} />}>
         {scope === 'church' && concerns(part, section) && <Alone own={part} alone={!!one} onAlone={setSingle} design={design} onOwn={own => replace({ own })} />}
         {section === 'rose' && flag('tracery') && <TraceryPanel design={design} onChange={replace} />}
