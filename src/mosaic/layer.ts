@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { bake, type Hand } from './bake'
 import type { Job, Made } from './compose'
 import { designById, DESIGNS, START, type Placement } from './library'
-import { Room, slabDress, slabMaterial, tesseraDress, tesseraMaterial, wear, type Dress, type Look, type Wear } from './material'
+import { Room, slabDress, slabMaterial, tesseraDress, tesseraMaterial, wear, type Dress, type Wear } from './material'
 import { addSkin, unroll, type Flesh, type Skin, type Surface } from './skin'
 import type { Answer, Ask } from './worker'
 
