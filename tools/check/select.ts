@@ -8,7 +8,7 @@ export interface Choice { tests: string[]; why: string }
 export const TEST = /(\.|_)(test|spec)\.[cm]?[jt]sx?$/
 const CODE = /^(src|tools)\/.*\.tsx?$/, WORDS = /^(README\.md|\.claude\/.*\.md)$/
 /** Changes to the way tests are run reach every test. So does a change to any file that is not code, because tests read those from the disk. */
-const ROOTS = /^tools\/ci\//
+const ROOTS = /^tools\/check\//
 const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\n]*\n)*`
 /** Every name of a file that an import, an export, a worker or the like loads. A `.` or `..` is a folder's index. */
 const LOADED = new RegExp(String.raw`(?:\bfrom|\bimport|\bimport${GAP}\(|\brequire${GAP}\(|\bimportActual${GAP}\(|\bmock${GAP}\(|\bresolve${GAP}\(|\bnew URL${GAP}\()${GAP}['"\x60](\.{1,2}(?:/[^'"\x60?]*)?)['"\x60?]`, 'g')

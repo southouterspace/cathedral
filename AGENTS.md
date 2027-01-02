@@ -1,14 +1,15 @@
 # Working on this repository
 
 Bun 1.5 does everything: `bun install`, `bun run check` (types), `bun run lint`, `bun run test`, `bun run build`.
-Look at one file with `bun test <file>`, and run what CI runs with `bun tools/ci/checks.ts` and `bun tools/ci/test.ts`.
+Look at one file with `bun test <file>`, and run types, lint and build together with `bun tools/check/checks.ts`.
+
+Work lands straight on main, behind a flag, and every push to main goes live through Cloudflare. No checks run on GitHub, so run `bun run test` before you push. The push hook runs only the quick tests your change can reach.
 
 ## Checks tell the truth
 
-- Every pull request runs every test. Never skip one, retry one, or give one more time. If it fails now and then, it has a bug: `bun test --rerun-each=20 --randomize <file>` shows it.
-- CI refuses a part that uses more processor than its budget in `tools/ci/test.ts`. Make the slow thing faster. Never raise the budget.
+- Never skip a test, retry one, or give one more time. If it fails now and then, it has a bug: `bun test --rerun-each=20 --randomize <file>` shows it.
 - A test file that takes over 10 seconds holds up everyone. Split it.
-- After the suite changes much, learn the times again from a run on main: see `tools/ci/timings.ts`.
+- After the suite changes much, learn the times again with `bun tools/check/test.ts --learn`. The push hook uses them to pick quick tests.
 
 ## Tests worth having
 
