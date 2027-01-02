@@ -1,0 +1,10 @@
+/* The sheet's own marks lie over the drawing and under the panels; only what can be dragged takes the pointer. */
+.marks { position: fixed; inset: 0; pointer-events: none; }
+.faces.drawings { display: flex; align-items: center; gap: 4px; padding-right: 4px; } .faces.drawings .compass { flex-wrap: nowrap; }
+[data-ui='quiet'] .faces.drawings { padding: 0; }
+.drawing-card { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.drawing-card .beside { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; } .drawing-card .beside > div { display: grid; gap: 12px; min-width: 0; }
+.drawing-card .key { display: block; overflow: visible; border-radius: 6px; background: rgb(0 0 0 / .22); }
+.drawing-card .beside [data-slot='segmented-control-item'] { flex: 1; padding-inline: 4px; text-align: center; }
+.drawing-card .beside .k-facts div { display: grid; gap: 0; } .drawing-card .beside .k-facts dd { text-align: left; }
+.drawing-card .exact { margin: 0; padding: 0; border: 0; } .drawing-card .beside .exact [data-slot='number-input'] { grid-template-columns: 1fr auto; margin: 0; } .drawing-card .beside .exact label { grid-column: 1 / -1; }

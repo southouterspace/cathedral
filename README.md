@@ -26,6 +26,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
 | `sanctuary` | The altar and everything round it: steps, curtains or canopy, altarpiece, cross and candles, where the Sacrament is kept, relics, ambo, rail, floor, an altar for the people, and a guide for someone who is no liturgist (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
+| `drawings` | Plans, sections and elevations cut wherever you like: as many section lines as you need, each moved, turned and named by hand, plans at any height, all four sides, with the cut stone filled in, heights and a scale bar, and a picture to save (brings `church` and `bay`) |
 | `lighting` | Electric light within and without: uplights for the vaults, lanterns, altar and outside lights, in groups and scenes, with measured levels, glare and light lost to the sky (brings `church` and `bay`) |
 | `organ` | Organs to design, see in the church and hear (brings `church` and `bay`) |
 
@@ -37,6 +38,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/structure`: limit analysis of masonry. It searches for a line of thrust that stays inside the stone, in calm and in a storm. A margin of 1 is the edge of collapse.
 - `src/build`: turns a design into stone. Everything is generated except the scanned sculptures listed in `src/model/masters.ts`.
 - `src/view`: the live view (three.js on WebGPU), the inked drawings, the collapse, and the path-traced still.
+- `src/drawings`: plans, sections and elevations. `design.ts` is what is saved: cuts are counted in bays and storeys, so they keep their place when the church grows. `slice.ts` finds the cut stone in a worker, `ink.ts` draws the sheet, and `Marks.tsx` writes on it.
 - `src/mosaic`: mosaics for walls, vaults, apses and floors. A cartoon is laid stone by stone in a worker, and the shader draws and tilts each stone. The library gives every design a source and the work it follows.
 - `src/organ`: organs. A design of stops, pipe scales, wind and case is checked against the church, carved and set in it, and played by an audio worklet from recorded pipes. `src/sound/credits.ts` names the recordings. `src/organ/guide` leads a newcomer from the first idea to a finished organ, on the shared layout in `src/guide`. `src/organ/office` is the drawing office for an organ designer: specification, scale curves, mixture breaks, tuning by bearings, pallets and key weight, chests in section and plan, balance in the room, and papers to take away (pipe list, drawings, dossier, Scala).
 - `src/lighting`: electric light. `place.ts` stands every fitting in the church, `trace.ts` follows its light in a worker, `figures.ts` judges it, and `light.ts` puts it on the stones of the live view. Each group is traced once at full, so dimmers and scenes change at once. Sources, estimates and limits are in `sources.md`.

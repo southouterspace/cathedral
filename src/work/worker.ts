@@ -20,6 +20,7 @@ import { reach } from '../structure/reach'
 import { senses, trials } from '../structure/trials'
 import { repair } from '../structure/repair'
 import { shatterPacked } from '../build/shatter'
+import { slice, type Solid } from '../drawings/slice'
 import type { MasonryDesign } from '../masonry/design'
 import { grained } from '../masonry/grained'
 import { quarry } from '../masonry/quarries'
@@ -31,6 +32,9 @@ import { near } from '../lighting/reach'
 import { lit, type Air } from '../lighting/trace'
 import type { TraceryPlan } from '../build/shapes'
 import type { SurfaceId } from '../build/stone'
+
+/** The stone that is being cut for drawings, kept here between one cut and the next. */
+let laid: Solid[] = []
 
 /** Everything slow that needs no screen: carving, statics, painting and breaking. */
 export const jobs = {
@@ -52,6 +56,8 @@ export const jobs = {
   trials: (d: BayDesign, belfry: BelfryDesign | null) => { const x = withStage(d, belfry); return [{ trials: trials(x), senses: senses(x) }, []] as const },
   reach: (d: BayDesign, scope: Scope, belfry: BelfryDesign | null) => { const judge = scope === 'church' ? (x: BayDesign) => judgeChurch(x, belfry) : analyse; return [{ now: reach(d, judge), stone: reach({ ...d, ...SOLID }, judge) }, []] as const },
   wires: (stone: Record<string, Packed>) => { const w = Object.fromEntries(Object.entries(stone).map(([k, p]) => [k, edges(p)])); return [w, Object.values(w).flatMap(e => [e.pos.buffer, e.kind.buffer] as ArrayBuffer[])] as const },
+  lay: (stone: Solid[]) => { laid = stone; return [null, []] as const },
+  slice: (n: [number, number, number], w: number) => { const f = slice(laid, n, w); return [f, [f.pos.buffer, f.idx.buffer] as ArrayBuffer[]] as const },
   window: (plan: TraceryPlan, kind: BayDesign['glass'], seed: number, pictures: string[]) => { const b = paintWindow(plan, kind, seed, pictures); return [b, [b.buffer as ArrayBuffer]] as const },
   grained: (s: Surface, tile: number, id: string, polished: boolean) => { const c = grained(s, tile, quarry(id)!, polished); return [c, [c.buffer] as ArrayBuffer[]] as const },
   surface: (id: SurfaceId, m?: MasonryDesign) => { const s = paintSurface(id, m); return [s, [s.colour.buffer, s.normal.buffer] as ArrayBuffer[]] as const },
