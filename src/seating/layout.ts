@@ -1,6 +1,6 @@
 import { ends } from '../build/front'
 import { greatSpots } from '../build/great'
-import { labyrinthAt } from '../build/surfaces'
+import { labyrinthAt } from '../labyrinth/place'
 import { opensAt } from '../chapels/beside'
 import type { BayDesign } from '../model/params'
 import { piers, type Plan } from '../model/plan'
@@ -82,12 +82,14 @@ function bands(s: SeatingDesign, l: Plan, d: BayDesign): Band[] {
 /** Sets every place out on the floor and counts them. */
 export function seat(s: SeatingDesign, d: BayDesign, l: Plan): Seats {
   const r = place(s, d, l), lab = labyrinthAt(d, l)
-  if (lab.r && s.maze === 'clear' && r.blocks.some(b => b.id.startsWith('nave') && b.rows.length)) r.maze = Math.max(0, place({ ...s, maze: 'covered' }, d, l).seats - r.seats)
+  if (lab.r && s.maze === 'clear' && r.blocks.some(b => b.id.startsWith(lab.maze.place === 'nave' ? 'nave' : 'cross') && b.rows.length)) r.maze = Math.max(0, place({ ...s, maze: 'covered' }, d, l).seats - r.seats)
   return r
 }
 function place(s: SeatingDesign, d: BayDesign, l: Plan): Seats {
   const g = l.g, sees = sightOf(d, l), zA = altarOf(l, d), lab = labyrinthAt(d, l), spots = greatSpots(d, l), wells: Square[] = (l.crypt?.wells ?? []).map(w => ({ x0: w.x0 - 0.9, x1: w.x1 + 0.9, z0: w.z0 - 0.9, z1: w.z1 + 0.9 }))
-  const rounds: Round[] = [...piers(d, l).map(([x, z, r]): Round => [x, z, r + 0.4]), ...spots.map((p): Round => [p.x, p.z, p.form === 'altar' ? 2.4 : 1.5]), ...(lab.r && s.maze === 'clear' ? [[0, lab.z, lab.r + 0.6] as Round] : []), ...(l.nave > 3 ? [[g.a * 0.52, l.west - g.L * 0.62, 2.2] as Round] : [])]
+  // The labyrinth is kept clear out to its corners.
+  const kept = lab.r > 0 && s.maze === 'clear', reach = lab.r + 0.6; if (kept && lab.maze.outline === 'square') wells.push({ x0: -reach, x1: reach, z0: lab.z - reach, z1: lab.z + reach })
+  const rounds: Round[] = [...piers(d, l).map(([x, z, r]): Round => [x, z, r + 0.4]), ...spots.map((p): Round => [p.x, p.z, p.form === 'altar' ? 2.4 : 1.5]), ...(kept && lab.maze.outline !== 'square' ? [[0, lab.z, lab.r * (lab.maze.outline === 'octagon' ? 1.0824 : 1) + 0.6] as Round] : []), ...(l.nave > 3 ? [[g.a * 0.52, l.west - g.L * 0.62, 2.2] as Round] : [])]
   const seatAt = (x: number, z: number): Seat => ({ x, z, sees: sees(x, z), far: Math.hypot(x, z - zA) }), blocks: Block[] = []
   for (const b of bands(s, l, d)) {
     const stops = [b.v[0], ...b.cuts.flatMap(c => [c - ACROSS / 2, c + ACROSS / 2]), b.v[1]], k = Math.sign(b.u[1]), wide = Math.abs(b.u[1] - b.u[0])

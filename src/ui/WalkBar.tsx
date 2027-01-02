@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flag } from '../flags'
 import type { OrganDesign } from '../organ/design'
 import type { OrganPlayer } from '../organ/player'
 import type { Music, Playing, Ring, Sound } from '../sound'
@@ -53,18 +54,18 @@ export function WalkBar({ viewer, time, onTime, light, locked, ring, organ }: { 
   }
   const play = async (m: Music, want: boolean) => { setOn(o => ({ ...o, [m]: want })); try { (await wake()).play(m, want, 0.8) } catch (e) { console.error(e); setFailed(true); setOn(o => ({ ...o, [m]: false })) } }
   const lead = (how: Led) => { viewer.lead(how); if (how === 'climb') return; void (how === 'way' ? play('bells', true).then(() => play('organ', true)) : Promise.resolve()).then(() => play('chant', true)) }
-  const r = read?.r, high = viewer.heights()
+  const r = read?.r, high = viewer.heights(), maze = flag('labyrinth') && viewer.labyrinth()
   return <>
     {r && <figure className={r.scene ? 'caption scene' : 'caption'} key={r.title}>
       {r.scene && <Medallion id={r.scene} />}
-      <div>{r.over && <small>{r.over}</small>}<figcaption>{r.title}</figcaption><p>{r.text}</p>{r.quote && <q>{r.quote}</q>}<cite>{r.silent ? 'Searched: ' : ''}{r.source}</cite>
+      <div>{r.over && <small>{r.over}</small>}<figcaption>{r.title}</figcaption>{r.text && <p>{r.text}</p>}{r.quote && <q>{r.quote}</q>}<cite>{r.silent ? 'Searched: ' : ''}{r.source}</cite>
         {r.then && <div className="then"><p>{r.then.text}</p>{r.then.quote && <q>{r.then.quote}</q>}<cite>{r.then.source}</cite></div>}
         {r.scholar && <div className="then"><p>{r.scholar.text}</p><cite><a href={r.scholar.link} target="_blank" rel="noreferrer">{r.scholar.source}</a></cite></div>}
         {(read?.more ?? 0) > 1 && <small>Press E for the next scene in this window</small>}</div>
     </figure>}
     <div className="walkbar" data-quiet={locked || !!led}>
       {led ? <><IconButton icon="left" label="Previous stop" onClick={() => viewer.skip(-1)} /><Button variant="primary" onClick={() => viewer.lead(null)}>Walk by myself</Button><IconButton icon="right" label="Next stop" onClick={() => viewer.skip(1)} /></>
-        : <><Button variant="primary" onClick={() => lead('way')}>Lead me in</Button><Button onClick={() => lead('tale')}>Tell me the story</Button>{high && <Button onClick={() => lead('climb')}>Take me up</Button>}</>}
+        : <><Button variant="primary" onClick={() => lead('way')}>Lead me in</Button><Button onClick={() => lead('tale')}>Tell me the story</Button>{high && <Button onClick={() => lead('climb')}>Take me up</Button>}{maze && <Button onClick={() => lead('maze')}>Walk the labyrinth</Button>}</>}
       {high && !led && <Pick label="Go to a place above" placeholder="Go to" value={null} options={high.stops.map((id, i) => ({ value: String(i), label: STOP_NAMES[id] }))} onChange={i => viewer.climbTo(Number(i))} />}
       <div className="music" role="group" aria-label="Sound">{MUSIC.map(m => <Button key={m.id} aria-pressed={on[m.id]} onClick={() => void play(m.id, !on[m.id])}>{m.name}</Button>)}
         {on.bells && <Pick label="What the bells ring for" value={why} options={WHY} onChange={setWhy} />}</div>

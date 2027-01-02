@@ -30,6 +30,7 @@ bun tools/craft.ts church.json look '{"tool":"glass"}'                # every wi
 bun tools/craft.ts church.json look '{"tool":"glass","find":"baptism"}'  # subjects and places by word, with text and source
 bun tools/craft.ts church.json act '[{"tool":"tracery","action":"place","at":"west rose","what":"xi","with":{"repeats":8,"variation":3}}]'   # the stone of a rose. "look" at "tracery" lists the designs, and "see" shows one from inside
 bun tools/craft.ts church.json look '{"tool":"tracery","on":"west rose"}'   # what is drawn there: lines, named places, crossings, pieces, openings, and what hangs loose
+bun tools/craft.ts church.json act '[{"tool":"labyrinth","action":"set","values":{"rings":9,"arms":4,"outline":"octagon"}}]'   # the labyrinth in the floor. "like" takes up a real one
 bun tools/craft.ts church.json trace 'west rose' rose.png             # the same as a picture: the carved stone, and beside it every line and crossing by name
 bun tools/craft.ts church.json teaches                                # what the church already says: pairs told, half told and untold, saints, mosaics, numbers
 bun tools/craft.ts church.json walk                                   # the church as met on foot, west door to altar: what is on either hand, and whether a stranger would learn the story

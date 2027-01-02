@@ -3,7 +3,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'sanctuary' | 'lighting' | 'waves' | 'dome'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'sanctuary' | 'lighting' | 'waves' | 'labyrinth' | 'dome'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number]; /** Later than High Gothic at any size but 0. */ later?: true }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean; /** No builder's custom sets its range. */ free?: boolean }
@@ -174,6 +174,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'labyrinth', label: 'Labyrinth', kind: 'choice', options: yes }, { key: 'crosses', label: 'Consecration crosses', kind: 'choice', options: yes },
     ],
   },
+  { id: 'labyrinth', group: 'The carver', church: true, name: 'Labyrinth', note: 'One way in the floor of the nave, turning back again and again until it comes to the middle.', controls: [] },
   { id: 'land', group: 'The place', church: true, name: 'Shape of the land', note: 'How the ground lies, and the tools that shape it.', controls: [] },
   {
     id: 'ground', group: 'The place', name: 'Ground and wind', note: 'What it stands on and what blows against it.', controls: [
@@ -191,7 +192,7 @@ const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] 
   bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
   window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
   plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] }, belfry: { parts: ['tower'], keys: [] },
-  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, dome: { parts: ['dome'], keys: ['dome'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, chapels: { parts: ['chapel', 'crypt'], keys: [] }, seating: { parts: ['seat'], keys: [] }, sanctuary: { parts: ['altar'], keys: [] }, furnish: { parts: ['fitting'], keys: [] }, saints: { parts: [], keys: [] },
+  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, dome: { parts: ['dome'], keys: ['dome'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, chapels: { parts: ['chapel', 'crypt'], keys: [] }, seating: { parts: ['seat'], keys: [] }, sanctuary: { parts: ['altar'], keys: [] }, furnish: { parts: ['fitting'], keys: [] }, labyrinth: { parts: ['fitting'], keys: [] }, saints: { parts: [], keys: [] },
 }
 /** What a name in the parts list stands for in the building. */
 export const showsSection = (id: Section) => SHOWS[id] ?? null
@@ -199,7 +200,7 @@ export const showsSection = (id: Section) => SHOWS[id] ?? null
 const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
   portalDepth: ['portal'], portalOrders: ['portal'], portalGable: ['portal'], kings: ['figure'], roseSize: ['rose'], rosePetals: ['rose'], roseRings: ['rose'], roseWest: ['rose'], roseArms: ['rose'], towerHeight: ['tower'], towerWall: ['tower'], belfryLights: ['tower'], spireHeight: ['spire'], crossingPier: ['crossing'], chapelDepth: ['chapel'],
   statueStone: ['figure'], statueInside: ['figure'], statueAge: ['figure'],
-  choirScreen: ['fitting'], altarSteps: ['fitting', 'altar'], altarCandles: ['fitting', 'altar'], stalls: ['fitting'], labyrinth: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
+  choirScreen: ['fitting'], altarSteps: ['fitting', 'altar'], altarCandles: ['fitting', 'altar'], stalls: ['fitting'], labyrinth: ['fitting'], maze: ['fitting'], crosses: ['fitting'], corona: ['fitting'], floorPattern: ['fitting', 'floor'],
 }
 const INSIDE: Partial<Record<keyof BayDesign, Part[]>> = { pierCore: ['pier', 'wall', 'crossing'], vaultCore: ['vault'], flyerCore: ['flyer'], buttressCore: ['buttress'], towerCore: ['tower', 'spire'], waveCore: ['aisle'], roofFrame: ['roof'], foundation: ['floor'], facing: ['pier', 'wall', 'buttress'], rebar: ['pier', 'wall', 'buttress'], squeeze: ['pier', 'wall', 'buttress'], hiddenSteel: ['pier', 'wall', 'vault', 'buttress', 'tower'], roofGuard: ['roof'], moveJoints: ['pier', 'wall'], quake: ['floor'], fireFor: ['roof'], lasts: ['pier', 'wall', 'vault', 'buttress'] }
 /** What a control changes. A material lights up everything built of it. */
@@ -225,5 +226,5 @@ const domed = (c: Control, d: BayDesign) => !c.key.startsWith('dome') || c.key =
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
-  return { ...s, controls: s.controls.map(c => further(c, d)).map(c => (c.key === 'domeChain' && c.kind === 'choice' && !flag('modern') && d.domeChain !== 'steel' ? { ...c, options: c.options.filter(o => o.value !== 'steel') } : c.key === 'flecheHeight' && c.kind === 'length' && d.dome === 'yes' ? { ...c, label: 'Flèche height, when no dome' } : c)).filter(c => domed(c, d) && (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'rosePetals' && c.key !== 'roseRings') || !d.roseWest || !d.roseArms) && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
+  return { ...s, controls: s.controls.map(c => further(c, d)).map(c => (c.key === 'domeChain' && c.kind === 'choice' && !flag('modern') && d.domeChain !== 'steel' ? { ...c, options: c.options.filter(o => o.value !== 'steel') } : c.key === 'flecheHeight' && c.kind === 'length' && d.dome === 'yes' ? { ...c, label: 'Flèche height, when no dome' } : c)).filter(c => domed(c, d) && (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'labyrinth' || !flag('labyrinth')) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'rosePetals' && c.key !== 'roseRings') || !d.roseWest || !d.roseArms) && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

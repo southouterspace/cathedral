@@ -8,7 +8,7 @@ export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
   | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt' | 'seat' | 'altar' | 'dome'
 /** `cut` is a run of voussoirs and `whole` a single stone; both are used only where the masonry is set out. */
-export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'carved' | 'cut' | 'whole' | 'web' | 'lead' | 'tile' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure' | 'rush' | 'red' | 'green' | 'violet'
+export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'carved' | 'cut' | 'whole' | 'web' | 'lead' | 'tile' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'white' | 'black' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure' | 'rush' | 'red' | 'green' | 'violet'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
 

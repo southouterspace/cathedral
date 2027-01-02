@@ -27,6 +27,7 @@ import type { Finding } from './judge'
 import { createMeasures, speaks, type Measure } from './measures'
 import { teaches } from './teach'
 import { begin, built, towersOf, type Work } from './work'
+import { labyrinth } from './labyrinth'
 import { tracery } from './tracery'
 import { createWorkshop, defineTool, type Line } from './workshop'
 
@@ -158,4 +159,4 @@ export const sanctuary = defineTool<Work, SanctuaryDesign>({
 
 export { begin, built, towersOf, type Work }
 /** Every tool on one church, what the whole already teaches, and how it is met on foot. */
-export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, tracery, story, seating, sanctuary], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }
+export const openChurch = (start: Work = begin()) => { const shop = createWorkshop<Work>({ tools: [church, belfry, chapels, glass, saints, mosaic, tracery, story, seating, sanctuary, labyrinth], start }); return { ...shop, teaches: () => teaches(shop.now()), walk: (at?: string) => walk(shop.now(), at) } }

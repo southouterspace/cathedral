@@ -254,6 +254,8 @@ export interface BayDesign {
   altarCandles: number
   stalls: 'yes' | 'no'
   labyrinth: 'yes' | 'no'
+  /** How the labyrinth is drawn, as src/labyrinth/design.ts writes it. Empty is that of Chartres. */
+  maze: string
   corona: number
   floorPattern: 'plain' | 'chequer' | 'cosmati'
 }
@@ -278,7 +280,7 @@ export const DEFAULT: BayDesign = {
   domeRise: 1.48, domeInside: 'ribs', domeRibs: 8, domeRibDepth: 1, domeShell: 2, domeShells: 'two', domeOuterRise: 1.6, domeSwell: 0, domeCover: 'lead', domeOuterRibs: 8, domeEye: 6, domeLantern: 20, domePinnacles: 20, domeChain: 'iron',
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', pictures: '', own: '', great: 'yes', crosses: 'yes', drawn: '',
-  choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',
+  choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', maze: '', corona: 12, floorPattern: 'chequer',
 }
 
 /** The whole church carried from within, its flyers left as ornament. */
