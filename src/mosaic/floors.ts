@@ -15,7 +15,7 @@ const TONE: Record<Stone, [number, number, number]> = { white: [222, 214, 198], 
  */
 export function cutFloor(id: FloorId, scale: number, px = 2048): Slabs {
   const width = { quincunx: 3.4, roundels: 2, hexagons: 1.2 }[id] * scale, u = { quincunx: 3.4, roundels: 2, hexagons: 1.2 }[id]
-  if (id === 'hexagons') px = 1024
+  if (id === 'hexagons') px = Math.min(px, 1024)
   const make = () => { const g = new OffscreenCanvas(px, px).getContext('2d', { willReadFrequently: true })!; g.scale(px / u, px / u); return g }
   // c: which stone. n: how each piece leans, and how light it is.
   const c = make(), n = make(), rnd = seeded(41), joint = 0.0028

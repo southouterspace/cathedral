@@ -18,11 +18,12 @@ export class Tiles {
   private changed: () => void
   constructor(changed: () => void, failed: (e: Error) => void) {
     this.changed = changed; this.rim.visible = false; this.rim.frustumCulled = false; this.rim.renderOrder = 9
-    this.layer.onReady = () => { this.stale = true; changed() }; this.layer.onError = failed
+    // The picture of the room leaves the mosaics out, so a new one needs no new picture once there is one.
+    this.layer.onReady = () => { if (!this.layer.room.ready.value) this.stale = true; changed() }; this.layer.onError = failed
   }
   get group() { return this.layer.group }
 
-  build(s: Shape, d: BayDesign) { this.solid?.mesh.geometry.dispose(); this.solid = undefined; this.all = surfaces(d, s); this.layer.set(this.all, this.value) }
+  build(s: Shape, d: BayDesign) { this.solid?.mesh.geometry.dispose(); this.solid = undefined; this.stale = true; this.all = surfaces(d, s); this.layer.set(this.all, this.value) }
   set(value: Placement[]) { this.value = value; this.layer.set(this.all, value) }
   /** One surface by its name, or all that share a name. */
   named(id: string) { const one = this.all.filter(s => s.id === id); return one.length ? one : this.all.filter(s => s.group === id) }

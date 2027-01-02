@@ -1,6 +1,6 @@
 import { border, Brush, cross, frame, garden, INK, poly, scrolls, stars, type P2 } from './draw'
 import { cutFloor, type Slabs } from './floors'
-import { lay, type Cartoon, type Laid } from './lay'
+import { sketch, steps, type Cartoon, type Laid } from './lay'
 import { scene } from './scenes'
 import type { Art, GroundId, Placement } from './library'
 
@@ -26,10 +26,17 @@ export function rounds(outline: P2[], edge: number): { x: number; y: number; r: 
   for (let n = 0; n < 6; n++) { step /= 2; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = best.x + i * step, y = best.y + j * step, r = room(x, y); if (r > best.r && x < mid.x) best = { x, y, r } } }
   const r = best.r - edge * 1.1; return r > 0.15 ? [{ ...best, r }, { x: x0 + x1 - best.x, y: best.y, r }] : []
 }
+/** Scenes drawn small, kept for the quick state: the same one is often wanted again at once, for a slider or for the next vault. */
+const small = new Map<string, Brush>()
+function stamp(id: string) {
+  let b = small.get(id); if (b) { small.delete(id); small.set(id, b); return b }
+  b = new Brush(2, 2, 90); scene(b, id, 1, 1, 1); small.set(id, b); if (small.size > 16) small.delete(small.keys().next().value!)
+  return b
+}
 /** The picture before any stone is laid. */
-export async function cartoon(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Cartoon> {
+export async function cartoon(job: Job, picture: (file: string) => Promise<ImageBitmap>, quick = false): Promise<Cartoon> {
   const { w, h, choice: c, art: d } = job
-  const size = stoneSize(w, h, c.tessera), b = new Brush(w, h, Math.min(2.6 / size, 2600 / Math.max(w, h)))
+  const size = stoneSize(w, h, c.tessera), b = new Brush(w, h, quick ? Math.min(1.5 / size, (d.file ? 480 : 320) / Math.max(w, h)) : Math.min(2.6 / size, 2600 / Math.max(w, h)))
   const edge = c.border === 'none' ? 0 : c.borderWidth, xs = job.outline.map(p => p[0]), ys = job.outline.map(p => p[1])
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2 + c.x, cy = (y0 + y1) / 2 - c.y
   if (d.pattern === 'stars') stars(b, c.scale)
@@ -38,7 +45,7 @@ export async function cartoon(job: Job, picture: (file: string) => Promise<Image
   else b.all(GROUNDS[c.ground])
   if (d.pattern === 'cross') cross(b, c.scale * Math.min(1, (Math.min(x1 - x0, y1 - y0) - edge * 2.2) / 3), cx, cy)
   // On a wall over an arch there are two rounds. One that is given no scene has the jewelled cross.
-  if (d.scene) rounds(job.outline, edge).forEach(({ x, y, r }, i) => { const id = i ? c.beside?.replace(/^scene:/, '') : d.scene; if (id) scene(b, id, x + c.x, y - c.y, r * c.scale); else cross(b, (r * c.scale) / 1.5, x + c.x, y - c.y) })
+  if (d.scene) rounds(job.outline, edge).forEach(({ x, y, r }, i) => { const id = i ? c.beside?.replace(/^scene:/, '') : d.scene; if (id && quick) b.stamp(stamp(id), x + c.x, y - c.y, r * c.scale); else if (id) scene(b, id, x + c.x, y - c.y, r * c.scale); else cross(b, (r * c.scale) / 1.5, x + c.x, y - c.y) })
   if (d.file) {
     const im = await picture(d.file), ratio = im.width / (im.height / 2)
     // It fills the room inside the border at a scale of 1, however large the wall.
@@ -51,8 +58,12 @@ export async function cartoon(job: Job, picture: (file: string) => Promise<Image
   const inside = poly(job.outline); for (const hole of job.holes) poly(hole, inside)
   return b.done(inside)
 }
-export async function make(job: Job, picture: (file: string) => Promise<ImageBitmap>): Promise<Made> {
+/** Lays the whole surface. `quick`, above 0, gives a first state to look at, in far less time, until the true one is done; it is the share of the stones it may have, 1 or less. The true one stops between its steps for as long as `pause` asks. */
+export async function make(job: Job, picture: (file: string) => Promise<ImageBitmap>, quick = 0, pause?: () => Promise<void> | undefined): Promise<Made> {
   const { w, h, choice: c, art: d } = job
-  if (d.floor) return { kind: 'slabs', slabs: cutFloor(d.floor, c.scale) }
-  return { kind: 'tesserae', laid: lay(await cartoon(job, picture), { width: w, size: stoneSize(w, h, c.tessera), variety: c.variety, seed: c.design.length * 13 + Math.round(w * 100) }) }
+  if (d.floor) return { kind: 'slabs', slabs: cutFloor(d.floor, c.scale, quick ? 384 : undefined) }
+  // For its moment the quick state has at most half as many stones as the true one, a little larger.
+  const size = quick ? Math.max(stoneSize(w, h, c.tessera), Math.sqrt((w * h * 2) / (MOST * quick))) : stoneSize(w, h, c.tessera), how = { width: w, size, variety: c.variety, seed: c.design.length * 13 + Math.round(w * 100) }
+  const drawn = await cartoon(job, picture, quick > 0); if (quick) return { kind: 'tesserae', laid: sketch(drawn, how) }
+  for (const work = steps(drawn, how); ;) { const r = work.next(); if (r.done) return { kind: 'tesserae', laid: r.value }; await pause?.() }
 }

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { CELL, lay, type Cartoon } from './lay'
+import { CELL, lay, sketch, type Cartoon } from './lay'
 import { designById, DESIGNS, place, SHELVES } from './library'
 import passages from './library.passages.json'
 import { targets } from './MosaicPanel'
@@ -39,6 +39,16 @@ test('stones fill the ground, keep the colours of the cartoon and come out the s
   expect(b.place).toEqual(a.place)
   const at = (x: number, y: number) => { const i = (Math.floor(y * a.rows) * a.cols + Math.floor(x * a.cols)) * 4; return a.colour.slice(i, i + 3) }
   expect(at(0.5, 0.5)[0]).toBeGreaterThan(at(0.5, 0.5)[2]); expect(at(0.05, 0.05)[2]).toBeGreaterThan(at(0.05, 0.05)[0])
+})
+
+test('the quick state shows the same picture on a grid of the same size', () => {
+  const w = 160, h = 120, rgba = new Uint8ClampedArray(w * h * 4), inside = new Uint8Array(w * h).fill(1)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { rgba.set(Math.hypot(x - 80, y - 60) < 34 ? [180, 30, 30, 255] : [30, 60, 160, 0], (y * w + x) * 4); if (x < 20) inside[y * w + x] = 0 }
+  const o = { width: 0.6, size: 0.01, variety: 0, seed: 3 }, q = sketch({ w, h, rgba, inside }, o), a = lay({ w, h, rgba, inside }, o)
+  expect([q.cols, q.rows, q.cell]).toEqual([a.cols, a.rows, a.cell]); expect(q.count / a.count).toBeGreaterThan(0.75); expect(q.count / a.count).toBeLessThan(1.3)
+  const at = (x: number, y: number) => { const i = (Math.floor(y * q.rows) * q.cols + Math.floor(x * q.cols)) * 4; return [...q.colour.slice(i, i + 4)] }
+  expect(at(0.5, 0.5)).toEqual([180, 30, 30, 255]); expect(at(0.3, 0.1)).toEqual([30, 60, 160, 128])
+  for (let y = 0; y < q.rows; y++) for (let x = 0; x < Math.floor(q.cols * 0.1); x++) expect(q.place[(y * q.cols + x) * 4 + 3]).toBe(0)
 })
 
 test('a surface keeps its true size when unrolled, faces the viewer and leaves its openings open', () => {

@@ -28,6 +28,8 @@ export class Brush {
     const H = im.height / 2; this.each(g => { g.imageSmoothingQuality = 'high' })
     this.c.drawImage(im, 0, 0, im.width, H, x, y, w, h); this.m.drawImage(im, 0, H, im.width, H, x, y, w, h)
   }
+  /** Another brush's whole picture, set down with its middle at x, y and half its width r. */
+  stamp(from: Brush, x: number, y: number, r: number) { for (const [g, o] of [[this.c, from.c], [this.m, from.m]]) g.drawImage(o.canvas, x - r, y - r, r * 2, r * 2) }
   private each(f: (g: Ctx, colour: (c: string) => string) => void) { f(this.c, c => c); f(this.m, c => (c === INK.gold ? '#fff' : '#000')) }
   done(inside?: Path2D): Cartoon {
     const a = this.c.getImageData(0, 0, this.px, this.py).data, b = this.m.getImageData(0, 0, this.px, this.py).data

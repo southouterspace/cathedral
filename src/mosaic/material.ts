@@ -7,7 +7,7 @@ import { electric } from '../lighting/light'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, If, abs, cameraPosition, clamp, cos, cubeTexture, dot, float, floor, fract, fwidth, getParallaxCorrectNormal, max, min, mix, mod, normalMap, normalWorld, positionWorld, reflect, sin, smoothstep, texture, textureLoad, uniform, uv, vec2, vec3, vec4, ivec2 } = TSL as unknown as Record<string, N>
+const { Fn, If, abs, cameraPosition, clamp, cos, cubeTexture, dot, float, floor, fract, fwidth, getParallaxCorrectNormal, max, min, mix, mod, normalMap, normalWorld, positionWorld, reflect, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4, ivec2 } = TSL as unknown as Record<string, N>
 
 /** What the gold and glass reflect: one small picture of the room, taken when its light has settled. */
 export class Room {
@@ -55,13 +55,30 @@ const shine = (room: Room, colour: N, gold: N, glass: N, rough: N) => Fn(() => {
   return seen.mul(mix(vec3(glass.mul(0.045).add(f.mul(glass).mul(0.5))), colour.add(f.mul(0.4)).min(1), gold))
 })()
 
-export interface Look { mat: THREE.MeshStandardNodeMaterial; dispose(): void }
+/** The maps of one piece of laid work, which a mesh carries in its `userData.wear` together with its joints and lean. */
+export interface Dress { place: THREE.DataTexture; colour: THREE.DataTexture; size: THREE.Vector4; slabs: boolean; dispose(): void }
+export interface Wear { dress: Dress; joint: number; lean: number }
+export const wear = (dress: Dress, hand: Hand): Wear => ({ dress, joint: hand.joint, lean: Math.sin((hand.tilt * Math.PI) / 180) })
+const clad = (place: THREE.DataTexture, colour: THREE.DataTexture, size: THREE.Vector4, slabs: boolean): Dress => ({ place, colour, size, slabs, dispose: () => { place.dispose(); colour.dispose() } })
+export const tesseraDress = (m: Laid) => clad(tex(m.place, m.cols, m.rows, { near: true }), tex(m.colour, m.cols, m.rows, { srgb: true }), new THREE.Vector4(m.cols, m.rows, m.cell, 0), false)
+export const slabDress = (s: Slabs) => clad(tex(s.normal, s.w, s.h, { repeat: true }), tex(s.colour, s.w, s.h, { srgb: true, repeat: true }), new THREE.Vector4(s.width, s.height, 1, 0), true)
 
-export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean): Look {
-  const place = tex(m.place, m.cols, m.rows, { near: true }), colour = tex(m.colour, m.cols, m.rows, { srgb: true, repeat })
-  const size = vec2(m.cols, m.rows), half = 0.5 / CELL
+/**
+ * The values one mesh wears. All meshes share one material, whose shader is therefore built only once: a new mosaic costs
+ * no more than sending its maps. Whatever differs is put in place just before each mesh is drawn.
+ */
+function worn(near: boolean) {
+  const empty = tex(new Uint8Array(16), 2, 2, { near, repeat: !near }), paint = tex(new Uint8Array(16), 2, 2, { srgb: true, repeat: !near }), place = texture(empty) as N, colour = texture(paint) as N
+  const size = uniform(new THREE.Vector4(1, 1, 1, 0)).onObjectUpdate(({ object }: { object: THREE.Mesh }) => { const w = object.userData.wear as Wear; place.value = w.dress.place; colour.value = w.dress.colour; return w.dress.size })
+  const hand = (k: 'joint' | 'lean') => (uniform(0) as N).onObjectUpdate(({ object }: { object: THREE.Mesh }) => (object.userData.wear as Wear)[k])
+  return { place, colour, size, hand, blank: clad(empty, paint, new THREE.Vector4(1, 1, 1, 0), !near) }
+}
+export interface Look { mat: THREE.MeshStandardNodeMaterial; /** Maps of next to nothing, for when there are none. */ blank: Dress; dispose(): void }
+
+export function tesseraMaterial(room: Room): Look {
+  const { place, colour, size: all, hand, blank } = worn(true), size = all.xy, span = all.z, half = 0.5 / CELL
   const mat = new THREE.MeshStandardNodeMaterial() as N
-  const g = uv().div(m.cell).toVar(), foot = max(fwidth(g).x, fwidth(g).y).mul(CELL).toVar()
+  const g = uv().div(span).toVar(), foot = max(fwidth(g).x, fwidth(g).y).mul(CELL).toVar()
   /** 1 close to, where every stone is drawn; 0 far off, where they run together. */
   const close = smoothstep(0.85, 0.3, foot).toVar()
   // The stone under this point: its cell, how far in from the joint, and which side is nearest.
@@ -71,13 +88,13 @@ export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean
       const c = floor(g).toConst(), f1 = float(9).toVar(), f2 = float(9).toVar(), side = vec2(0).toVar(), id = float(-1).toVar()
       for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
         if (Math.abs(a) + Math.abs(b) === 4) continue
-        const q = c.add(vec2(a, b)).toConst(), w = repeat ? mod(q, size).toConst() : q, p = textureLoad(place, ivec2(w)).toConst()
-        const real = repeat ? p.w.greaterThan(0) : p.w.greaterThan(0).and(q.x.greaterThanEqual(0)).and(q.y.greaterThanEqual(0)).and(q.x.lessThan(m.cols)).and(q.y.lessThan(m.rows))
+        const q = c.add(vec2(a, b)).toConst(), p = place.load(ivec2(q)).toConst()
+        const real = p.w.greaterThan(0).and(q.x.greaterThanEqual(0)).and(q.y.greaterThanEqual(0)).and(q.x.lessThan(size.x)).and(q.y.lessThan(size.y))
         If(real, () => {
           const d = g.sub(q).sub(p.xy.mul(2).sub(0.5)).toConst(), t = p.z.mul(Math.PI).toConst(), co = cos(t).toConst(), si = sin(t).toConst()
           const e = vec2(d.x.mul(co).add(d.y.mul(si)).div(p.w.mul(1.5).add(0.25)), d.y.mul(co).sub(d.x.mul(si))).div(half).toConst(), k = max(abs(e.x), abs(e.y)).toConst()
           If(k.lessThan(f1), () => {
-            f2.assign(f1); f1.assign(k); id.assign(w.y.mul(m.cols).add(w.x))
+            f2.assign(f1); f1.assign(k); id.assign(q.y.mul(size.x).add(q.x))
             side.assign(abs(e.x).greaterThan(abs(e.y)).select(vec2(co, si).mul(e.x.sign()), vec2(si.negate(), co).mul(e.y.sign())))
           }).ElseIf(k.lessThan(f2), () => { f2.assign(k) })
         })
@@ -86,10 +103,10 @@ export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean
     })
     return out
   })().toVar()
-  const joint = uniform(hand.joint) as N, lean = uniform(Math.sin((hand.tilt * Math.PI) / 180)) as N
+  const joint = hand('joint'), lean = hand('lean')
   const inner = stone.y.sub(joint).toVar(), body = clamp(inner.div(max(0.08, foot.mul(2))).add(0.5), 0, 1).toVar()
-  const cell = vec2(mod(stone.x, m.cols), floor(stone.x.div(m.cols))).toVar()
-  const far = texture(colour, uv().div(vec2(m.cols * m.cell, m.rows * m.cell))).toVar(), own = stone.x.lessThan(0).select(far, textureLoad(colour, ivec2(max(cell, 0)))).toVar()
+  const cell = vec2(mod(stone.x, size.x), floor(stone.x.div(size.x))).toVar()
+  const far = colour.sample(uv().div(size.mul(span))).toVar(), own = stone.x.lessThan(0).select(far, colour.load(ivec2(max(cell, 0)))).toVar()
   const mortar = new THREE.Color().setRGB(...(JOINT_COLOUR.map(v => v / 255) as [number, number, number]), THREE.SRGBColorSpace)
   const paint = mix(far, own, close).toVar(), solid = mix(float(0.88), body, close).toVar()
   const gold = smoothstep(0.6, 0.9, paint.a).mul(solid).toVar(), glass = smoothstep(0.1, 0.42, paint.a).mul(solid).toVar()
@@ -110,15 +127,15 @@ export function tesseraMaterial(m: Laid, hand: Hand, room: Room, repeat: boolean
   mat.emissiveNode = shine(room, albedo, gold, glass.sub(gold).max(0), rough)
   if (electric) mat.emissiveNode = mat.emissiveNode.add(electric.glow(albedo, positionWorld, normalWorld))
   mat.side = THREE.FrontSide
-  return { mat, dispose: () => { place.dispose(); colour.dispose(); mat.dispose() } }
+  return { mat, blank, dispose: () => { blank.dispose(); mat.dispose() } }
 }
 
 /** Floors of cut stone, whose pieces are few and large enough to be painted as they are. */
-export function slabMaterial(s: Slabs, room: Room): Look {
-  const map = tex(s.colour, s.w, s.h, { srgb: true, repeat: true }), bump = tex(s.normal, s.w, s.h, { repeat: true }), mat = new THREE.MeshStandardNodeMaterial() as N
-  const at = uv().div(vec2(s.width, s.height)), t = texture(map, at).toVar(), normal = normalMap(texture(bump, at))
+export function slabMaterial(room: Room): Look {
+  const { place: bump, colour: map, size, blank } = worn(false), mat = new THREE.MeshStandardNodeMaterial() as N
+  const at = uv().div(size.xy), t = map.sample(at).toVar(), normal = normalMap(bump.sample(at))
   mat.colorNode = t.rgb; mat.roughnessNode = t.a; mat.normalNode = normal
   mat.emissiveNode = shine(room, t.rgb, float(0), smoothstep(0.55, 0.2, t.a), t.a)
   if (electric) mat.emissiveNode = mat.emissiveNode.add(electric.glow(t.rgb, positionWorld, normalWorld))
-  return { mat, dispose: () => { map.dispose(); bump.dispose(); mat.dispose() } }
+  return { mat, blank, dispose: () => { blank.dispose(); mat.dispose() } }
 }

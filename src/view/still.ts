@@ -100,6 +100,7 @@ export class Still {
       scene.add(m)
     }
     for (const { matrix, geometry, material } of v.saints.still(v.persp.position)) { const m = new THREE.Mesh(geometry, material); m.matrixAutoUpdate = false; m.matrix.copy(matrix); m.matrixWorld.copy(matrix); (m as N).visibleToShadowRays = true; scene.add(m); this.own.push(material) }
+    await v.tiles?.layer.settled(); if (this.stopped) return
     for (const m of v.tiles?.layer.stills() ?? []) {
       const s = m.material as THREE.MeshStandardMaterial; this.own.push(s, ...[s.map, s.normalMap, s.roughnessMap].filter(t => !!t)); scene.add(m)
     }
