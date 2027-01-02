@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { buildBelfry, atRest } from '../belfry/build'
 import { TONES, toneOf } from '../build/stone'
-import { derive } from '../model/params'
+import { flecheOf, within } from '../dome/dome'
+import { derive, m } from '../model/params'
 import { raise, showing } from './furnish'
 import { built, towersOf, type Work } from './work'
 
@@ -19,16 +20,16 @@ export interface Paint { glass: (pane: string, turn: number) => Cloth; figures: 
 const TONE: Record<string, V3> = { red: [142, 32, 38], green: [47, 93, 58], violet: [77, 47, 107], azure: [47, 79, 134], flame: [255, 196, 110], limestone: [226, 214, 190], sandstone: [208, 176, 138], granite: [176, 172, 166], milan: [236, 230, 222], brick: [172, 104, 78], tufa: [214, 200, 172], oak: [122, 88, 58], rush: [194, 164, 103], lead: [124, 134, 142], paving: [186, 176, 158], gold: [214, 172, 74], dark: [70, 66, 62], bronze: [126, 98, 58] }
 
 export function see(work: Work, sight: Sight | Eye, w = 900, h = 900, paint?: Paint): Picture {
-  const d = built(work), raised = raise(work), b = raised.b, g = derive(d), l = b.plan, top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248), mid = (l.west - l.far) / 2, long = l.length
+  const d = built(work), raised = raise(work), b = raised.b, g = derive(d), l = b.plan, top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + m(flecheOf(d)), l.dome?.top ?? 0), mid = (l.west - l.far) / 2, long = l.length
   const far = (from: V3, to: V3, wide: number): { eye: V3; to: V3; fov: number; near: number } => { const k = 2000; const n = Math.hypot(...from); return { eye: [to[0] + (from[0] / n) * k, to[1] + (from[1] / n) * k, to[2] + (from[2] / n) * k], to, fov: (2 * Math.atan(wide / 2 / k) * 180) / Math.PI, near: 1 } }
   const tall = Math.max(top * 1.08, (long * h) / w)
   const cam = typeof sight === 'object' ? { eye: sight.from, to: sight.to, fov: sight.wide ?? 55, near: sight.near ?? 0.3 } : { west: { eye: [long * 1.05, top * 0.3, l.west + long * 0.95] as V3, to: [0, top * 0.46, mid + long * 0.12] as V3, fov: 42, near: 1 }, choir: { eye: [long * 0.6, top * 0.3, -l.far - long * 0.5] as V3, to: [0, top * 0.26, mid - long * 0.1] as V3, fov: 46, near: 1 },
     front: far([0, 0, 1], [0, top * 0.5, 0], top * 1.08), side: far([1, 0, 0], [0, Math.min(top * 0.5, tall * 0.5), mid], tall * 1.04), nave: { eye: [0, 1.7, l.west - 4] as V3, to: [0, g.H * 0.42, -l.east] as V3, fov: 62, near: 0.3 },
     porch: { eye: [14, 1.7, l.west + 42] as V3, to: [0, g.H * 0.45, l.west] as V3, fov: 66, near: 0.5 }, towers: { eye: [40, l.towerTop * 0.9, l.west + 75] as V3, to: [0, l.towerTop + l.spire * 0.3, l.west - 5] as V3, fov: 66, near: 0.5 }, east: { eye: [28, 1.7, -l.far - 62] as V3, to: [0, g.H * 0.62, -l.east] as V3, fov: 64, near: 0.5 },
     bay: { eye: [-3, 1.7, l.corner + g.L * 4] as V3, to: [g.a, g.H * 0.5, l.corner + g.L * 2.5] as V3, fov: 82, near: 0.3 }, altar: { eye: [0, 1.7, l.corner * 0.6] as V3, to: [0, g.H * 0.36, -l.east] as V3, fov: 66, near: 0.3 }, plan: { ...far([0, 1, 0], [0, 0, mid], long * 1.14), near: 2000 - g.arcadeTop * 0.5 },
-    up: { eye: [0, 1.7, 4] as V3, to: [0, g.H, -2] as V3, fov: 75, near: 0.3 }, section: { ...far([0, 0, 1], [0, g.H * 0.68, 0], g.H * 1.5), near: 2000 - (l.corner + g.L * 1.5) } }[sight]
+    up: { eye: [0, 1.7, 4] as V3, to: [0, l.dome?.crown ?? g.H, -2] as V3, fov: 75, near: 0.3 }, section: { ...far([0, 0, 1], [0, g.H * 0.68, 0], g.H * 1.5), near: 2000 - (l.corner + g.L * 1.5) } }[sight]
   const view = new THREE.Matrix4().lookAt(new THREE.Vector3(...cam.eye), new THREE.Vector3(...cam.to), typeof sight === 'object' && sight.up ? new THREE.Vector3(...sight.up) : sight === 'up' || sight === 'plan' || Math.hypot(cam.eye[0] - cam.to[0], cam.eye[2] - cam.to[2]) < 0.05 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)).setPosition(...cam.eye).invert(), f = h / 2 / Math.tan((cam.fov * Math.PI) / 360)
-  const deep = new Float32Array(w * h).fill(Infinity), rgb = new Uint8Array(w * h * 3), sun = new THREE.Vector3(0.62, 0.62, 0.48).normalize(), inside = typeof sight === 'object' ? sight.inside ?? (Math.abs(cam.eye[0]) < g.outer && cam.eye[1] < g.H && cam.eye[2] < l.west && cam.eye[2] > -l.far || (Math.abs(cam.eye[2]) < l.corner && Math.abs(cam.eye[0]) < l.south)) : ['nave', 'up', 'bay', 'altar', 'plan'].includes(sight)
+  const deep = new Float32Array(w * h).fill(Infinity), rgb = new Uint8Array(w * h * 3), sun = new THREE.Vector3(0.62, 0.62, 0.48).normalize(), inside = typeof sight === 'object' ? sight.inside ?? (!!l.dome && within(l.dome, ...cam.eye) || Math.abs(cam.eye[0]) < g.outer && cam.eye[1] < g.H && cam.eye[2] < l.west && cam.eye[2] > -l.far || (Math.abs(cam.eye[2]) < l.corner && Math.abs(cam.eye[0]) < l.south)) : ['nave', 'up', 'bay', 'altar', 'plan'].includes(sight)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 3, t = y / h; rgb[o] = inside ? 205 : 172 + 50 * t; rgb[o + 1] = inside ? 216 : 190 + 38 * t; rgb[o + 2] = inside ? 228 : 210 + 18 * t }
   /** The three corners in hand: x, y, depth and the place on the cloth of each. One triangle is drawn at a time, so they are never made anew. */
   const T = new Float64Array(15), near = cam.near

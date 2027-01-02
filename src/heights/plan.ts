@@ -23,8 +23,8 @@ export function ways(d: BayDesign, l: Plan) {
   const gut = h.gutter === 'yes', inner = Math.max(xi + 0.25, xo - 1), rail = Math.max(xo - 0.25, inner + 0.72), gutter = gut ? { c0: inner, c1: rail, y: g.wallTop + 0.02 } : null
   const e = gut ? inner : xo + 0.05, eaves = g.wallTop + 0.15, slope = g.roofRise / e, under = 0.32
   const boards = g.wallTop + 0.51, reach = e - (HEAD + 0.1 + boards - eaves + under) / slope, attic = h.boards === 'yes' && reach > 1.6 && g.roofRise > 4 ? { y: boards, reach } : null
-  /** Half the width of the floor round the hatch over the crossing. */
-  const deck = Math.min(2.3, g.a * 0.3)
+  /** Half the width of the floor round the hatch over the crossing, or of the stone under a dome, where the boards end. */
+  const deck = l.dome ? l.dome.S : Math.min(2.3, g.a * 0.3)
   // The great piers of the crossing are thicker than the walls, and the ways must go round them.
   const R = (g.D / 2) * d.crossingPier, stout = R + 1.65 * Math.min(0.26, R * 0.28), turn = Math.max(xo + 0.65, g.a + stout + 0.5), bay = Math.max(xo + 0.95, g.a + (stout + 0.3) * Math.SQRT1_2 + 0.42)
   return { h, /** Where the passage of the triforium comes out behind a crossing pier, and how far out the ledge goes there. */ turn, bay: bay > xo + 1 ? bay : xo + 0.95, xi, xo, tri, ledge, gutter, roof: { e, eaves, slope, under, top: eaves + g.roofRise }, attic, deck, head: g.wallTop + 0.02 }

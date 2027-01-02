@@ -36,6 +36,9 @@ export class MeshBuilder {
     this.idx.push(i[0], i[1], i[2], i[0], i[2], i[3])
   }
 
+  /** A flat piece of any number of corners, each with its own facing and place on the picture. */
+  fan(p: Vec3[], n: Vec3[], uv: P2[]) { const i = p.map((v, k) => this.v(v, n[k], uv[k][0], uv[k][1])); for (let k = 1; k < i.length - 1; k++) this.idx.push(i[0], i[k], i[k + 1]) }
+
   box(min: Vec3, max: Vec3, skipBottom = false) {
     const [x0, y0, z0] = min, [x1, y1, z1] = max
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1])

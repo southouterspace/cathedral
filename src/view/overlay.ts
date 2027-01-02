@@ -1,3 +1,4 @@
+import { reach } from '../dome/dome'
 import { baseOf } from '../build/names'
 import { opensAt } from '../chapels/beside'
 import * as THREE from 'three/webgpu'
@@ -115,7 +116,10 @@ export function ribLines(shape: Shape) {
   for (const [k, at] of Object.entries(shape.places)) if (baseOf(k) === 'aisle') for (const p of at) { cross(from(p), xo, x1, h); if (l.beside && p.x === 0 && opensAt(l, p.z)) cross(from(p), l.beside.x0, l.beside.x1, l.beside.half) }
   if (shape.scope === 'church') {
     for (const p of shape.places['corner centre'] ?? []) cross(from(p), -g.va, g.va, g.A / 2)
-    cross((x, z) => [x, y, z], -g.a, g.a, g.a)
+    // A dome is drawn as the ring it stands on and the eye at its top.
+    const D = l.dome
+    if (!D) cross((x, z) => [x, y, z], -g.a, g.a, g.a)
+    else for (const r of [D.R, D.eye]) if (r) pos.push(...run(Array.from({ length: 97 }, (_, i): V => { const a = (i / 96) * Math.PI * 2, q = r * (r === D.R ? reach(D.sides, a) : 1); return [Math.cos(a) * q, y, Math.sin(a) * q] })))
     for (const x of [1, -1]) for (const z of [1, -1]) cross((a, b) => [x * a, y, z * (g.a + g.A / 2) + b], xo, l.corner, g.A / 2)
     for (let i = 0; i <= l.sides; i++) { const a = i * 2 * l.half, P = (r: number, t: number): V => [Math.cos(t) * r, y, -l.east - Math.sin(t) * r]; pos.push(...run([P(0, 0), P(g.va, a)]), ...run([P(xo, a), P(l.corner, a)])); if (i < l.sides) { const b = a + 2 * l.half; pos.push(...run([P(xo, a), P(l.corner, b)]), ...run([P(xo, b), P(l.corner, a)])) } }
   }

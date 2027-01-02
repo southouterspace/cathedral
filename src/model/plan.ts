@@ -1,3 +1,4 @@
+import { domeOf } from '../dome/dome'
 import { besideOf, ladyOf } from '../chapels/beside'
 import { cryptOf } from '../chapels/crypt'
 import { bayOf, derive, m, type BayDesign } from './params'
@@ -17,6 +18,8 @@ export function lay(d: BayDesign) {
   // `round` is how far the other chapels reach, and `far` is the end of a Lady chapel that may be longer.
   const lady = ladyOf(d, chapelR), round = east + ring + (chapels ? 0.55 + straight + chapelR + 0.9 : 0.6), far = round + (chapels ? lady.long : 0)
   return {
+    /** The dome over the crossing, if there is one. */
+    dome: domeOf(d, g),
     g, nave, choir, transept, sides, corner, west, south, east, half, apothem, side, ring, ringHalf, open, chapelR, straight, chapels, lady, beside: besideOf(d, g, nave, choir), crypt: cryptOf(d, { g, corner, choir, east, apothem, ring, open, half, sides, nave, west }), round, far, front, towerIn, towerOut, towerHalf, towerMid,
     towerTop: Math.max(g.wallTop + 4, m(d.towerHeight)), spire: m(d.spireHeight), portal: m(d.portalDepth), length: west + front + far,
     /** The bays that differ from the common one. */

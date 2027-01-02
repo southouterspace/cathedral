@@ -6,6 +6,8 @@ import { storyWindows, type StoryWindow } from '../model/windows'
 import { buildBay, type Bay, type Traces } from './bay'
 import { wedge } from './chevet'
 import { crossing } from './crossing'
+import { dome, side as domeSide, sidesOf } from '../dome/build'
+import { flecheOf } from '../dome/dome'
 import { furnish, type Fitted } from './fittings'
 import { ends, front, pinnacle, sideOf, type Niche, type Yard } from './front'
 import type { Vec3 } from './mesh'
@@ -17,6 +19,7 @@ import { undercroft } from '../chapels/undercroft'
 import { baseOf } from './names'
 import { face } from '../heights/cut'
 import { ways } from '../heights/plan'
+import { domeTraces } from '../dome/traces'
 import { keepsStraight, lopsided, mirrored, waveOf, type Wave } from '../wave/wave'
 import { highWays } from '../heights/runs'
 import { remember } from './remember'
@@ -59,7 +62,7 @@ const withTurned = (a: Traces, b: Traces): Traces => Object.fromEntries(Object.e
 /** Three bays or so, side by side and closed at the ends, for studying one bay closely. */
 function study(whole: BayDesign, n: number, coarse: boolean): Building {
   // The ways to the heights need the towers and the arms.
-  const d: BayDesign = { ...whole, heights: undefined, chapels: undefined }
+  const d: BayDesign = { ...whole, heights: undefined, chapels: undefined, dome: 'no' }
   const b = buildBay(d, coarse), g = b.dims, l = lay(d), wave = waveOf(d, g), turned = lopsided(wave) ? buildBay(d, coarse, { flip: true }) : null, both = (z: number, id: string): Place[] => [{ x: 0, z, turn: 0, id: id + ' south' }, { x: 0, z, turn: Math.PI, id: id + ' north' }]
   const lines = Array.from({ length: n + 1 }, (_, i) => both((i - n / 2) * g.L, `line ${i + 1}`)).flat(), mids = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * g.L), sides = mids.flatMap((z, i) => both(z, `bay ${i + 1}`))
   const aisles = sides.map((p, pane) => ({ ...p, pane })), half = (n * g.L) / 2, far = g.outer + g.bd
@@ -159,6 +162,8 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
     cornerPinnacle(p, d, c, g.buttressTop + 0.2, Math.max(4, g.pinnacle * 1.25), coarse)
   })
   make('crossing', [{ x: 0, z: 0, turn: 0, id: 'crossing' }], crossing, true)
+  const over = l.dome
+  if (over) { make('dome', [{ x: 0, z: 0, turn: 0, id: 'dome' }], dome, true); make('dome side', sidesOf(over), domeSide, true) }
 
   if (l.crypt) make('crypt', [{ x: 0, z: 0, turn: 0, id: 'crypt' }], undercroft, true)
   if (d.heights) make('heights', [{ x: 0, z: 0, turn: 0, id: 'heights' }], highWays, true)
@@ -172,12 +177,15 @@ function whole(d: BayDesign, coarse: boolean, hung: boolean): Building {
   const altar = d.sanctuary ? make('sanctuary', [{ x: 0, z: 0, turn: 0, id: 'sanctuary' }], sanctuary) : null
   const fitted = { steps: [...furnished.steps, ...chairs, ...(altar?.steps ?? [])], lamps: [...(altar?.lamps ?? []), ...furnished.lamps], ...(altar ? { altar: platformOf(d, l.east, g.a).z } : {}) }
 
-  const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + d.flecheHeight * 0.3248)
+  const we = ends(d, l, 'west'), te = ends(d, l, 'transept'), top = Math.max(l.towerTop + l.spire, g.wallTop + g.roofRise + m(flecheOf(d)), (over?.top ?? 0) + 1)
   const windows: Record<string, TraceryPlan> = { window: common.window, aisle: common.aisleWindow, apse: apse.window, rose: we.rose, rose2: te.rose, chapel: chapelWindow(d, l), side: sideWindow(d, l, te.bar) }
   if (!same) windows.corner = corner.window
   if (te.lancet) windows.lancet = te.lancet
 
   if (open.length) windows.beside = shapeBeside(d, g, l.beside!).window
+
+  if (over?.window) windows.drum = over.window
+  if (over?.slit) windows.lantern = over.slit
 
   // Every high window keeps its own picture, whoever is taken out of the row.
   panel.forEach((p, i) => { p.pane = i })
@@ -204,6 +212,7 @@ function armTraces(d: BayDesign, l: Plan): Traces {
   const bays = (n: number, at: (t: number) => Vec3[]) => Array.from({ length: n + 1 }, (_, i) => path(at(c + i * g.L)))
   const f = g.wallTop + g.roofRise, tip = f + m(d.flecheHeight)
   return {
+    ...domeTraces(d, l),
     naveBays: [...box(-c, c, c, l.west), ...bays(l.nave, t => [[-c, 0.05, t], [c, 0.05, t]])], choirBays: [...box(-c, c, -l.east, -c), ...bays(l.choir, t => [[-c, 0.05, -t], [c, 0.05, -t]])],
     transeptBays: [1, -1].flatMap(s => [...box(s * c, s * l.south, -c, c), ...bays(l.transept, t => [[s * t, 0.05, -c], [s * t, 0.05, c]])]),
     apseSides: both.map(y => path(Array.from({ length: l.sides + 1 }, (_, i) => { const a = i * 2 * l.half; return [Math.cos(a) * c, y, -l.east - Math.sin(a) * c] as Vec3 }))),

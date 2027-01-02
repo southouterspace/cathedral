@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { parapet, type Yard } from '../build/front'
 import type { MeshBuilder, Vec3 } from '../build/mesh'
 import type { Plan } from '../model/plan'
+import { hollow } from '../dome/hollow'
 import { beam, face } from './cut'
 import { ways, type Ways } from './plan'
 
@@ -64,13 +65,15 @@ export function highWays(y: Yard) {
       if (r.name.startsWith('choir')) { const end = r.inner * l.east; face(b, [[c0 - 0.3, f, end], [c1, f, end], [c1, head, end], [c0 - 0.3, head, end]], [0, 0, -r.inner]) }
     }
   })
-  if (coarse) return
+  // Under a dome the roofs stop against its square foot, and no timber crosses the open space within.
+  const open = () => { if (l.dome) for (const { b } of p.map.values()) hollow(b, l.dome.S - 0.3, g.wallTop - 0.3) }
+  if (coarse) return open()
   if (w.tri) corners(y, w)
   if (w.ledge && w.bay > w.ledge.c1) for (const i of [0, 1, 2, 3]) p.from(new THREE.Matrix4().makeRotationY(i * H), () => {
     // A little platform carries the ledge round the crossing pier.
     const b = p.get('wall', 'dressed'), { c0, c1, y } = w.ledge!, k = w.bay; b.box([c0, y - 0.6, c0], [k, y, k]); parapet(b, k - 0.18, k, c1 - 0.18, k, y); b.box([c1 - 0.18, y, k - 0.18], [k, y + 1.12, k])
   })
-  timbers(y, w)
+  timbers(y, w); open()
 }
 
 /** One slope of the great roof, from its eaves to the ridge, with its boards seen from within. */
@@ -146,14 +149,14 @@ function timbers({ p, l }: Yard, w: Ways) {
   })
   // Ribs of oak draw in over the apse.
   p.from(new THREE.Matrix4().makeTranslation(0, 0, -l.east), () => { const o = p.get('stair', 'timber'), n = l.sides * 4; for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI, c = Math.cos(a), s = -Math.sin(a), k = Math.cos(l.half); beam(o, [c * (e - 0.4) * k, inside(e - 0.4) - 0.15, s * (e - 0.4) * k], [0, top - under - 0.2, 0], i % 4 ? 0.11 : 0.18) } })
-  if (w.attic) hoist({ p, l } as Yard, w)
+  if (w.attic && !l.dome) hoist({ p, l } as Yard, w)
 }
 
 /** Half the opening over the crossing, through which loads were raised. */
 export const HATCH = 0.5
 /** The size and place of the great wheel, or null where the roof is too small for one. */
 export function wheelOf(l: Plan, w: Ways) {
-  if (!w.attic) return null
+  if (!w.attic || l.dome) return null
   const R = Math.min(2.25, l.g.a * 0.29), z = -(w.deck + 0.75), x = R + 0.95, y = w.attic.y + 0.22 + R
   return R > 1.7 && w.roof.top - w.roof.under - (Math.min(x + R, -z + 0.6)) * w.roof.slope > y + R ? { R, x, y, z } : null
 }

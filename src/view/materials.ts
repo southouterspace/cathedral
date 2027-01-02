@@ -7,6 +7,7 @@ import { FIRST_PLACE, LAYERS, PARTS, surfaceOf, TONES, toneOf } from '../build/s
 import { APART, liftOf, meanOf, ROWS, rowsOf, SLANT } from '../masonry/grain'
 import { LIME_TONE } from '../masonry/grained'
 import type { MasonryDesign } from '../masonry/design'
+import { middle } from '../dome/dome'
 import { secondMask, STRIPE } from '../masonry/laid'
 import { laidAt } from '../masonry/laidAt'
 import { PLACE_IDS, type Quarry, type StonePlace } from '../masonry/quarries'
@@ -21,7 +22,7 @@ import { colourStack, flatSurface, noiseVolume, normalStack } from './textures'
 // The shading language's typings fight long expressions, so nodes are left untyped in this file.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
-const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, fwidth, max, min, mix, normalMap, normalView, normalWorld, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+const { Fn, If, attribute, cameraPosition, cos, cross, dot, float, frontFacing, fwidth, length, max, min, mix, normalMap, normalView, normalWorld, normalWorldGeometry, pmremTexture, positionGeometry, positionWorld, round, sin, smoothstep, texture, texture3D, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
 
 /** The windows and the sky, as everything indoors sees them. */
 export class GlassLight {
@@ -75,6 +76,10 @@ export class Indoors {
   private crests: N = uniform(new THREE.Vector4(1, 1, 0, 0))
   private form: N = uniform(new THREE.Vector4(1, 1, 0, 0))
   private waved: N = uniform(new THREE.Vector3(0, 0, 0))
+  /** A dome over the crossing: sides of its plan, its foot, where it springs, and the middle of its wall. Then the circle that its shell is turned from: its radius, and how far its middle stands off the axis and below the springing. Then its lantern: half width and head. */
+  private dome: N = uniform(new THREE.Vector4(0, 1e6, 0, 0))
+  private shell: N = uniform(new THREE.Vector3(0, 0, 0))
+  private lamp: N = uniform(new THREE.Vector2(0, 0))
   set(s: Shape) {
     const v = s.wave; this.wave.value.set(v?.foot.size ?? 0, v?.top.size ?? 0, v?.bow ?? 0, v?.high ?? 1)
     if (v) {
@@ -87,6 +92,7 @@ export class Indoors {
     this.glass.value.set(g.a + 0.02, s.upper && s.upper.high !== false ? g.triTop : 1e6)
     if (s.scope !== 'bay') { this.reach.value.set(l.west + 0.9, l.east, l.south + 0.9, l.south + 0.9); this.apse.value.set(-l.east, l.ring + 0.2, l.chapels ? l.round - l.east - 0.5 : 0, l.half) }
     else { const h = s.box.max[2] - 0.8; this.reach.value.set(h, h, 0, 0); this.apse.value.set(-1e4, 0, 0, 1) }
+    const D = s.scope !== 'bay' ? l.dome : null, M = D && middle(D); this.dome.value.set(D?.sides ?? 0, D ? D.ring - 1 : 1e6, D?.spring ?? 0, M?.wall ?? 0); this.shell.value.set(M?.bow ?? 0, M?.out ?? 0, M?.down ?? 0); this.lamp.value.set(M?.lamp ?? 0, M?.tip ?? 0)
     const b = s.scope !== 'bay' ? l.beside : null, at = (i: number) => l.corner + i * g.L, long = s.scope !== 'bay' && l.lady.n > 0
     this.beside.value.set(...(b ? [at(b.nave[0]), at(b.nave[1]), at(b.choir[0]), at(b.choir[1])] as const : [0, 0, 0, 0] as const)); this.rooms.value.set(b ? b.x1 + 0.35 : 0, long ? l.chapelR + 0.35 : 0, l.east + l.ring, l.far - l.chapelR - 0.9)
   }
@@ -109,7 +115,9 @@ export class Indoors {
     const chapel = behind.and(p.y.lessThan(s.w)).and(deep.lessThan(this.apse.z)).and(deep.greaterThan(this.apse.y.sub(1))).and(vec2(wide, deep.sub(mid).max(0)).length().lessThan(this.apse.z.sub(mid).add(0.35)))
     const b = this.beside, q2 = this.rooms, east = p.z.negate(), side = x.lessThan(q2.x).and(p.y.lessThan(s.w)).and(p.z.greaterThan(b.x).and(p.z.lessThan(b.y)).or(east.greaterThan(b.z).and(east.lessThan(b.w))))
     const lady = vec2(x, east.sub(q2.w).max(0)).length().lessThan(q2.y).and(p.y.lessThan(s.w)).and(east.greaterThan(q2.z))
-    return high.or(low).or(round).or(chapel).or(side).or(lady).select(float(1), float(0))
+    const D = this.dome, S = this.shell, turn = p.z.atan(p.x), face = float(Math.PI * 2).div(D.x.max(1)), off2 = turn.sub(turn.div(face).round().mul(face)), r2 = length(p.xz).mul(D.x.greaterThan(0.5).select(cos(off2), float(1))).toConst(), far = r2.add(S.y)
+    const dome = p.y.greaterThan(D.y).and(r2.lessThan(this.lamp.x).and(p.y.lessThan(this.lamp.y)).or(p.y.lessThan(D.z).select(r2.lessThan(D.w), far.lessThan(S.x).and(p.y.lessThan(D.z.add(S.x.mul(S.x).sub(far.mul(far)).max(0).sqrt()).sub(S.z))))))
+    return dome.or(high).or(low).or(round).or(chapel).or(side).or(lady).select(float(1), float(0))
   })()
 }
 

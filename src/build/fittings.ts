@@ -168,7 +168,7 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
         for (let j = 1; j < 6; j++) { const q = a + (j / 6) * ((Math.PI * 2) / gates); candle(Math.cos(q) * R, cy + 0.36, Math.sin(q) * R, 0.17, 0.02) }
         if (i % 3 === 0) p.get('fitting', 'iron').sweep([[x, cy + 0.5, z], [0, cy + 4.6, 0]], [Math.sin(a), 0, -Math.cos(a)], [[-0.012, 0], [0, 0.014], [0.012, 0], [0, -0.014]])
       }
-      p.get('fitting', 'iron').lathe([[0.016, cy + 4.5], [0.016, g.H - 0.2]], 0, 0, 5)
+      p.get('fitting', 'iron').lathe([[0.016, cy + 4.5], [0.016, l.dome ? (l.dome.eye ? (l.dome.lantern ? l.dome.lantern.y + l.dome.lantern.h * 0.56 : l.dome.crown) : l.dome.crown - 0.2) : g.H - 0.2]], 0, 0, 5)
       lamps.push({ x: 0, y: cy + 0.2, z: 0, power: 1.6 })
     }
   }

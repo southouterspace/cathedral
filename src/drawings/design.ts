@@ -39,7 +39,7 @@ export function readDrawings(x: unknown): DrawingsDesign {
 export const metresAt = (v: number, l: Plan) => { const a = Math.abs(v); return Math.sign(v) * (a <= 1 ? a * l.g.a : a <= 2 ? l.g.a + (a - 1) * l.g.A : l.corner + (a - 2) * l.g.L) }
 export const baysAt = (v: number, l: Plan) => { const a = Math.abs(v); return Math.sign(v) * (a <= l.g.a ? a / l.g.a : a <= l.corner ? 1 + (a - l.g.a) / l.g.A : 2 + (a - l.corner) / l.g.L) }
 /** The storeys, each above the last whatever the design says. */
-export const storeys = (l: Plan) => { const g = l.g, out = [0]; for (const y of [g.arcadeTop, g.triTop, g.H, g.wallTop + g.roofRise, l.towerTop + l.spire]) out.push(Math.max(y, out[out.length - 1] + 0.5)); return out }
+export const storeys = (l: Plan) => { const g = l.g, out = [0]; for (const y of [g.arcadeTop, g.triTop, g.H, g.wallTop + g.roofRise, Math.max(l.towerTop + l.spire, l.dome?.top ?? 0)]) out.push(Math.max(y, out[out.length - 1] + 0.5)); return out }
 export const heightAt = (v: number, l: Plan) => { const s = storeys(l), i = Math.min(s.length - 2, Math.floor(v)); return v <= 0 ? v : v >= 5 ? s[5] + (v - 5) * 3 : s[i] + (v - i) * (s[i + 1] - s[i]) }
 export const storeyAt = (y: number, l: Plan) => { const s = storeys(l); if (y <= 0) return y; if (y >= s[5]) return Math.min(6, 5 + (y - s[5]) / 3); const i = s.findIndex((v, k) => k < 5 && y >= v && y < s[k + 1]); return i + (y - s[i]) / (s[i + 1] - s[i]) }
 
@@ -51,7 +51,7 @@ export const square = (turn: number) => Math.abs(angle(turn + 45) % 90 - 45) < 0
 export interface Patch { x0: number; x1: number; z0: number; z1: number; top: number }
 export function patches(l: Plan): Patch[] {
   const g = l.g, out = g.outer + g.bd, roof = g.wallTop + g.roofRise, p = (x0: number, x1: number, z0: number, z1: number, top: number): Patch => ({ x0, x1, z0, z1, top }), r = l.round - l.east
-  return [p(-out, out, -l.east, l.west, roof), p(-l.south - l.front - l.portal, l.south + l.front + l.portal, -out, out, roof), p(-r, r, -l.round, -l.east, roof), ...(l.far > l.round + 0.1 ? [p(-l.open - 1, l.open + 1, -l.far, -l.east, g.arcadeTop + 2)] : []), ...[1, -1].map(s => p(Math.min(s * l.towerIn, s * l.towerOut), Math.max(s * l.towerIn, s * l.towerOut), l.west - g.L * 0.5, l.west + l.front, l.towerTop + l.spire)), p(-g.a, g.a, l.west, l.west + l.front + l.portal, roof)]
+  return [...(l.dome ? [p(-l.dome.S, l.dome.S, -l.dome.S, l.dome.S, l.dome.top)] : []), p(-out, out, -l.east, l.west, roof), p(-l.south - l.front - l.portal, l.south + l.front + l.portal, -out, out, roof), p(-r, r, -l.round, -l.east, roof), ...(l.far > l.round + 0.1 ? [p(-l.open - 1, l.open + 1, -l.far, -l.east, g.arcadeTop + 2)] : []), ...[1, -1].map(s => p(Math.min(s * l.towerIn, s * l.towerOut), Math.max(s * l.towerIn, s * l.towerOut), l.west - g.L * 0.5, l.west + l.front, l.towerTop + l.spire)), p(-g.a, g.a, l.west, l.west + l.front + l.portal, roof)]
 }
 /** How much of the church a line meets, along its right hand from the origin, and how high that part rises. Null is a line that misses it. */
 export function met(l: Plan, x: number, z: number, turn: number): { from: number; to: number; top: number } | null {

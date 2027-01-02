@@ -4,6 +4,8 @@ import type { BelfryDesign } from '../belfry/design'
 import { stagesOf } from '../belfry/stage'
 import { belfryTowers } from '../build/front'
 import { m, type BayDesign } from '../model/params'
+import { flecheOf } from '../dome/dome'
+import { domeCheck, domeStands } from '../dome/stand'
 import { lay } from '../model/plan'
 import { AIR, analyse, LEAD_ROOF, statusOf, used, type Analysis, type Check, type PartId } from './analyse'
 import { chapelCheck, cryptChecks } from './crypt'
@@ -34,16 +36,20 @@ export function churchChecks(d: BayDesign, bells: BelfryLoad[] = [], l = lay(d),
   // ---- Crossing. Each great pier takes half a bay of wall from two arms, a quarter of the vault and roof, and of the flèche.
   const glass = 2 * l.cornerBay.arcHalf * d.windowWidth * (g.H - g.triTop) * 0.78
   const bayWall = (Math.max(0.15, g.A * (g.wallTop - g.triTop) - glass) + g.A * (g.triTop - g.arcadeTop) * 0.62 + Math.max(1, g.A * (g.arcadeTop - g.capital) - l.cornerBay.arcHalf * 2 * l.cornerBay.arcadeRise * 0.72)) * g.tw * wallMat.density * G
-  const R = (g.D / 2) * d.crossingPier * 1.12, area = Math.PI * R * R, f = m(d.flecheHeight), fleche = f > 2 ? f * f * 550 : 0
+  const R = (g.D / 2) * d.crossingPier * 1.12, area = Math.PI * R * R, f = m(flecheOf(d)), fleche = f > 2 ? f * f * 550 : 0
   const vault = ((g.a * g.a) * 1.5 * g.web + 5 * g.a * g.rib * g.rib) * vaultMat.density * G, roof = LEAD_ROOF * g.a * g.a * 2
-  const inCross = pierCore(d, 2 * R), top = bayWall + vault + roof + fleche / 4, N = top + (inCross ? caseWeight(area, inCross, pierMat.density) : area * pierMat.density * G) * g.spring
+  // A dome comes down on the four piers in place of the vault, the roof and the flèche.
+  const over = l.dome ? domeStands(d, l.dome, l) : null
+  const inCross = pierCore(d, 2 * R), top = bayWall + (over ? over.weight / 4 : vault + roof + fleche / 4), N = top + (inCross ? caseWeight(area, inCross, pierMat.density) : area * pierMat.density * G) * g.spring
   // The arcades of both arms lean on the pier where nothing leans back. It bends between the floor and the great arches.
   const span = l.cornerBay.arcHalf * 2, push = (bayWall * span) / (8 * Math.max(0.5, l.cornerBay.arcadeRise)), at = g.capital, bend = (push * at * Math.max(0, g.spring - at)) / Math.max(1, g.spring)
   const e = (bend * Math.SQRT2) / N, stable = R / Math.max(e, R * 0.05), grip = Math.max(0.02, 1 - e / R) * area, crush = graded(rockAt(d, 'pier'), d.masonry, 2 * R, true).strength * 1e6 / (N / grip), cross = inCross ? holds(quick(inCross), N, bend * Math.SQRT2, euler(inCross, g.spring) / N) : Math.min(stable, crush)
-  if (inCross) add('crossing', 'Crossing piers', cross, cross < 1 ? `Two arms and the vault come down on each great pier, and ${d.pierCore === 'tendons' ? 'the tendons in it give way' : 'its core gives way'}.` : `${d.pierCore === 'tendons' ? 'Tendons in each great pier press its stones together, and it holds' : 'A core in each great pier holds'} the walls of two arms and the push of their arcades.`, `${d.pierCore === 'tendons' ? 'Their pressed stones' : 'Their cores'} are worked to ${used(cross)} of what they can bear.`, 'Make the crossing piers thicker.')
+  if (inCross) add('crossing', 'Crossing piers', cross, cross < 1 ? `Two arms and the ${over ? 'dome' : 'vault'} come down on each great pier, and ${d.pierCore === 'tendons' ? 'the tendons in it give way' : 'its core gives way'}.` : `${d.pierCore === 'tendons' ? 'Tendons in each great pier press its stones together, and it holds' : 'A core in each great pier holds'} the walls of two arms and the push of their arcades.`, `${d.pierCore === 'tendons' ? 'Their pressed stones' : 'Their cores'} are worked to ${used(cross)} of what they can bear.`, 'Make the crossing piers thicker.')
   else add('crossing', 'Crossing piers', cross,
-    cross < 1 ? (crush < stable ? 'Two arms and the vault come down on each great pier, and the stone crushes.' : 'The arcades of two arms push on each great pier from below, and nothing pushes back. It bows into the crossing until it opens.') : 'The great piers hold the walls of two arms and the push of their arcades.',
+    cross < 1 ? (crush < stable ? `Two arms and the ${over ? 'dome' : 'vault'} come down on each great pier, and the stone crushes.` : 'The arcades of two arms push on each great pier from below, and nothing pushes back. It bows into the crossing until it opens.') : 'The great piers hold the walls of two arms and the push of their arcades.',
     crush < stable ? `Their stone is loaded to ${used(cross)} of what it can bear.` : `The push of the arcades bends them ${used(cross)} of the way to opening. The piers of Salisbury bowed so under their tower.`, 'Make the crossing piers thicker.')
+
+  if (over) { const c = domeCheck(d, over); add('dome', 'Dome', c.safety, c.why, c.close, c.fix) }
 
   // ---- West towers. Hollow and square, held by the church as far as the head of its walls and free above.
   // Each tower is judged by itself, and the nearer to its edge is told of.

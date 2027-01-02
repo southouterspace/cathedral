@@ -1,5 +1,6 @@
 import { opensAt } from '../chapels/beside'
 import type { Ground, Shape } from '../build/pack'
+import { within } from '../dome/dome'
 import type { Site } from '../land/site'
 import { swell } from '../wave/wave'
 
@@ -14,6 +15,7 @@ function edge(s: Shape, along: number, y: number, arm: 'nave' | 'choir' | 'trans
 export function indoors(s: Shape, x: number, y: number, z: number) {
   const g = s.dims, l = s.plan, high = g.a + g.tw * 0.35, low = g.outer + 0.2, ax = Math.abs(x), az = Math.abs(z), church = s.scope !== 'bay'
   const west = church ? l.west + 0.9 : s.box.max[2] - 0.8, east = church ? l.east : west, south = church ? l.south + 0.9 : 0, along = z < west && z > -east, across = ax < south
+  if (church && l.dome && within(l.dome, x, y, z)) return true
   if (y < g.H + 0.5 && ((ax < high && along) || (az < high && across))) return true
   if (y > g.arcadeTop + 0.35) return church && z <= -l.east && Math.hypot(x, z + l.east) < high && y < g.H + 0.5
   if ((ax < low + edge(s, church ? az : z, y, z > 0 ? 'nave' : 'choir') && along) || (az < low + edge(s, ax, y, 'transept') && across)) return true

@@ -6,9 +6,9 @@ import { archPoints, opening, poly, rollProfile, type TraceryPlan } from './shap
 
 export type Part =
   | 'pier' | 'arcade' | 'triforium' | 'window' | 'wall' | 'vault' | 'flyer' | 'buttress' | 'roof' | 'floor' | 'aisle'
-  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt' | 'seat' | 'altar'
+  | 'tower' | 'portal' | 'rose' | 'crossing' | 'chapel' | 'fitting' | 'spire' | 'figure' | 'stair' | 'crypt' | 'seat' | 'altar' | 'dome'
 /** `cut` is a run of voussoirs and `whole` a single stone; both are used only where the masonry is set out. */
-export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'carved' | 'cut' | 'whole' | 'web' | 'lead' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure' | 'rush' | 'red' | 'green' | 'violet'
+export type Finish = 'wall' | 'dressed' | 'shaft' | 'stem' | 'carved' | 'cut' | 'whole' | 'web' | 'lead' | 'tile' | 'paving' | 'glass' | 'timber' | 'gold' | 'linen' | 'marble' | 'dark' | 'wax' | 'iron' | 'flame' | 'bronze' | 'tin' | 'azure' | 'rush' | 'red' | 'green' | 'violet'
 /** `pane` names the kind of window a sheet of glass belongs to, and `turn` which picture of that kind it shows. */
 export interface Piece { part: Part; finish: Finish; geometry: THREE.BufferGeometry; pane?: string; turn?: number }
 
@@ -88,7 +88,9 @@ export function addWindow(p: Pieces, t: TraceryPlan, x: number, face: number, o:
   const outline = opening(t.half + 0.03, t.sill - 0.02, t.spring, t.rise + 0.03, 16)
   const shape = poly(new THREE.Shape(), outline)
   for (const h of t.holes) shape.holes.push(poly(new THREE.Path(), h))
-  stone.slab(shape, x - 0.13, x + 0.13, 0.05, 1)
+  // Where the stone beside a small light is slim, its edges are broken less, or the light would close.
+  const slim = t.half + 0.03 - Math.max(...t.holes.flat().map(([a]) => Math.abs(a)))
+  stone.slab(shape, x - 0.13, x + 0.13, Math.min(0.05, Math.max(0.005, slim * 0.4)), 1)
   // The double that gathers light has no use for mouldings.
   if (!coarse && bar > 0.05) for (const r of t.rims) for (const s of [-1, 1]) stone.sweep(lift(r.path, x + s * 0.12), [1, 0, 0], rollProfile(0.045 * bar, 5), r.closed)
   if (!coarse) for (let i = 0; i < 2; i++) stone.sweep([[face + i * 0.24, t.sill, -t.half], ...lift(archPoints(t.half, t.rise, t.spring, 16), face + i * 0.24), [face + i * 0.24, t.sill, t.half]], [1, 0, 0], rollProfile(0.1 - i * 0.03, 7))

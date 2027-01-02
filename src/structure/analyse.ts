@@ -17,7 +17,7 @@ const LEE_SHARE = 0.45
 /** The most that the beam hidden above each aisle vault may push or pull, N. */
 const LINK = 2e6
 
-export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche' | 'crypt' | 'footing' | 'niche' | 'aisle'
+export type PartId = 'vault' | 'flyer' | 'buttress' | 'pier' | 'wall' | 'ground' | 'crossing' | 'tower' | 'spire' | 'fleche' | 'crypt' | 'footing' | 'niche' | 'aisle' | 'dome'
 export type Status = 'stands' | 'risk' | 'fails'
 export interface Check { part: PartId; label: string; safety: number; status: Status; why: string; fix: string }
 export interface Line { part: PartId; points: [number, number][]; status: Status }

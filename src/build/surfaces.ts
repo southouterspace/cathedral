@@ -7,6 +7,7 @@ import { shapeBeside } from '../chapels/side'
 import { baseOf } from './names'
 import { bentX, keepsStraight, mirrored, swell, waveOf } from '../wave/wave'
 import { archPoints } from './shapes'
+import { pendentive, reach } from '../dome/dome'
 
 type P3 = [number, number, number]
 const H = Math.PI / 2, PROUD = 0.03
@@ -35,6 +36,7 @@ const WAYS = ['south', 'east', 'north', 'west']
 const way = (turn: number, dir: number) => WAYS[(((Math.round((turn + dir * H) / H)) % 4) + 4) % 4]
 const armOf = (id: string) => (/arm|transept/.test(id) ? 'transept' : id.startsWith('choir') ? 'choir' : id.startsWith('apse') ? 'apse' : 'nave')
 const ARM: Record<string, string> = { nave: 'nave', choir: 'choir', transept: 'transepts', apse: 'apse' }
+const CORNERS = ['South-west', 'South-east', 'North-east', 'North-west']
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /**
@@ -65,7 +67,15 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
     const arm = armOf(p.id)
     out.push(...severies(p, q.va, q.vb, 0, (x, z) => g.spring + vaultY(q.va, q.vb, g.vaultRise, x, z), { group: `vault ${arm}`, groupName: `All vaults of the ${ARM[arm]}` }, `${p.id} vault`))
   }
-  for (const p of of('crossing')) out.push(...severies(p, g.a, g.a, 0, (x, z) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z), { group: 'vault crossing', groupName: 'The whole crossing vault' }, 'crossing vault'))
+  const D = church ? l.dome : null
+  if (D) {
+    // ---- The four triangles, and one field of the shell to each side or eighth of it. Sunken panels are left bare, since a picture would close them.
+    for (const p of of('crossing')) out.push(...[0, 1, 2, 3].map((k): Surface => ({ id: `pendentive, ${k}`, name: `${CORNERS[k]} triangle under the dome`, kind: 'dome', group: 'pendentives', groupName: 'All four triangles under the dome', ...grid({ ...p, turn: p.turn + k * H }, 16, 16, (u, v) => { const q = pendentive(g, D, 0.03 + v * 0.95), [x, z] = q.at(u); return [x, q.y, z] }, PROUD) })))
+    const fields = D.sides || 8, half = Math.PI / fields
+    if (d.domeInside !== 'gores' && d.domeInside !== 'coffers') for (const p of of('crossing')) out.push(...Array.from({ length: fields }, (_, k): Surface => ({ id: `dome, ${k}`, name: `Dome, field ${k + 1} of ${fields}`, kind: 'dome', group: 'dome', groupName: 'The whole dome', ...grid({ ...p, turn: p.turn + k * 2 * half }, 12, 18, (u, v) => {
+      const a = (u * 2 - 1) * half, r = D.eye + (D.R - D.eye) * Math.max(1e-3, Math.cos(v * H)), q = r * reach(D.sides, D.sides ? a : 0); return [Math.cos(a) * q, D.spring + archY(D.R, D.rise, Math.min(r, D.R)), Math.sin(a) * q]
+    }, PROUD) })))
+  } else for (const p of of('crossing')) out.push(...severies(p, g.a, g.a, 0, (x, z) => g.spring + vaultY(g.a, g.a, g.vaultRise, x, z), { group: 'vault crossing', groupName: 'The whole crossing vault' }, 'crossing vault'))
   // The round end is offered as one field, since it is one picture to whoever stands in the nave: a Christ in majesty, or a Mother of God.
   const gores = round
   if (gores.length) {

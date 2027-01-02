@@ -8,6 +8,7 @@ import type { P2 } from '../build/mesh'
 import type { Analysis } from '../structure/analyse'
 import type { Section } from './controls'
 import { chosen, MODELS, type Model } from './begin'
+import { domeOf } from '../dome/dome'
 import { swell, waveOf } from '../wave/wave'
 import { quiet, Status, Tile, Tiles } from './kit'
 
@@ -34,6 +35,16 @@ function Picture({ section, d }: { section: Section; d: BayDesign }) {
     const c = Math.round(d.flyerTiers), at = Array.from({ length: c }, (_, i) => (c === 1 ? 2 : -7 + (17 * i) / (c - 1)))
     return <g><rect className="stone" x={-20} y={-19} width={5} height={39} /><path className="stone" d={`M10 20V${c ? n(-at[c - 1] + 5) : 0}L13.5 ${c ? n(-at[c - 1] - 3) : -8}L17 ${c ? n(-at[c - 1] + 5) : 0}V20Z`} />
       {at.map((y, i) => <path key={i} className="stone" d={`M-15 ${n(-y - 4)}L10 ${n(-y + 6)}V${n(-y + 13)}Q-1 ${n(-y - 1)} -15 ${n(-y - 0.5)}Z`} />)}</g>
+  }
+  if (section === 'dome') {
+    const g = derive(d), D = domeOf(d, g); if (!D) return <g><path className="stone" d="M-20 20V2H20V20Z" /><path className="stone" d="M-3 2L0 -20L3 2Z" /></g>
+    // One side of the silhouette, from the roofs up. All are drawn to one scale, so that they can be compared.
+    const k = 1.15, foot = D.shelf - 2, up = (y: number) => -20 + (y - foot) * k * 0.9, out = D.R + D.wall, half: P2[] = [[out * k, -20], [out * k, up(D.spring)], ...D.outer.map(([r, y]): P2 => [r * k, up(y)])], L = D.lantern, W = D.window
+    const near = Array.from({ length: D.faces * D.per }, (_, i) => ((i + (D.per % 2 ? 0 : 0.5)) / (D.faces * D.per)) * Math.PI * 2).filter(a => Math.abs(Math.sin(a)) < 0.93 && Math.cos(a) > 0), ribs = Math.round(d.domeOuterRibs) || D.sides
+    return <g><path className="stone" d={line([...half, ...[...half].reverse().map(([x, y]): P2 => [-x, y])])} />
+      {L && <><rect className="stone" x={n(-L.r * k)} y={n(-up(L.y + L.h * 0.56))} width={n(L.r * 2 * k)} height={n(L.h * 0.56 * k * 0.9)} /><path className="stone" d={`M${n(-L.r * k)} ${n(-up(L.y + L.h * 0.56))}L0 ${n(-up(L.y + L.h))}L${n(L.r * k)} ${n(-up(L.y + L.h * 0.56))}Z`} /></>}
+      {W && near.map((a, i) => { const w = Math.max(0.35, W.half * Math.cos(a) * k); return <rect key={i} className="light" x={n(Math.sin(a) * out * k - w)} y={n(-up(W.spring + W.rise))} width={n(w * 2)} height={n((W.spring + W.rise - W.sill) * k * 0.9)} rx={n(w)} /> })}
+      {Array.from({ length: ribs }, (_, i) => ((i + (D.sides ? 0.5 : 0)) / ribs) * Math.PI * 2).filter(a => Math.cos(a) > 0.02).map((a, i) => <path key={i} className="rib" d={line(D.outer.map(([r, y]): P2 => [Math.sin(a) * r * k, up(y)]), false)} />)}</g>
   }
   if (section === 'waves') {
     // Seen from above and a little in front, with the head of the wall behind its foot.

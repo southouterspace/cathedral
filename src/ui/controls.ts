@@ -3,7 +3,7 @@ import { FINISHES, FINISH_NAMES } from '../model/finishes'
 import type { BayDesign } from '../model/params'
 import type { Part } from '../build/pieces'
 
-export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'sanctuary' | 'lighting' | 'waves'
+export type Section = 'bay' | 'within' | 'pier' | 'arcade' | 'triforium' | 'window' | 'vault' | 'flyer' | 'buttress' | 'ground' | 'light' | 'plan' | 'west' | 'towers' | 'belfry' | 'organ' | 'heights' | 'chapels' | 'rose' | 'crossing' | 'carving' | 'saints' | 'mosaic' | 'furnish' | 'land' | 'masonry' | 'seating' | 'sanctuary' | 'lighting' | 'waves' | 'dome'
 export type Control =
   | { key: keyof BayDesign; label: string; kind: 'length'; range: [number, number, number]; /** Later than High Gothic at any size but 0. */ later?: true }
   | { key: keyof BayDesign; label: string; kind: 'number'; range: [number, number, number]; unit?: string; typed?: boolean; /** No builder's custom sets its range. */ free?: boolean }
@@ -129,6 +129,23 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
+    id: 'dome', group: 'Outside', church: true, name: 'Dome', note: 'A dome over the crossing, from the four great arches to the lantern, in place of the vault and the flèche.', controls: [
+      { key: 'dome', label: 'Dome over the crossing', kind: 'choice', options: yes },
+      { key: 'domePlan', label: 'Plan', kind: 'choice', options: [{ value: 'round', label: 'Round' }, { value: 'eight', label: 'Eight sides' }, { value: 'twelve', label: 'Twelve sides' }, { value: 'sixteen', label: 'Sixteen sides' }] },
+      { key: 'domeRise', label: 'Curve inside', kind: 'number', range: [0.5, 2.2, 0.01], free: true }, { key: 'domeShell', label: 'Shell thickness', kind: 'length', range: [0.8, 6, 0.1] },
+      { key: 'domeInside', label: 'Inner face', kind: 'choice', options: [{ value: 'smooth', label: 'Smooth' }, { value: 'ribs', label: 'Ribs' }, { value: 'gores', label: 'Hollow gores' }, { value: 'coffers', label: 'Coffers' }, { value: 'star', label: 'Star of arches' }] },
+      { key: 'domeRibs', label: 'Ribs, gores or coffers', kind: 'count', range: [4, 40], free: true }, { key: 'domeRibDepth', label: 'Depth of the relief', kind: 'length', range: [0.2, 3, 0.05] }, { key: 'domeEye', label: 'Eye at the top', kind: 'length', range: [0, 14, 0.5] },
+      { key: 'domeShells', label: 'Shells', kind: 'choice', options: [{ value: 'one', label: 'One' }, { value: 'two', label: 'Two, one over the other' }] }, { key: 'domeOuterRise', label: 'Curve outside', kind: 'number', range: [0.7, 3, 0.01], free: true }, { key: 'domeSwell', label: 'Swell of the bulb', kind: 'number', range: [0, 40, 1], unit: '%', free: true },
+      { key: 'domeCover', label: 'Covering', kind: 'choice', options: [{ value: 'lead', label: 'Lead' }, { value: 'tile', label: 'Red tile' }, { value: 'stone', label: 'Stone' }] }, { key: 'domeOuterRibs', label: 'Ribs outside', kind: 'count', range: [0, 32], free: true },
+      { key: 'domeDrum', label: 'Drum height', kind: 'length', range: [4, 60, 0.5] }, { key: 'domeWall', label: 'Drum thickness', kind: 'length', range: [2, 8, 0.1] }, { key: 'domeOrder', label: 'Between the windows', kind: 'choice', options: [{ value: 'plain', label: 'Plain wall' }, { value: 'shafts', label: 'Shafts' }, { value: 'columns', label: 'Pairs of columns' }, { value: 'pilasters', label: 'Pilasters' }] },
+      { key: 'domeWindows', label: 'Windows', kind: 'count', range: [0, 40], free: true }, { key: 'domeWindowShape', label: 'Shape of the windows', kind: 'choice', options: [{ value: 'arched', label: 'Arched' }, { value: 'round', label: 'Round' }] }, { key: 'domeWindowWidth', label: 'Window width', kind: 'number', range: [0.2, 0.9, 0.01] },
+      { key: 'domeWindowRise', label: 'Window arch', kind: 'number', range: [1, 2.4, 0.01] }, { key: 'domeWindowLights', label: 'Lights in a window', kind: 'count', range: [1, 3] },
+      { key: 'domeArches', label: 'Arches under the drum', kind: 'count', range: [0, 48], free: true }, { key: 'domeTiers', label: 'Rows of them', kind: 'count', range: [1, 4], free: true },
+      { key: 'domeLantern', label: 'Lantern height', kind: 'length', range: [0, 60, 0.5] }, { key: 'domePinnacles', label: 'Corner spirelets', kind: 'length', range: [0, 50, 0.5] },
+      { key: 'domeChain', label: 'Chain round its foot', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'oak', label: 'Oak' }, { value: 'iron', label: 'Iron' }, { value: 'steel', label: 'Stainless steel' }] },
+    ],
+  },
+  {
     id: 'carving', group: 'The carver', name: 'Leaves and mouldings', note: 'What the chisel does wherever a shaft, a rib or a string runs.', controls: [
       { key: 'capitalSize', label: 'Capital height', kind: 'number', range: [0.5, 1.8, 0.05] }, { key: 'leafRows', label: 'Rows of leaves', kind: 'count', range: [0, 4] }, { key: 'leafCount', label: 'Leaves in a row', kind: 'count', range: [6, 28] },
       { key: 'leafCurl', label: 'Curl of the leaf', kind: 'number', range: [0, 2, 0.05] }, { key: 'baseSize', label: 'Base height', kind: 'number', range: [0.4, 2, 0.05] }, { key: 'ringSize', label: 'Shaft rings', kind: 'number', range: [0, 2, 0.05] },
@@ -167,14 +184,14 @@ export const SECTIONS: SectionDef[] = [
   { id: 'light', group: 'The place', name: 'Sun and season', note: 'The church is oriented, with its altar to the east.', controls: [] },
 ]
 
-export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west', stair: 'heights', crypt: 'chapels', seat: 'seating', altar: 'sanctuary' }
-export const partOf: Partial<Record<Section, Part>> = { heights: 'stair', chapels: 'chapel', waves: 'aisle', seating: 'seat', sanctuary: 'altar', pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', belfry: 'tower', crossing: 'crossing', furnish: 'fitting' }
+export const sectionOf: Record<Part, Section> = { pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', wall: 'arcade', vault: 'vault', flyer: 'flyer', buttress: 'buttress', roof: 'bay', floor: 'ground', aisle: 'bay', tower: 'towers', portal: 'west', rose: 'rose', crossing: 'crossing', chapel: 'plan', fitting: 'furnish', spire: 'towers', figure: 'west', stair: 'heights', crypt: 'chapels', seat: 'seating', altar: 'sanctuary', dome: 'dome' }
+export const partOf: Partial<Record<Section, Part>> = { heights: 'stair', chapels: 'chapel', waves: 'aisle', seating: 'seat', sanctuary: 'altar', pier: 'pier', arcade: 'arcade', triforium: 'triforium', window: 'window', vault: 'vault', flyer: 'flyer', buttress: 'buttress', ground: 'floor', west: 'portal', rose: 'rose', towers: 'tower', belfry: 'tower', crossing: 'crossing', dome: 'dome', furnish: 'fitting' }
 
 const SHOWS: Partial<Record<Section, { parts: Part[]; keys: (keyof BayDesign)[] }>> = {
   bay: { parts: [], keys: ['naveSpan', 'aisleSpan', 'vaultHeight'] }, pier: { parts: ['pier'], keys: [] }, arcade: { parts: ['arcade', 'wall'], keys: [] }, triforium: { parts: ['triforium'], keys: ['triforiumArches'] },
   window: { parts: ['window'], keys: ['lights', 'foils'] }, vault: { parts: ['vault'], keys: ['vaultRise'] }, flyer: { parts: ['flyer'], keys: ['flyerTiers'] }, buttress: { parts: ['buttress'], keys: ['buttressDepth'] }, ground: { parts: ['floor'], keys: ['footingSpread'] },
   plan: { parts: ['chapel'], keys: ['naveBays', 'choirBays', 'transeptBays', 'apseSides'] }, west: { parts: ['portal', 'figure'], keys: [] }, rose: { parts: ['rose'], keys: [] }, towers: { parts: ['tower', 'spire'], keys: [] }, belfry: { parts: ['tower'], keys: [] },
-  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, chapels: { parts: ['chapel', 'crypt'], keys: [] }, seating: { parts: ['seat'], keys: [] }, sanctuary: { parts: ['altar'], keys: [] }, furnish: { parts: ['fitting'], keys: [] }, saints: { parts: [], keys: [] },
+  crossing: { parts: ['crossing'], keys: ['flecheHeight'] }, dome: { parts: ['dome'], keys: ['dome'] }, carving: { parts: [], keys: ['leafRows', 'stringSize', 'ribShape'] }, chapels: { parts: ['chapel', 'crypt'], keys: [] }, seating: { parts: ['seat'], keys: [] }, sanctuary: { parts: ['altar'], keys: [] }, furnish: { parts: ['fitting'], keys: [] }, saints: { parts: [], keys: [] },
 }
 /** What a name in the parts list stands for in the building. */
 export const showsSection = (id: Section) => SHOWS[id] ?? null
@@ -187,7 +204,7 @@ const LIT: Partial<Record<keyof BayDesign, Part[]>> = {
 const INSIDE: Partial<Record<keyof BayDesign, Part[]>> = { pierCore: ['pier', 'wall', 'crossing'], vaultCore: ['vault'], flyerCore: ['flyer'], buttressCore: ['buttress'], towerCore: ['tower', 'spire'], waveCore: ['aisle'], roofFrame: ['roof'], foundation: ['floor'], facing: ['pier', 'wall', 'buttress'], rebar: ['pier', 'wall', 'buttress'], squeeze: ['pier', 'wall', 'buttress'], hiddenSteel: ['pier', 'wall', 'vault', 'buttress', 'tower'], roofGuard: ['roof'], moveJoints: ['pier', 'wall'], quake: ['floor'], fireFor: ['roof'], lasts: ['pier', 'wall', 'vault', 'buttress'] }
 /** What a control changes. A material lights up everything built of it. */
 export const showsControl = (key: keyof BayDesign): { parts: Part[]; keys: (keyof BayDesign)[] } =>
-  INSIDE[key] ? { parts: INSIDE[key]!, keys: key === 'foundation' ? ['footingSpread'] : [] } : key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
+  key.startsWith('dome') ? { parts: ['dome'], keys: [key] } : INSIDE[key] ? { parts: INSIDE[key]!, keys: key === 'foundation' ? ['footingSpread'] : [] } : key === 'pierStone' ? { parts: ['pier', 'arcade', 'triforium', 'window', 'wall', 'aisle'], keys: [] } : key === 'buttressStone' ? { parts: ['buttress', 'flyer'], keys: [] } : key === 'vaultStone' ? { parts: ['vault'], keys: [] } : key === 'scheme' ? { parts: [], keys: ['vaultHeight', 'naveSpan', 'aisleSpan'] } : LIT[key] ? { parts: LIT[key]!, keys: [] } : { parts: [], keys: [key] }
 
 /** How far the sliders run once a core or a steel frame does the work, in pieds. */
 const FURTHER: [when: (d: BayDesign) => boolean, Partial<Record<keyof BayDesign, number>>][] = [
@@ -199,8 +216,14 @@ export const periodOf = (key: keyof BayDesign) => { const c = SECTIONS.flatMap(s
 
 /** What shapes a column between its foot and its top. */
 const COLUMN: (keyof BayDesign)[] = ['pierTop', 'flutesFoot', 'flutesTop', 'fluteDepth']
+/** Choices of a dome that do nothing as the others stand are put away. */
+const DOME: Partial<Record<keyof BayDesign, (d: BayDesign) => boolean>> = {
+  domeRibs: d => d.domeInside !== 'smooth', domeRibDepth: d => d.domeInside !== 'smooth', domeOuterRise: d => d.domeShells === 'two', domeSwell: d => d.domeShells === 'two', domeTiers: d => d.domeArches >= 1,
+  domeWindowShape: d => d.domeWindows >= 1, domeWindowWidth: d => d.domeWindows >= 1, domeWindowRise: d => d.domeWindows >= 1 && d.domeWindowShape === 'arched', domeWindowLights: d => d.domeWindows >= 1 && d.domeWindowShape === 'arched',
+}
+const domed = (c: Control, d: BayDesign) => !c.key.startsWith('dome') || c.key === 'dome' || (d.dome === 'yes' && (DOME[c.key]?.(d) ?? true))
 /** The vault height is only the player's to set when no figure rules it. */
 export const sectionFor = (id: Section, d: BayDesign): SectionDef => {
   const s = SECTIONS.find(x => x.id === id)!
-  return { ...s, controls: s.controls.map(c => further(c, d)).filter(c => (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'rosePetals' && c.key !== 'roseRings') || !d.roseWest || !d.roseArms) && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
+  return { ...s, controls: s.controls.map(c => further(c, d)).map(c => (c.key === 'domeChain' && c.kind === 'choice' && !flag('modern') && d.domeChain !== 'steel' ? { ...c, options: c.options.filter(o => o.value !== 'steel') } : c.key === 'flecheHeight' && c.kind === 'length' && d.dome === 'yes' ? { ...c, label: 'Flèche height, when no dome' } : c)).filter(c => domed(c, d) && (!INSIDE[c.key] || flag('modern')) && (!COLUMN.includes(c.key) || flag('columns')) && (c.key !== 'fluteDepth' || d.flutesFoot >= 1 || d.flutesTop >= 1) && (c.key !== 'vaultHeight' || d.scheme === 'free') && ((c.key !== 'rosePetals' && c.key !== 'roseRings') || !d.roseWest || !d.roseArms) && ((c.key !== 'figureLow' && c.key !== 'figureHigh') || d.scheme !== 'triangulum')) }
 }

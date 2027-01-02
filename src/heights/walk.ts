@@ -99,7 +99,11 @@ export function upper(d: BayDesign, l: Plan): Upper {
     }
   }
   // ---- Under the great roof
-  if (attic) {
+  if (attic && l.dome) {
+    const from = l.dome.S + 0.35, half = 0.28
+    for (const s of [1, -1]) strip([s * from, B, 0], [s * (l.south - 0.55), B, 0], half, true)
+    strip([0, B, from], [0, B, l.west - 0.45], half, true); strip([0, B, -from], [0, B, -l.east + 0.6], half, true)
+  } else if (attic) {
     const q = w.deck, m = (q + 0.55) / 2 + 0.05, half = 0.28
     for (const [a, b] of [[[-m, -m], [m, -m]], [[m, -m], [m, m]], [[m, m], [-m, m]], [[-m, m], [-m, -m]]]) strip([a[0], B, a[1]], [b[0], B, b[1]], 0.3, true)
     for (const s of [1, -1]) strip([s * m, B, 0], [s * (l.south - 0.55), B, 0], half, true)
@@ -129,6 +133,7 @@ export function upper(d: BayDesign, l: Plan): Upper {
     }
   }
   if (!Object.keys(towers).length) missing.push('The walls of the west towers are too thick, or too thin, for a stair and its passages.')
+  if (l.dome) { missing.push('The foot of the dome stands between the roofs, so no way leads from one arm to the next above the vaults.'); const { S, shelf } = l.dome, on = stopAt(list, { lo: [-S, g.wallTop - 0.2, -S], hi: [S, shelf, S] }); list.splice(0, list.length, ...on) }
   const climb = climbOf(l, w, vices, lv, towers), south = vices['south tower'] ?? Object.values(vices)[0]
   return { ways: list, holes: [], climb, steps: south?.steps ?? 0, missing }
 }
@@ -158,6 +163,7 @@ function climbOf(l: Plan, w: Ways, vices: Record<string, Vice>, lv: ReturnType<t
   if (!attic) return { points, stops }
   const B = attic.y, zin = attic.reach - HALF, m = (w.deck + 0.55) / 2 + 0.05
   go([x, w.head, zin], [S + 0.95, w.head, zin], [S, B, zin], [S - 0.55, B, zin], [S - 0.55, B, 0], [S - 2.6, B, 0]); stop('roof', H, 0.22)
+  if (l.dome) { go([l.dome.S + 0.8, B, 0]); return { points, stops } }
   go([m, B, 0], [m, B, m * 0.6]); const c = wheelOf(l, w); stop('wheel', c ? Math.atan2(m - c.x, m * 0.6 - c.z) : 0.3, c ? 0.12 : -0.5); go([m, B, m], [0, B, m])
   const t = towers['south tower'], s = vices['south tower'], zb = l.west + lv.xc
   if (!t || !s || !t.link || !s.doors.some(d => d.id === 'loft')) { go([0, B, l.west - 1.2]); return { points, stops } }

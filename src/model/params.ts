@@ -176,6 +176,48 @@ export interface BayDesign {
   crossingPier: number
   flecheHeight: number
 
+  // ---- A dome over the crossing, in place of its vault and its flèche; see dome/dome.ts.
+  dome: 'no' | 'yes'
+  /** Its plan, from the drum to the lantern. */
+  domePlan: 'round' | 'eight' | 'twelve' | 'sixteen'
+  /** The dark storey behind the roofs: arches round it, and rows of them, one above another. 0 arches leaves a plain wall. */
+  domeArches: number
+  domeTiers: number
+  /** Height of the drum that stands clear of the roofs, and the thickness of its wall. */
+  domeDrum: number
+  domeWall: number
+  domeWindows: number
+  domeWindowShape: 'arched' | 'round'
+  /** Width of a window against the room it has. */
+  domeWindowWidth: number
+  domeWindowRise: number
+  domeWindowLights: number
+  /** What stands between the windows outside. */
+  domeOrder: 'plain' | 'shafts' | 'columns' | 'pilasters'
+  /** Rise of the curve seen from below over its half span: 1 is a half circle. */
+  domeRise: number
+  domeInside: 'smooth' | 'ribs' | 'gores' | 'coffers' | 'star'
+  /** How many ribs, gores, coffers in a ring, or crossing arches. */
+  domeRibs: number
+  /** How far the ribs stand out, or how deep the gores and coffers are sunk. */
+  domeRibDepth: number
+  /** Thickness of the shell. */
+  domeShell: number
+  /** One shell seen from both sides, or a second over it. */
+  domeShells: 'one' | 'two'
+  domeOuterRise: number
+  /** How far the outer shell swells beyond its foot before it closes, in hundredths of its half width. */
+  domeSwell: number
+  domeCover: 'lead' | 'tile' | 'stone'
+  domeOuterRibs: number
+  /** The round opening at the top. 0 closes it. */
+  domeEye: number
+  domeLantern: number
+  /** Spirelets on the four corners of the square it stands on. */
+  domePinnacles: number
+  /** What ties its foot together, out of sight. */
+  domeChain: 'none' | 'oak' | 'iron' | 'steel'
+
   // ---- Carving, the same wherever it recurs
   leafRows: number
   leafCount: number
@@ -232,6 +274,8 @@ export const DEFAULT: BayDesign = {
   soil: 'gravel', footingSpread: 1.7, wind: 120,
   naveBays: 7, choirBays: 3, transeptBays: 2, apseSides: 7, chapelDepth: 1,
   portalDepth: 9, portalOrders: 5, portalGable: 1, roseSize: 0.86, rosePetals: 12, roseRings: 2, roseWest: '', roseArms: '', kings: 16, towerHeight: 190, belfryLights: 2, towerWall: 3.5, spireHeight: 130, crossingPier: 1.35, flecheHeight: 100,
+  dome: 'no', domePlan: 'eight', domeArches: 16, domeTiers: 2, domeDrum: 20, domeWall: 3, domeWindows: 16, domeWindowShape: 'arched', domeWindowWidth: 0.6, domeWindowRise: 1.6, domeWindowLights: 1, domeOrder: 'shafts',
+  domeRise: 1.48, domeInside: 'ribs', domeRibs: 8, domeRibDepth: 1, domeShell: 2, domeShells: 'two', domeOuterRise: 1.6, domeSwell: 0, domeCover: 'lead', domeOuterRibs: 8, domeEye: 6, domeLantern: 20, domePinnacles: 20, domeChain: 'iron',
   leafRows: 2, leafCount: 16, leafCurl: 1, capitalSize: 1, baseSize: 1, ringSize: 1, stringSize: 1, ribShape: 'roll', crockets: 1, barRoll: 1,
   statueStone: 'limestone', statueInside: 'paintedWood', statueAge: 0.4, saints: '', pictures: '', own: '', great: 'yes', crosses: 'yes', drawn: '',
   choirScreen: 'rood', altarSteps: 3, altarCandles: 6, stalls: 'yes', labyrinth: 'yes', corona: 12, floorPattern: 'chequer',

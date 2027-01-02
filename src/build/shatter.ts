@@ -18,7 +18,9 @@ const ORDER: Record<PartId, Partial<Record<Part, number>>> = {
   buttress: { buttress: 0, flyer: 0.4, vault: 1.1, wall: 1.3, window: 1.4, aisle: 0.8, roof: 1.5, triforium: 1.8 },
   wall: { wall: 0, window: 0.1, vault: 0.5, flyer: 0.6, roof: 0.7, triforium: 0.9 },
   pier: { pier: 0, arcade: 0.25, triforium: 0.4, wall: 0.5, window: 0.6, vault: 0.55, aisle: 0.7, flyer: 0.9, roof: 1 },
-  crossing: { crossing: 0, vault: 0.4, wall: 0.6, arcade: 0.5, triforium: 0.6, window: 0.7, pier: 0.8, roof: 0.8, spire: 0.7, aisle: 0.9, flyer: 1.1 },
+  crossing: { crossing: 0, dome: 0.3, vault: 0.4, wall: 0.6, arcade: 0.5, triforium: 0.6, window: 0.7, pier: 0.8, roof: 0.8, spire: 0.7, aisle: 0.9, flyer: 1.1 },
+  // A dome comes down through its own eye, and takes the drum with it. The arches it stood on may stay up.
+  dome: { dome: 0, roof: 0.9 },
   tower: { tower: 0, spire: 0.15, buttress: 0.3, rose: 0.8, figure: 0.8, vault: 1.1, roof: 1, wall: 1.3, window: 1.3, arcade: 1.5, triforium: 1.4, pier: 1.6, aisle: 1.2, flyer: 1.2 },
   // A spire that goes over comes down through the first bays of the nave.
   spire: { spire: 0, roof: 1.2, vault: 1.5, window: 1.7 },
@@ -45,12 +47,14 @@ const falls = (cause: PartId, part: Part, set: string) => {
   if (part === 'spire' && !front && !(middle && !FRONTS.includes(cause))) return undefined
   if (middle && part === 'spire' && cause !== 'crossing' && cause !== 'fleche') return 1.3
   if (middle && part === 'crossing' && !FRONTS.includes(cause) && cause !== 'crossing' && cause !== 'fleche') return 1.2
+  // A dome goes down with the great piers, or by its own fault, and with nothing else.
+  if (part === 'dome') return ORDER[cause].dome
   // The timbers and boards go down with the roof they carry.
   return ORDER[cause][part === 'stair' ? 'roof' : part]
 }
 /** How far from where it began a fall can reach, in metres. */
-export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13, footing: 30 }
-export const BREAKS = ['frame', 'respond', 'corbelled respond', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'apse', 'apse panel', 'apse corner', 'heights', 'west front', 'belfry', ...OVER]
+export const REACH: Partial<Record<PartId, number>> = { tower: 24, spire: 26, fleche: 13, dome: 13, footing: 30 }
+export const BREAKS = ['frame', 'respond', 'corbelled respond', 'flyer', 'buttress', 'panel', 'aisle', 'centre', 'corner', 'corner panel', 'corner centre', 'tower panel', 'crossing', 'dome', 'dome side', 'apse', 'apse panel', 'apse corner', 'heights', 'west front', 'belfry', ...OVER]
 
 /** Added to the kind of a stone that falls to the floor of a crypt and not to that of the church. */
 export const DEEP = 4

@@ -15,6 +15,11 @@ const arches = (key: 'arcadeRise' | 'triforiumRise' | 'vaultRise', top = 9): Mod
 /** Notes name a church only where the shape there was looked up: see begin.sources.md. */
 /** A waved wall with every choice of its curve set, so that nothing is left over from the one before. */
 const wave = (p: Partial<BayDesign>): Partial<BayDesign> => ({ waveFoot: 0, waveTop: 0, waveCount: 1, waveCountTop: 1, waveSlideFoot: 0, waveSlideTop: 0, waveBreadth: 0, waveBoth: 0, waveRest: 1.5, waveBow: 0, ...p })
+/** A dome with every choice made, for the same reason. */
+const dome = (p: Partial<BayDesign>): Partial<BayDesign> => ({
+  dome: 'yes', domePlan: 'round', domeArches: 16, domeTiers: 1, domeDrum: 16, domeWall: 4, domeWindows: 16, domeWindowShape: 'arched', domeWindowWidth: 0.5, domeWindowRise: 1, domeWindowLights: 1, domeOrder: 'plain',
+  domeRise: 1, domeInside: 'smooth', domeRibs: 8, domeRibDepth: 0.5, domeShell: 2, domeShells: 'one', domeOuterRise: 1.1, domeSwell: 0, domeCover: 'lead', domeOuterRibs: 0, domeEye: 0, domeLantern: 0, domePinnacles: 0, domeChain: 'iron', ...p,
+})
 export const MODELS: Partial<Record<Section, Model[]>> = {
   pier: [
     { name: 'Single column', note: 'A plain round column, as around the ambulatory of Reims.', patch: { pierShafts: 0, pierTop: 100, flutesFoot: 0, flutesTop: 0 } },
@@ -38,6 +43,16 @@ export const MODELS: Partial<Record<Section, Model[]>> = {
     { name: 'Four lights', note: 'The pair halved once more, with a small rose over each half and a great one above.', patch: { lights: 4, foils: 6, tracery: 0.5 } },
   ],
   vault: arches('vaultRise', 1.8),
+  dome: [
+    { name: 'No dome', note: 'The vault of the crossing and the flèche over it, as at Amiens.', patch: { dome: 'no' } },
+    { name: 'Lantern tower', note: 'Eight sides, tall windows and a ribbed shell, after the tower of Coutances. The one High Gothic shape among these.', patch: dome({ domePlan: 'eight', domeArches: 16, domeTiers: 2, domeDrum: 34, domeWindowRise: 1.8, domeWindowWidth: 0.62, domeOrder: 'shafts', domeRise: 1.3, domeInside: 'ribs', domeRibDepth: 1, domeShells: 'two', domeOuterRise: 1.5, domeOuterRibs: 8, domePinnacles: 34 }) },
+    { name: 'Crown of light', note: 'A low shell on a ring of forty windows, between forty ribs, after Hagia Sophia in Constantinople. Out of period: sixth century.', patch: dome({ domeArches: 0, domeDrum: 12, domeWindows: 40, domeWindowWidth: 0.6, domeRise: 0.9, domeInside: 'ribs', domeRibs: 40, domeRibDepth: 0.4, domeShell: 2.2, domeWall: 3 }) },
+    { name: 'Pointed cloister', note: 'Eight sides, two shells, red tile and white ribs, after Brunelleschi’s dome in Florence. Out of period: begun in 1420.', patch: dome({ domePlan: 'eight', domeArches: 0, domeDrum: 18, domeWindows: 8, domeWindowShape: 'round', domeWindowWidth: 0.5, domeOrder: 'pilasters', domeRise: 1.48, domeShells: 'two', domeOuterRise: 1.5, domeCover: 'tile', domeOuterRibs: 8, domeEye: 5, domeLantern: 24 }) },
+    { name: 'Umbrella', note: 'Twelve hollow gores with a round window under each, after the Pazzi Chapel in Florence. Out of period: fifteenth century.', patch: dome({ domeArches: 12, domeDrum: 10, domeWindows: 12, domeWindowShape: 'round', domeWindowWidth: 0.55, domeInside: 'gores', domeRibs: 12, domeRibDepth: 0.8, domeCover: 'tile', domeEye: 4, domeLantern: 12 }) },
+    { name: 'Great drum', note: 'Sixteen windows between paired columns, sixteen ribs and a tall lantern, after Saint Peter’s in Rome. Out of period: sixteenth century.', patch: dome({ domeArches: 16, domeDrum: 26, domeWindowWidth: 0.42, domeOrder: 'columns', domeRise: 1.2, domeInside: 'ribs', domeRibs: 16, domeRibDepth: 0.6, domeShells: 'two', domeOuterRise: 1.35, domeOuterRibs: 16, domeEye: 5, domeLantern: 26 }) },
+    { name: 'Star of arches', note: 'Eight arches cross each other and leave a star of light, after Guarini’s San Lorenzo in Turin. Out of period: seventeenth century.', patch: dome({ domePlan: 'eight', domeDrum: 24, domeWindows: 8, domeWindowWidth: 0.55, domeRise: 1.1, domeInside: 'star', domeRibDepth: 1.2, domeEye: 7, domeLantern: 26, domeOrder: 'pilasters' }) },
+    { name: 'Bulb', note: 'An outer shell of timber and lead that swells past its drum and runs up to a point, as on churches of Russia and Bavaria. Outside the building tradition of this church.', patch: dome({ domeArches: 16, domeDrum: 30, domeWindows: 8, domeWindowWidth: 0.35, domeShells: 'two', domeOuterRise: 2.4, domeSwell: 22 }) },
+  ],
   waves: [
     { name: 'Straight', note: 'A flat wall, as the period built.', patch: wave({}) },
     { name: 'Serpentine', note: 'The same wave from foot to top, as in the crinkle-crankle garden walls of Suffolk. Later than High Gothic.', patch: wave({ waveFoot: 2, waveTop: 2 }) },
@@ -56,4 +71,4 @@ export const MODELS: Partial<Record<Section, Model[]>> = {
   ],
 }
 
-export const chosen = (m: Model, d: BayDesign) => Object.entries(m.patch).every(([k, v]) => Math.abs(Number(d[k as keyof BayDesign]) - Number(v)) < 0.011)
+export const chosen = (m: Model, d: BayDesign) => Object.entries(m.patch).every(([k, v]) => (typeof v === 'string' ? d[k as keyof BayDesign] === v : Math.abs(Number(d[k as keyof BayDesign]) - Number(v)) < 0.011))

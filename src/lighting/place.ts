@@ -1,6 +1,7 @@
 import { opensAt } from '../chapels/beside'
 import type { Niche } from '../build/front'
 import type { Step } from '../build/fittings'
+import { flecheOf } from '../dome/dome'
 import { m, vaultY, type BayDesign } from '../model/params'
 import type { Plan } from '../model/plan'
 import { isHung, webOf, type Fixture, type Group, type LightingDesign, type Station } from './design'
@@ -53,7 +54,7 @@ function spots(q: Group, d: BayDesign, s: Church): Spot[] {
   switch (q.station) {
     case 'vault': each((a, t, b, i, k) => { for (const [j, o] of fan(rows, b * 0.9).entries()) out.push({ at: a.put(k * wall, ledge, t + o), to: a.put(-k * g.a * 0.3, g.H - 0.8, t + o * 0.8), hand: k, bay: i, name: `${a.name} ${i + 1} ${k} ${j}` }) }); break
     case 'aisles': each((a, t, b, i, k) => { if (i === 0 && (a.name === 'south' || a.name === 'north')) return; for (const [j, o] of fan(rows, b * 0.7).entries()) out.push({ at: a.put(k * (g.a + R + 0.35), g.capital + 0.3, t - b + 0.75 + o), to: a.put(k * (g.a + g.A * 0.62), g.aisleTop - 0.6, t + o), hand: k, bay: i, name: `${a.name} ${i + 1} ${k} ${j}` }) }); break
-    case 'crossing': for (const x of both) for (const z of both) { const r = g.a - R * d.crossingPier - 0.5; for (const [j, o] of fan(rows, 1).entries()) out.push({ at: [x * (r + o * 0.3), g.spring - 1.2, z * (r - o * 0.3)], to: [-x * g.a * 0.2, g.H - 0.5, -z * g.a * 0.2], hand: x * z, bay: 0, name: `${x} ${z} ${j}` }) } break
+    case 'crossing': for (const x of both) for (const z of both) { const r = g.a - R * d.crossingPier - 0.5; for (const [j, o] of fan(rows, 1).entries()) out.push({ at: [x * (r + o * 0.3), g.spring - 1.2, z * (r - o * 0.3)], to: [-x * g.a * 0.2, l.dome ? l.dome.spring + l.dome.rise * 0.5 : g.H - 0.5, -z * g.a * 0.2], hand: x * z, bay: 0, name: `${x} ${z} ${j}` }) } break
     case 'apse': for (let i = 1; i < l.sides; i++) { const f = i * 2 * l.half, c = Math.cos(f), v = -Math.sin(f), r = g.a - R - 0.4; out.push({ at: [c * r, ledge, -l.east + v * r], to: [-c * g.a * 0.25, g.H - 1, -l.east - g.a * 0.2], hand: c >= 0 ? 1 : -1, bay: i, name: `pier ${i}` }) } break
     case 'nave': each((a, t, b, i, k) => { for (const [j, o] of fan(rows, b).entries()) out.push({ at: a.put(k * wall, ledge, t + o + 0.7), to: a.put(-k * g.a * 0.22, 0.85, t + o + a.east * 4), hand: k, bay: i, name: `${a.name} ${i + 1} ${k} ${j}` }) }, ['nave', 'south', 'north']); break
     case 'lanterns': for (const a of arms.filter(a => a.name === 'nave')) for (const v of bays(a)) { const y = Math.max(3.2, Math.min(g.capital * 0.82, 6)); for (const [j, u] of (rows === 1 ? [0] : fan(rows, g.a * 1.05)).entries()) out.push({ at: [u, y, v.t], to: [u, 0, v.t], hand: u >= 0 ? 1 : -1, bay: v.i, hook: g.spring + vaultY(g.a, v.b, g.vaultRise, u, 0), name: `${v.i + 1} ${j}` }) } break
@@ -72,7 +73,7 @@ function spots(q: Group, d: BayDesign, s: Church): Spot[] {
     case 'flyers': each((a, t, b, i, k) => { if (i === 0 || (a.name === 'nave' && i >= a.n)) return; for (const [j, o] of fan(rows, b * 0.8).entries()) out.push({ at: a.put(k * (g.outer + 0.1), g.aisleTop + 1.6, t + o), to: a.put(k * (g.a + 1.2), g.wallTop - 9.5, t + o), hand: k, bay: i, name: `${a.name} ${i + 1} ${k} ${j}` }) }); break
     case 'arms': { const far = Math.min(13, g.wallTop / 3), face = l.south + 1.2; for (const k of both) for (const [j, z] of fan(Math.max(2, rows + 1), g.a * 1.7).entries()) { const x = k * (face + far); out.push({ at: [x, foot(x, z) + 0.06, z], to: [k * face, g.wallTop * 0.42, z * 0.85], hand: z >= 0 ? k : -k, bay: 0, name: `${k} ${j}` }) } break }
     case 'chevet': for (let i = 0; i < l.sides; i++) { const f = (i * 2 + 1) * l.half, c = Math.cos(f), v = -Math.sin(f), r = l.round - l.east + 6; if (l.lady.n && Math.abs(c) < 0.25) continue; const x = c * r, z = -l.east + v * r; out.push({ at: [x, foot(x, z) + 0.06, z], to: [c * g.a, g.wallTop * 0.5, -l.east + v * g.a], hand: c >= 0 ? 1 : -1, bay: i, name: `side ${i + 1}` }) } break
-    case 'fleche': { const f = m(d.flecheHeight); if (f < 2) break; const top = g.wallTop + 0.15 + g.roofRise, r = 3.1, y = top - (g.roofRise * r) / g.a + 0.9; for (const x of both) for (const z of both) out.push({ at: [x * r, y, z * r], to: [x * 0.3, top + f * 0.3, z * 0.3], hand: x * z, bay: 0, name: `${x} ${z}` }); break }
+    case 'fleche': { const f = m(flecheOf(d)); if (f < 2) break; const top = g.wallTop + 0.15 + g.roofRise, r = 3.1, y = top - (g.roofRise * r) / g.a + 0.9; for (const x of both) for (const z of both) out.push({ at: [x * r, y, z * r], to: [x * 0.3, top + f * 0.3, z * 0.3], hand: x * z, bay: 0, name: `${x} ${z}` }); break }
     case 'path': for (let i = 0; i < 6; i++) for (const k of both) { const x = k * 3.6, z = west + l.portal + 5 + i * 5.5; out.push({ at: [x, foot(x, z) + 0.85, z], to: [x, foot(x, z), z], hand: k, bay: i, name: `${i} ${k}` }) } break
   }
   return out

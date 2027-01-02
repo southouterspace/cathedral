@@ -633,7 +633,7 @@ export class Viewer {
   setOverlays(o: { forces: boolean; geometry: boolean; within: boolean }) { this.showForces = o.forces; this.showGeometry = o.geometry; this.showWithin = o.within; this.lines(); this.paint(); this.invalidate() }
 
   private paint() {
-    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire', crypt: 'crypt', footing: 'crypt', niche: 'chapel', aisle: 'aisle' }
+    const worst = new Map<Part, 'risk' | 'fails'>(), under: Record<PartId, Part> = { vault: 'vault', flyer: 'flyer', buttress: 'buttress', pier: 'pier', wall: 'wall', ground: 'floor', crossing: 'crossing', tower: 'tower', spire: 'spire', fleche: 'spire', crypt: 'crypt', footing: 'crypt', niche: 'chapel', aisle: 'aisle', dome: 'dome' }
     if (this.showForces) for (const c of this.analysis?.checks ?? []) if (c.status !== 'stands' && worst.get(under[c.part]) !== 'fails') worst.set(under[c.part], c.status)
     for (const p of PARTS) {
       const s = worst.get(p), on = p === this.selected, lit = this.hint?.parts.includes(p)
@@ -757,8 +757,8 @@ export class Viewer {
     if (this.view !== 'walk' || !this.bay || this.crash || this.lit || this.painting || (this.sun.visible && (!this.sun.shadow.map || this.sun.shadow.needsUpdate))) return
     if (!this.bake) {
       if (performance.now() < this.bakeWait) return
-      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', h = g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
-      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church ? Math.max(8, Math.min(12, Math.round(h / 6))) : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
+      const g = this.bay.dims, p = this.bay.plan, church = this.bay.scope !== 'bay', over = church ? p.dome : null, h = over ? over.crown : g.H, w = 2 * (church ? Math.max(p.south - 0.6, p.ring) : g.outer - 0.7), l = church ? p.west - 0.6 + p.far : this.bays * g.L, mid = church ? (p.west - 0.6 - p.far) / 2 : 0
+      const nx = church ? Math.min(20, Math.round(w / 4.2)) : 6, ny = Math.min(church ? Math.max(8, Math.min(over ? 16 : 12, Math.round(h / (over ? 4.5 : 6)))) : 10, Math.round(h / 4)), nz = Math.min(church ? 36 : 16, Math.max(3, Math.round(l / (church ? 4.2 : 3.6))))
       const k = `${w.toFixed(2)}|${h.toFixed(2)}|${l.toFixed(2)}`
       if (!this.grid || this.grid.userData.k !== k) {
         this.grid?.removeFromParent(); this.grid?.dispose()
@@ -1308,7 +1308,7 @@ export class Viewer {
       const n = r.tag.length, mix = new Float32Array(n * 9); for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) { mix[i * 9 + j] = r.chunk[i * 4 + j]; mix[i * 9 + 4 + j] = r.seed[i * 4 + j] } mix[i * 9 + 8] = r.tag[i] }
       const piece = new THREE.InterleavedBuffer(mix, 9); g.setAttribute('chunk', new THREE.InterleavedBufferAttribute(piece, 4, 0)); g.setAttribute('chunkSeed', new THREE.InterleavedBufferAttribute(piece, 4, 4)); g.setAttribute('chunkKind', new THREE.InterleavedBufferAttribute(piece, 1, 8))
       // One bay goes first and pulls its neighbours after it.
-      const church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' ? 0 : cause === 'footing' ? -(this.bay!.plan.corner + this.bay!.plan.east) / 2 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry'
+      const church = this.scope !== 'bay', front = cause === 'tower' || cause === 'spire', from = !church ? 0 : front ? this.bay!.plan.west : cause === 'crossing' || cause === 'fleche' || cause === 'dome' ? 0 : cause === 'footing' ? -(this.bay!.plan.corner + this.bay!.plan.east) / 2 : rows > 6 ? this.slice : 0, reach = (church && REACH[cause]) || Infinity, own = set === 'west front' || set === 'crossing' || set === 'belfry' || set.startsWith('dome')
       const wait = (far: number) => (!church || own ? 0 : far > reach ? 1e6 : far * 0.055)
       const spot = new THREE.InstancedInterleavedBuffer(new Float32Array(at.flatMap((p, i) => [p.x, p.z, Math.cos(p.turn), Math.sin(p.turn), wait(Math.hypot(p.x, p.z - from)), p.pane ?? i])), 6, 1), of = (name: string, size: number, off: number) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(spot, size, off))
       of('place', 4, 0); of('wait', 1, 4); of('pick', 1, 5)

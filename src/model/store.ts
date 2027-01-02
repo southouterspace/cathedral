@@ -32,6 +32,7 @@ const CHOICES: Partial<Record<keyof BayDesign, string[]>> = {
   scheme: ['quadratum', 'triangulum', 'free'], pierStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'], buttressStone: ['limestone', 'sandstone', 'brick', 'granite', 'marble', 'oak'],
   vaultStone: ['limestone', 'sandstone', 'brick', 'tufa'], glass: ['cobalt', 'ruby', 'grisaille'], soil: ['rock', 'gravel', 'sand', 'clay'], ribShape: ['roll', 'keel', 'chamfer'],
   pierCore: ['solid', 'concrete', 'steel', 'tendons'], vaultCore: ['solid', 'concrete', 'tendons'], flyerCore: ['solid', 'concrete', 'tendons', 'ornament'], buttressCore: ['solid', 'concrete', 'tendons'], towerCore: ['solid', 'concrete', 'steel', 'tendons'], waveCore: ['solid', 'tendons'], roofFrame: ['oak', 'glulam', 'steel'], foundation: ['footings', 'piles', 'isolated'],
+  dome: ['no', 'yes'], domePlan: ['round', 'eight', 'twelve', 'sixteen'], domeWindowShape: ['arched', 'round'], domeOrder: ['plain', 'shafts', 'columns', 'pilasters'], domeInside: ['smooth', 'ribs', 'gores', 'coffers', 'star'], domeShells: ['one', 'two'], domeCover: ['lead', 'tile', 'stone'], domeChain: ['none', 'oak', 'iron', 'steel'],
   hiddenSteel: ['ordinary', 'stainless'], roofGuard: ['none', 'divided'], moveJoints: ['none', 'hidden'],
   statueStone: [...FINISHES], statueInside: [...FINISHES],
   choirScreen: ['rood', 'screen', 'open'], stalls: ['yes', 'no'], labyrinth: ['yes', 'no'], crosses: ['yes', 'no'], great: ['yes', 'no'], floorPattern: ['plain', 'chequer', 'cosmati'],
@@ -45,6 +46,7 @@ const HARD: Partial<Record<keyof BayDesign, [number, number]>> = {
   waveFoot: [-6, 12], waveTop: [-6, 12], waveCount: [1, 6], waveCountTop: [1, 6], waveSlideFoot: [-100, 100], waveSlideTop: [-100, 100], waveBreadth: [-100, 100], waveBoth: [0, 100], waveRest: [0, 20], waveBow: [-6, 6],
   naveBays: [1, 24], choirBays: [0, 12], transeptBays: [0, 8], apseSides: [3, 17], chapelDepth: [0, 4], portalDepth: [1, 30], portalOrders: [1, 12], portalGable: [0, 3], roseSize: [0.2, 1], rosePetals: [3, 48], roseRings: [0, 2], kings: [0, 60],
   towerHeight: [60, 700], belfryLights: [1, 6], towerWall: [1, 16], spireHeight: [0, 700], crossingPier: [0.6, 4], flecheHeight: [0, 500], leafRows: [0, 6], leafCount: [3, 48], leafCurl: [0, 4], capitalSize: [0.2, 3], baseSize: [0.1, 4], ringSize: [0, 4], stringSize: [0, 4],
+  domeArches: [0, 64], domeTiers: [1, 5], domeDrum: [0, 160], domeWall: [1, 20], domeWindows: [0, 64], domeWindowWidth: [0.1, 0.95], domeWindowRise: [1, 3], domeWindowLights: [1, 4], domeRise: [0.3, 3], domeRibs: [3, 64], domeRibDepth: [0, 6], domeShell: [0.4, 16], domeOuterRise: [0.3, 4], domeSwell: [0, 60], domeOuterRibs: [0, 64], domeEye: [0, 40], domeLantern: [0, 160], domePinnacles: [0, 120],
   crockets: [0, 3], barRoll: [0, 4], statueAge: [0, 1], altarSteps: [0, 12], altarCandles: [0, 12], corona: [0, 96],
 }
 export const clamp = (key: keyof BayDesign, v: number) => { const h = HARD[key]; return h ? Math.min(h[1], Math.max(h[0], v)) : v }

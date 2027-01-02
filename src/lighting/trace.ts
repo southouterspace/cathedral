@@ -64,7 +64,7 @@ export interface Air { min: V3; n: V3; cell: number }
 export function airs(s: Church, top: number): { inside: Air; outside: Air } {
   const l = s.plan, g = l.g, make = (lo: V3, hi: V3, most: number, least: number): Air => { const size = hi.map((v, i) => v - lo[i]), cell = Math.max(least, Math.cbrt((size[0] * size[1] * size[2]) / most)); return { min: lo, cell, n: size.map(v => Math.max(2, Math.ceil(v / cell))) as V3 } }
   const wide = Math.max(l.south, l.corner) + 2
-  return { inside: make([-wide, -0.5, -l.far], [wide, g.H + 1, l.west + 1], 14000, 2), outside: make([-wide - 9, -0.5, -l.far - 9], [wide + 9, Math.min(top, g.wallTop + g.roofRise), l.west + l.front + 22], 12000, 3) }
+  return { inside: make([-wide, -0.5, -l.far], [wide, (l.dome?.crown ?? g.H) + 1, l.west + 1], 14000, 2), outside: make([-wide - 9, -0.5, -l.far - 9], [wide + 9, Math.min(top, l.dome?.top ?? g.wallTop + g.roofRise), l.west + l.front + 22], 12000, 3) }
 }
 export const cells = (a: Air) => a.n[0] * a.n[1] * a.n[2]
 /** How much light falls on a small plate at p that faces along n. `six` holds the six ways for each box. */

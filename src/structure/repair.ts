@@ -27,6 +27,8 @@ export const KNOBS: Knob[] = [
   { key: 'footingSpread', step: 0.05, most: 3, dear: 0.4, helps: ['ground'] },
   { key: 'ribDepth', step: 0.05, most: 2.2, dear: 0.7, helps: ['vault'] },
   { key: 'webThickness', step: 0.05, most: 1.8, dear: 1, helps: ['vault'] },
+  { key: 'domeShell', step: 0.1, most: 6, dear: 0.7, helps: ['dome'] },
+  { key: 'domeWall', step: 0.1, most: 6, dear: 0.7, helps: ['dome'] },
   { key: 'rebar', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire'] },
   { key: 'squeeze', step: 0.25, most: 4, dear: 0.4, helps: ['pier', 'wall', 'vault', 'flyer', 'buttress', 'crossing', 'tower', 'spire', 'aisle'] },
 ]
@@ -67,6 +69,8 @@ export function repair(from: BayDesign, judge: (d: BayDesign) => Analysis = anal
     const [best] = near.map(p => ({ p, s: crest(judge({ ...design, ...p })) })).sort((a, b) => b.s - a.s)
     take({ ...design, ...best.p })
   }
+  // A chain costs the eye nothing. Where the drum spreads, it comes first.
+  if (left > 0 && (design.domeChain === 'none' || design.domeChain === 'oak') && status('dome') !== 'stands') { const was = left, chained: BayDesign = { ...design, domeChain: 'iron' }; if (need(judge(chained)) < was - 1e-3) take(chained) }
   const set = (d: BayDesign, k: Knob, v: number) => ({ ...d, [k.key]: round(k, v) })
   for (let turn = 0; turn < 26 && left > 0; turn++) {
     const weak = new Set(analysis.checks.filter(c => c.safety < TARGET).map(c => c.part)), barred = [design.pierCore, design.vaultCore, design.buttressCore, design.towerCore, design.flyerCore, design.waveCore], use = KNOBS.filter(k => k.helps.some(p => weak.has(p)) && (k.key !== 'rebar' || barred.some(c => c !== 'solid' && c !== 'tendons')) && (k.key !== 'squeeze' || barred.includes('tendons')))
