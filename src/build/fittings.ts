@@ -6,8 +6,8 @@ import * as THREE from 'three'
 import { crossBays, great } from './great'
 import { crucifix, robed } from './figures'
 import { nicheAt, pinnacle, walled, type Yard } from './front'
-import { labyrinthLines } from './labyrinth'
-import { labyrinthAt } from './surfaces'
+import { labyrinthAt, type Lying } from '../labyrinth/place'
+import { band, draw, gauge, ring, type P as Flat } from '../labyrinth/shape'
 import type { MeshBuilder, P2, Vec3 } from './mesh'
 import { shaft } from './pieces'
 import { archPoints, ccw, foil, opening, poly, rollProfile } from './shapes'
@@ -27,11 +27,16 @@ function ribbon(b: MeshBuilder, path: [number, number][], w: number, y: number) 
     b.quad([x0 + nx, y, z0 + nz], [x1 + nx, y, z1 + nz], [x1 - nx, y, z1 - nz], [x0 - nx, y, z0 - nz])
   }
 }
-/** The labyrinth in dark stone, with the six-petalled flower at its heart. */
-function labyrinth(b: MeshBuilder, x: number, z: number, R: number) {
-  const { paths, line, core } = labyrinthLines(R), y = 0.006
-  for (const q of paths) ribbon(b, q.map(([a, c]) => [x + a, z + c] as [number, number]), line, y)
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.PI / 6, cx = x + Math.sin(a) * core * 0.6, cz = z + Math.cos(a) * core * 0.6; ribbon(b, circle(core * 0.33, 24, 0, cx, cz).map(p => [p[0], p[2]] as [number, number]).concat([[cx + core * 0.33, cz]]), line, y) }
+/** The labyrinth in the floor: its ground, the lines between the ways or the way itself, its heart and its cusps. */
+function labyrinth(p: Yard['p'], { maze, r, z }: Lying) {
+  const t = draw(maze, r), y = 0.006, // A three-cornered piece, turned so that its face is up.
+    fan = (b: MeshBuilder, [a, c, e]: Flat[], h: number) => { const facing = (c[1] - a[1]) * (e[0] - a[0]) - (c[0] - a[0]) * (e[1] - a[1]) > 0; const q = up(facing ? e : c, h); b.quad(up(a, h), up(facing ? c : e, h), q, q) }, cut = (s: 'limestone' | 'marble' | 'dark' | 'bronze') => p.get('floor', ({ limestone: 'dressed', marble: 'white', dark: 'black', bronze: 'bronze' } as const)[s]), b = cut(maze.stone), up = ([x, c]: Flat, h = y): Vec3 => [x, h, z + c], lay = (b: MeshBuilder, path: Flat[], w: number, ends = 0) => { for (const [i, j, k, l] of band(path, w, ends)) b.quad(up(i), up(j), up(k), up(l)) }
+  { const g = cut(maze.ground), o = ring(maze.outline, t.m.out + t.m.line / 2, 96); o.forEach((q, i) => fan(g, [[0, 0], q, o[(i + 1) % o.length]], 0.003)) }
+  if (maze.lay === 'line') for (const q of t.walls) lay(b, q, t.m.line, t.m.line / 2)
+  else { for (const q of [t.trod, ...t.loops]) lay(b, q, t.m.path) }
+  for (const q of t.heart) lay(b, q, t.bold)
+  // Each cusp is fanned out from the middle of its foot.
+  for (const q of t.cusps) { const e = q[q.length - 2], f = q[q.length - 1], c: Flat = [(e[0] + f[0]) / 2, (e[1] + f[1]) / 2]; for (let i = 0; i < 6; i++) fan(b, [c, q[i], q[i + 1]], y) }
 }
 
 export interface Fitted { steps: Step[]; lamps: Lamp[]; /** Where the high altar stands along the church, once its sanctuary has been designed. */ altar?: number }
@@ -211,13 +216,13 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
   // The place before the west doors, and its three steps.
   if (!d.land) F(-o - 6, o + 6, l.west + 0.05, l.west + 46, -0.012); if (!d.land) for (const k of [1, -1]) F(Math.min(k * l.south, k * (l.south + 12)), Math.max(k * l.south, k * (l.south + 12)), -o, o, -0.012)
   if (!coarse) {
-    const x = g.a - g.D * 0.62, light = p.get('floor', 'marble'), dark = p.get('floor', 'dark'), zW = l.west - 0.1
+    const x = g.a - g.D * 0.62, light = p.get('floor', 'marble'), dark = p.get('floor', 'dark'), zW = l.west - 0.1, lab = labyrinthAt(d, l)
     for (const k of [1, -1]) { ribbon(dark, [[k * x, zW], [k * x, c ? c.start : -l.east]], 0.22, 0.004); if (c) ribbon(dark, [[k * x, c.front - 0.3], [k * x, -l.east]], 0.22, 0.004 + up) }
     if (d.floorPattern !== 'plain') {
-      const t = 0.62, lines = Math.ceil((zW + l.east) / t), across = Math.floor((x * 2 - 0.4) / t), x0 = (-across * t) / 2, { r: R, z: zl } = labyrinthAt(d, l)
+      const t = 0.62, lines = Math.ceil((zW + l.east) / t), across = Math.floor((x * 2 - 0.4) / t), x0 = (-across * t) / 2, { r: R, z: zl, maze } = lab
       for (let i = 0; i < lines; i++) for (let j = 0; j < across; j++) {
         const cx = x0 + (j + 0.5) * t, cz = zW - (i + 0.5) * t, h = t / 2 - 0.004
-        if ((R && Math.hypot(cx, cz - zl) < R + 0.5) || cz < zA - 1.6 || open.some(q => q.z1 - q.z0 < 8 && cx > q.x0 - h - 0.2 && cx < q.x1 + h + 0.2 && cz > q.z0 - h - 0.2 && cz < q.z1 + h)) continue
+        if ((R && gauge(maze.outline, cx, cz - zl) < R + 0.5) || cz < zA - 1.6 || open.some(q => q.z1 - q.z0 < 8 && cx > q.x0 - h - 0.2 && cx < q.x1 + h + 0.2 && cz > q.z0 - h - 0.2 && cz < q.z1 + h)) continue
         const v = 0.003 + (c && cz < c.front ? up : 0)
         ;((i + j) % 2 ? light : dark).quad([cx - h, v, cz + h], [cx + h, v, cz + h], [cx + h, v, cz - h], [cx - h, v, cz - h])
       }
@@ -226,10 +231,10 @@ export function furnish({ d, l, p, coarse, niches }: Yard): Fitted {
       // Interlaced circles of coloured stone before the altar, as laid at Westminster in 1268.
       const disc = (cx: number, cz: number, r: number, f: 'gold' | 'marble' | 'dark', yy: number) => { const b = p.get('floor', f), c = circle(r, 40, yy, cx, cz); for (let i = 0; i < 40; i++) b.quad([cx, yy, cz], c[(i + 1) % 40], c[i], [cx, yy, cz]) }
       const put = (cz: number, S: number) => { p.get('floor', 'marble').quad([-S, 0.005, cz + S], [S, 0.005, cz + S], [S, 0.005, cz - S], [-S, 0.005, cz - S]); for (const [a, b, r] of [[0, 0, 0.42], [0.62, 0.62, 0.27], [-0.62, 0.62, 0.27], [0.62, -0.62, 0.27], [-0.62, -0.62, 0.27]]) { disc(a * S, cz + b * S, r * S, 'gold', 0.007); disc(a * S, cz + b * S, r * S * 0.9, 'dark', 0.009); disc(a * S, cz + b * S, r * S * 0.62, 'gold', 0.011); disc(a * S, cz + b * S, r * S * 0.55, 'marble', 0.013); disc(a * S, cz + b * S, r * S * 0.26, 'dark', 0.015) } }
-      put(0, g.a * 0.5); if (!d.sanctuary || d.sanctuary.paving === 'church') aloft(() => put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26)))
+      if (!lab.r || lab.maze.place === 'nave') put(0, g.a * 0.5)
+      if (!d.sanctuary || d.sanctuary.paving === 'church') aloft(() => put(zA + 4.8 + n * tread, Math.min(1.9, g.a * 0.26)))
     }
-    const lab = labyrinthAt(d, l)
-    if (lab.r) labyrinth(dark, 0, lab.z, lab.r)
+    if (lab.r) labyrinth(p, lab)
   }
   return { steps, lamps }
 }

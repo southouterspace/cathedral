@@ -1,3 +1,6 @@
+import { sameWay } from '../labyrinth/design'
+import { mazeOf } from '../labyrinth/library'
+import { unbroken } from '../labyrinth/way'
 import { describe, expect, test } from 'vitest'
 import { lightId, lights, readPictures, writePictures } from '../model/glazing'
 import { PRESETS } from '../model/params'
@@ -62,6 +65,11 @@ test('the stone of a rose can be chosen, varied and given back, and its glass ha
   expect(put('sixteen').ok).toBe(true); const plain = s.now().design.roseWest; expect(plain).toContain('"n":16'); expect(raise(s.now()).lights.find(l => l.id === 'rose 1')!.room).toBeGreaterThan(8)
   put('six', { repeats: 8, variation: 3 }); expect(s.now().design.roseWest).toContain('"n":8'); expect(s.now().design.roseArms).toBe(''); expect(put('nothing').ok).toBeFalsy()
   s.act([{ tool: 'tracery', action: 'clear', at: 'west rose' }]); expect(s.now().design.roseWest).toBe('')
+})
+test('an agent lays a labyrinth of its own, always one way, and can take up a real one again', () => {
+  const s = openChurch(begin()), set = (values: Record<string, unknown>) => s.act([{ tool: 'labyrinth', action: 'set', values }]), read = () => mazeOf(s.now().design.maze)
+  for (const values of [{ like: 'amiens' }, { rings: 9, arms: 3 }, { rings: 5, arms: 6 }, { outline: 'octagon', hand: 'right' }]) { expect(set(values).ok).toBe(true); expect(unbroken(read())).toBe(true); for (const [key, value] of Object.entries(values)) expect(JSON.stringify(s.look({ tool: 'labyrinth' }))).toMatch(new RegExp(`"key":"${key}"[^}]*"value":"?${value}\\b`)) }
+  expect(read()).toMatchObject({ rings: 5, arms: 6, outline: 'octagon', hand: 'right' }); set({ like: 'chartres' }); expect(sameWay(read(), mazeOf(''))).toBe(true)
 })
 test('an agent draws a rose by name, all steps or none, and can take it back', () => {
   const s = openChurch(begin()), on = 'west rose', go = (move: string, w: object) => ({ tool: 'tracery', action: 'trace' as const, on, move, with: w }) as never

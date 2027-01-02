@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react'
-import { labyrinthAt } from '../build/surfaces'
+import { labyrinthAt } from '../labyrinth/place'
+import { ring } from '../labyrinth/shape'
 import type { BayDesign } from '../model/params'
 import { piers, type Plan } from '../model/plan'
 import { DEEP, type Block, type Seat, type Seats } from './layout'
@@ -14,7 +15,7 @@ const Stone = memo(function Stone({ d, l }: { d: BayDesign; l: Plan }) {
   const g = l.g, o = g.outer - g.outerWall / 2, lab = labyrinthAt(d, l), e = -l.corner - g.L * 0.8
   return <>
     <path className="wall" d={`M${n(-o)} ${n(e)}V${n(-o)}H${n(-l.south)}V${n(o)}H${n(-o)}V${n(l.west)}H${n(o)}V${n(o)}H${n(l.south)}V${n(-o)}H${n(o)}V${n(e)}`} />
-    {lab.r > 0 && [1, 0.66, 0.33].map(k => <circle key={k} className="maze" cx={0} cy={lab.z} r={lab.r * k} />)}
+    {lab.r > 0 && [1, 0.66, 0.33].map(k => <polygon key={k} className="maze" points={ring(lab.maze.outline, lab.r * k).map(([x, y]) => `${x} ${lab.z + y}`).join(' ')} />)}
     {d.choirScreen !== 'open' && <path className={d.choirScreen === 'screen' ? 'screen shut' : 'screen'} d={`M${n(-g.a)} ${n(-g.a)}H${n(g.a)}`} />}
     {piers(d, l).filter(p => p[1] > e).map(([x, z, r], i) => <circle key={i} className="pier" cx={x} cy={z} r={r} />)}
     <path className="altar" d={`M0 ${n(e + 0.6)}v3.4M-1.1 ${n(e + 1.7)}h2.2`} />

@@ -5,6 +5,8 @@ import type { Place, Scope } from './church'
 import { opensAt } from '../chapels/beside'
 import { shapeBeside } from '../chapels/side'
 import { baseOf } from './names'
+import { labyrinthAt } from '../labyrinth/place'
+import { ring } from '../labyrinth/shape'
 import { bentX, keepsStraight, mirrored, swell, waveOf } from '../wave/wave'
 import { archPoints } from './shapes'
 
@@ -123,9 +125,9 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   }
   const c = g.a, near = labyrinthAt(d, l)
   // The labyrinth keeps its own stone.
-  const holes = near.r ? [Array.from({ length: 48 }, (_, i): [number, number] => { const a = (i / 48) * Math.PI * 2, r = near.r + 0.12; return [Math.min(0.999, Math.max(0.001, (Math.cos(a) * r / w + 1) / 2)), (l.west - 0.3 - near.z - Math.sin(a) * r) / (l.west - 0.3 - c)] })] : undefined
-  floor('floor nave', 'Nave floor', -w, w, c, l.west - 0.3, holes && { holes })
-  floor('floor crossing', 'Floor of the crossing', -w, w, -c, c)
+  const cut = (z0: number, z1: number) => (near.r ? { holes: [ring(near.maze.outline, near.r + 0.12).map(([x, y]): [number, number] => [Math.min(0.999, Math.max(0.001, (x / w + 1) / 2)), Math.min(0.999, Math.max(0.001, (z1 - near.z - y) / (z1 - z0)))])] } : {}), crossed = near.maze.place === 'crossing'
+  floor('floor nave', 'Nave floor', -w, w, c, l.west - 0.3, crossed ? {} : cut(c, l.west - 0.3))
+  floor('floor crossing', 'Floor of the crossing', -w, w, -c, c, crossed ? cut(-c, c) : {})
   // Over a columned crypt the choir is raised, and its floor begins at the head of the steps.
   const under = l.crypt?.raise ? l.crypt : null
   floor('floor choir', 'Choir floor', -w, w, -l.east, under ? under.front : -c, {}, under?.raise)
@@ -134,9 +136,4 @@ export function surfaces(d: BayDesign, { scope, dims: g, places }: Standing, l: 
   const over = (x0: number, x1: number, z0: number, z1: number) => { const cut = (l.crypt?.wells ?? []).filter(h => h.x0 > x0 && h.x1 < x1 && h.z0 > z0 && h.z1 < z1).map(h => [[h.x0 - 0.2, h.z1], [h.x1 + 0.2, h.z1], [h.x1 + 0.2, h.z0 - 0.2], [h.x0 - 0.2, h.z0 - 0.2]].map(([x, z]): [number, number] => [(x - x0) / (x1 - x0), (z1 - z) / (z1 - z0)])); return cut.length ? { holes: cut } : {} }
   for (const s of [1, -1]) { const x0 = s > 0 ? xo + 0.4 : -wide, x1 = s > 0 ? wide : -xo - 0.4; floor(`floor aisle ${s}`, `${s > 0 ? 'South' : 'North'} aisle floor`, x0, x1, l.corner, l.west - 0.3, { group: 'floor aisles', groupName: 'All aisle floors', ...over(x0, x1, l.corner, l.west - 0.3) }) }
   return out
-}
-
-/** Where the labyrinth lies on the axis of the nave, and how far it reaches. */
-export function labyrinthAt(d: BayDesign, l: Plan) {
-  return { r: d.labyrinth === 'yes' ? Math.min(6.45, (l.g.a - l.g.D * 0.62) * 0.96, l.g.a) : 0, z: l.corner + Math.min(l.nave - 2, Math.max(1, Math.round(l.nave * 0.55))) * l.g.L }
 }

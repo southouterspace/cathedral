@@ -45,6 +45,8 @@ import { reach, type Stretch } from '../heights/walk'
 import { broaden, landLines, drawnLines, disposeGroup, geometryLines, planLines, ribLines, thrustLines, traceLines, withinShapes } from './overlay'
 import { standing } from '../model/saints'
 import { nearLamps, Saints } from './company'
+import { labyrinthAt } from '../labyrinth/place'
+import { HURRY, PACE, paceAt, STAY, walkOf, type Walk } from '../labyrinth/walk'
 import { follow, tale, telling, way, type Reading, type Station } from './procession'
 import { picturesFor } from './programme'
 import { daylight, MOON, moonlight, nightfall, skyTexture, sunDirection, type SkyTime } from './sun'
@@ -71,8 +73,8 @@ const { Fn, If, Loop, texture, uniform, pass, mrt, output, normalView, screenUV,
 /** Choices that change who stands in the niches and nothing else. */
 const SAINTLY = new Set<keyof BayDesign>(['saints', 'pictures', 'statueStone', 'statueInside', 'statueAge', 'drawn', ...Object.keys(SOLID) as (keyof BayDesign)[], 'facing', 'rebar'])
 const FAINT = 0.26
-/** Being led in by the great door, through the story in the windows, or up the stairs. */
-export type Led = 'way' | 'tale' | 'climb'
+/** Being led in by the great door, through the story in the windows, up the stairs, or along the labyrinth. */
+export type Led = 'way' | 'tale' | 'climb' | 'maze'
 export type View = 'walk' | 'model' | 'section' | 'elevation' | 'plan' | 'wire'
 /** Which way a drawing looks. `free` turns in space; `nave` stands in the middle and looks at the inside wall. */
 export type Face = 'free' | 'front' | 'side' | 'nave'
@@ -491,7 +493,7 @@ export class Viewer {
     this.design = d; this.bay = shape; this.wreck = null; this.carry(shape)
     this.muster(shape)
     this.survey(); this.dig(shape); if (this.lie) this.seat({ d, l: this.lie }); this.materials.indoors.set(shape); this.materials.gloom.set(shape, d); const room = this.space(); if (room) this.onSpace?.(room)
-    if (this.led) { if (this.led.kind === 'climb') this.lead(null); else this.led.list = this.stops(this.led.kind, shape) }
+    if (this.led) { if (this.led.kind === 'climb' || this.led.kind === 'maze') this.lead(null); else this.led.list = this.stops(this.led.kind, shape) }
     this.ascent = undefined; this.footing()
     const big = shape.fitted.lamps.filter(l => !l.small); big.slice(0, LAMPS).forEach((l, i) => { this.lamps[i].position.set(l.x, l.y, l.z); this.lamps[i].intensity = l.power * 26 })
     for (let i = big.length; i < LAMPS; i++) this.lamps[i].intensity = 0
@@ -1046,6 +1048,7 @@ export class Viewer {
   /** How high the walker's feet are, and whether they stand where no daylight comes. */
   private foot = 0; private dark = false
   private ascent?: Ascent | null
+  private course: Walk | null = null
   private land(x: number, z: number) { this.foot = floorAt(this.bay!, x, z); this.dark = false; this.sounding(); this.pos.set(x, this.foot + EYE, z) }
   /** Finds the walker's footing again after the building has changed about them. */
   private footing() {
@@ -1057,6 +1060,14 @@ export class Viewer {
   }
   /** The places above that this church has, from the lowest to the highest. */
   heights() { const u = this.bay?.upper; return u?.climb ? { stops: u.climb.stops.map(s => s.id), steps: u.steps } : null }
+  /** Whether there is a labyrinth in the floor that leads to its middle. */
+  labyrinth() { return !!this.bay && this.bay.scope === 'church' && !!this.design && !!walkOf(this.design, this.bay.plan) }
+  /** Looks down on the labyrinth from under the vault. */
+  seekLabyrinth() {
+    const s = this.bay; if (!s || s.scope !== 'church' || !this.design || this.view !== 'model') return
+    const q = labyrinthAt(this.design, s.plan); if (!q.r) return
+    this.orbit.target.set(0, 0, q.z); this.persp.position.set(0, Math.min(s.plan.g.H * 0.8, q.r * 2.5), q.z + q.r * 0.9); this.orbit.update(); this.closeup = indoors(s, this.persp.position.x, this.persp.position.y, this.persp.position.z); this.mood(); this.invalidate(4)
+  }
   /** Puts the walker down at one of the stops of the climb, free to walk on. */
   climbTo(stop: number) {
     const c = this.bay?.upper?.climb, s = c?.stops[stop]; if (!s) return; this.lead(null)
@@ -1084,7 +1095,11 @@ export class Viewer {
   lead(on: Led | null) {
     if (on === (this.led?.kind ?? null) || !this.bay || this.bay.scope !== 'church') return
     if (on === 'climb' && !(this.ascent ??= ascentOf(this.bay))) return
-    this.led = on ? { kind: on, list: on === 'climb' ? [] : this.stops(on, this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
+    if (on === 'maze') {
+      this.course = walkOf(this.design!, this.bay.plan); if (!this.course) return
+      const p = paceAt(this.course, 0); this.settled = true; this.dark = false; this.foot = floorAt(this.bay, p.x, p.z); this.pos.set(p.x, this.foot + EYE, p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.persp.position.copy(this.pos); this.look(); this.sounding()
+    }
+    this.led = on ? { kind: on, list: on === 'climb' || on === 'maze' ? [] : this.stops(on, this.bay), t: 0, at: -1 } : null; if (on) { document.exitPointerLock?.(); this.vel.set(0, 0, 0) } else this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))
     this.onLed?.(on); this.onRead?.(null); this.zoom(50); this.invalidate()
   }
   private walked = 0
@@ -1106,6 +1121,7 @@ export class Viewer {
   skip(by: number) {
     const w = this.led; if (!w) return
     if (w.kind === 'climb') { w.t = arrives(this.ascent!, Math.max(0, Math.min(this.ascent!.legs.length - 1, w.at + by))); return this.invalidate() }
+    if (w.kind === 'maze') { const r = this.course!.reads; w.t = r[Math.max(0, Math.min(r.length - 1, w.at + by))].at; return this.invalidate() }
     const to = Math.max(0, Math.min(w.list.length - 1, w.at + by)); let t = 0
     for (; follow(w.list, t).station < to; t += 0.2); w.t = t; this.invalidate()
   }
@@ -1135,6 +1151,15 @@ export class Viewer {
       if (p.done) this.lead(null)
       return
     }
+    if (w.kind === 'maze') {
+      // Past the end of the way, what is counted is seconds in the middle.
+      const a = this.course!, there = w.t >= a.long; w.t = there ? w.t + dt : Math.min(a.long, w.t + dt * PACE * (this.keys.size ? HURRY : 1))
+      const p = paceAt(a, Math.min(w.t, a.long)), by = 1 - Math.exp(-dt * (there ? 1.2 : 4)), far = Math.hypot(p.x - this.pos.x, p.z - this.pos.z); if (far < 1.5) this.tread(far)
+      this.foot = floorAt(this.bay!, p.x, p.z); this.pos.set(p.x, this.foot + EYE, p.z); this.yaw += Math.atan2(Math.sin(p.yaw - this.yaw), Math.cos(p.yaw - this.yaw)) * by; this.pitch += (p.pitch - this.pitch) * by; this.persp.position.copy(this.pos); this.look()
+      if (p.read !== w.at) { w.at = p.read; this.onRead?.(a.reads[p.read].read) }
+      if (w.t > a.long + STAY) this.lead(null)
+      return
+    }
     const p = follow(w.list, (w.t += dt)); this.foot = floorAt(this.bay!, p.x, p.z); this.dark = false
     this.tread(Math.hypot(p.x - this.pos.x, p.z - this.pos.z))
     const up = floorAt(this.bay!, p.x, p.z) + EYE; this.pos.set(p.x, this.pos.y + (up - this.pos.y) * (1 - Math.exp(-dt * 10)), p.z); this.yaw = p.yaw; this.pitch = p.pitch; this.zoom(p.fov)
@@ -1144,7 +1169,7 @@ export class Viewer {
   }
 
   private stride(dt: number) {
-    if (this.led) { if (!this.keys.size) return this.march(dt); this.lead(null) }
+    if (this.led) { if (!this.keys.size || (this.led.kind === 'maze' && [...this.keys].every(k => k.startsWith('Shift')))) return this.march(dt); this.lead(null) }
     const k = this.keys, on = (...c: string[]) => (c.some(x => k.has(x)) ? 1 : 0)
     const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), speed = on('ShiftLeft', 'ShiftRight') ? 5.2 : 2.1
     const want = new THREE.Vector3(r, 0, -f); if (want.lengthSq()) want.normalize().multiplyScalar(speed).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw)

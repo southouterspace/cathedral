@@ -14,7 +14,7 @@ export const TONES: Tone[] = [...PLAIN, ...PLACE_IDS.map((p): Tone => `place ${p
 export const FIRST_PLACE = PLAIN.length
 
 /** Finishes that bring their own colour, whatever the church is built of. */
-const OWN: Partial<Record<Finish, Tone>> = { lead: 'lead', paving: 'paving', gold: 'gold', linen: 'linen', marble: 'marble', dark: 'dark', wax: 'wax', iron: 'iron', timber: 'oak', flame: 'flame', bronze: 'bronze', tin: 'tin', azure: 'azure', rush: 'rush', red: 'red', green: 'green', violet: 'violet' }
+const OWN: Partial<Record<Finish, Tone>> = { lead: 'lead', paving: 'paving', gold: 'gold', linen: 'linen', marble: 'marble', dark: 'dark', /* The same two cut in plain slabs, without the lozenges of the paving. */ white: 'marble', black: 'dark', wax: 'wax', iron: 'iron', timber: 'oak', flame: 'flame', bronze: 'bronze', tin: 'tin', azure: 'azure', rush: 'rush', red: 'red', green: 'green', violet: 'violet' }
 export const surfaceFor = (stone: Stone | 'tufa', finish: Finish): SurfaceId =>
   finish === 'timber' || finish === 'rush' ? 'oak' : finish === 'marble' || finish === 'dark' ? 'paving' : finish in OWN && finish !== 'paving' && finish !== 'lead' ? 'web' : finish === 'paving' ? 'paving' : finish === 'lead' ? 'lead' : stone === 'oak' ? 'oak' : stone === 'brick' && (finish === 'wall' || finish === 'web') ? 'brick' : finish === 'wall' ? 'ashlar' : finish === 'web' ? 'web' : finish === 'cut' ? 'voussoir' : finish === 'whole' || finish === 'stem' || finish === 'carved' ? 'whole' : 'dressed'
 

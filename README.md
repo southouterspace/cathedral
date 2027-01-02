@@ -25,6 +25,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 | `land` | The shape of the ground under the church, or the ground of a real place from measured heights, and tools to dig, raise, level, ramp and terrace it (brings `church` and `bay`) |
 | `seating` | Places for the people, the singers and the clergy: counts, sight of the altar, ways out, benches, chairs, sedilia and the bishop’s seat (brings `church` and `bay`) |
 | `sanctuary` | The altar and everything round it: steps, curtains or canopy, altarpiece, cross and candles, where the Sacrament is kept, relics, ambo, rail, floor, an altar for the people, and a guide for someone who is no liturgist (brings `church` and `bay`) |
+| `labyrinth` | The labyrinth in the floor: begin from Chartres, Amiens, Auxerre, Reims, Otfrid’s Gospel book or the ancient one, turn the way by hand so that it stays one way, look through others, choose its outline, stones, heart and place, and walk it with the Miserere (brings `church` and `bay`) |
 | `quiet` | The calmer interface: explanations wait behind a small (i), and what a part has meant is a page of its own (brings `bay`) |
 | `drawings` | Plans, sections and elevations cut wherever you like: as many section lines as you need, each moved, turned and named by hand, plans at any height, all four sides, with the cut stone filled in, heights and a scale bar, and a picture to save (brings `church` and `bay`) |
 | `lighting` | Electric light within and without: uplights for the vaults, lanterns, altar and outside lights, in groups and scenes, with measured levels, glare and light lost to the sky (brings `church` and `bay`) |
@@ -45,6 +46,7 @@ Work lands on `main` switched off. Without a flag the site shows a placeholder.
 - `src/masonry`: the stonework. One design of courses, joints, mortar, tooling and moulding templates is cut into the meshes, painted on the stone and weighed in `src/structure`. The lodge draws every joint and counts the stones. `sources.md` says what was read and what is estimated.
 - `src/wave`: waved walls. `wave.ts` is the ruled surface that bends the aisle, `stand.ts` weighs its crest. `sources.md` says what was read and what is estimated.
 - `src/tracery`: the rose windows. `design.ts` is what is saved, `solve.ts` finds the openings between the lines and carves them, `relief.ts` says how far each bar stands forward and how it is cut, `moves.ts` has the moves by name that the screen and agents share, `vary.ts` grows others, and `plan.ts` hands the stone to the church. `sources.md` says what comes from Billings.
+- `src/labyrinth`: the labyrinth. A design says only what happens where the rings meet an axis. `way.ts` follows the way and mends it, `shape.ts` turns it into stones, `vary.ts` finds others, `place.ts` lays it in the church, and `walk.ts` leads through it. `sources.md` says which plans and facts were read.
 - `src/ui`: the interface. DialKit holds the controls of the selected part, UI SDK the rest.
 - `src/ui/kit`: the shared parts, which dress DialKit and UI SDK once for every panel. See below.
 

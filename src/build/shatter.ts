@@ -106,7 +106,7 @@ interface Broken { pos: Float32Array; nor: Float32Array; uv: Float32Array; chunk
 export type Rubble = Broken & { kind: Float32Array }
 export interface Wreck { stone: Record<string, Rubble | undefined>; glass: Record<string, Rubble | undefined>; transfer: ArrayBuffer[] }
 
-const MASONRY = ['wall', 'dressed', 'shaft', 'stem', 'carved', 'cut', 'whole', 'web', 'paving', 'marble', 'dark']
+const MASONRY = ['wall', 'dressed', 'shaft', 'stem', 'carved', 'cut', 'whole', 'web', 'paving', 'marble', 'dark', 'white', 'black']
 const join = (list: { b: Broken; kind: number }[], out: Wreck): Rubble => {
     const total = list.reduce((s, x) => s + x.b.tag.length, 0)
     const r: Rubble = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), uv: new Float32Array(total * 2), chunk: new Float32Array(total * 4), seed: new Float32Array(total * 4), tag: new Float32Array(total), kind: new Float32Array(total) }
