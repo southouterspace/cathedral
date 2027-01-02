@@ -5,7 +5,7 @@ export type { IconContext, IconId } from './iconArt'
 export type IconGroup = 'christ' | 'spirit' | 'evangelists' | 'church' | 'mary' | 'passion' | 'apostles' | 'figures' | 'old' | 'new'
 
 /** One stained-glass medallion. `paint` draws it centred on 0,0 in radius r; it needs no DOM, so it runs in a worker. */
-export interface Icon { id: IconId; group: IconGroup; title: string; meaning: string; source: string; paint(ctx: IconContext, r: number): void }
+export interface Icon { id: IconId; group: IconGroup; title: string; meaning: string; source: string; paint(ctx: IconContext, r: number, /** How thick its lead is beside the usual. */ came?: number): void }
 
 export const ICON_GROUPS: Record<IconGroup, string> = {
   christ: 'Signs of Christ', spirit: 'The Father and the Holy Ghost', evangelists: 'The four Evangelists', church: 'The Church',
@@ -70,7 +70,7 @@ const SCENES = new Map(STORY.flatMap(p => ([['old', p.type], ['new', p.fulfilmen
 
 export const ICONS: readonly Icon[] = ICON_IDS.map(id => {
   const [group, title, meaning, source] = TEXT[id] ?? SCENES.get(id)!
-  return { id, group, title, meaning, source, paint: (ctx, r) => paintIcon(ctx, id, r) }
+  return { id, group, title, meaning, source, paint: (ctx, r, came) => paintIcon(ctx, id, r, came) }
 })
 
 const BY_ID = new Map<string, Icon>(ICONS.map(i => [i.id, i]))

@@ -146,9 +146,9 @@ export type IconId = keyof typeof ART
 export const ICON_IDS = Object.keys(ART) as IconId[]
 
 /** Paints one medallion, centred on 0,0 in radius r. Leaves the context as it found it. */
-export function paintIcon(ctx: IconContext, id: IconId, r: number) {
+export function paintIcon(ctx: IconContext, id: IconId, r: number, came = 1) {
   ctx.save(); ctx.scale(r / 100, r / 100)
-  const g = new Bench(ctx, id)
+  const g = new Bench(ctx, id, came)
   ART[id](g); g.finish()
   ctx.restore()
 }

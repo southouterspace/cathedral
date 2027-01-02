@@ -20,7 +20,7 @@ const mix = (hex: string, to: string, k: number) => '#' + [1, 3, 5].map(i => Mat
 /** A circle of radius 100, y downwards; the border takes the outer 20. Paths use absolute M, L, Q, C and Z. */
 export class Bench {
   private s: number
-  constructor(private readonly c: IconContext, seed: string) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); this.s = (h >>> 0) % 2147483646 + 1 }
+  constructor(private readonly c: IconContext, seed: string, /** How thick the lead is beside the usual. */ private readonly came = 1) { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); this.s = (h >>> 0) % 2147483646 + 1 }
   /** The same medallion is painted the same way every time. */
   rnd() { return (this.s = (this.s * 48271) % 2147483647) / 2147483647 }
   private span(a: number, b: number) { return a + (b - a) * this.rnd() }
@@ -52,6 +52,7 @@ export class Bench {
 
   /** One pane: its own tone, streaks from the blowing, a matt of paint creeping in from the lead. */
   pane(p: P[], pot: Pot, lead = 2.8, vary = 0.16) {
+    lead *= this.came
     const c = this.c, v = pot === 'flesh' ? 0.05 : vary, k = this.span(-v, v), base = k < 0 ? mix(POT[pot], '#05060c', -k * 1.6) : mix(POT[pot], LIGHT[pot] ?? '#fff6dc', k * (LIGHT[pot] ? 2.2 : 0.8))
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
     for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
@@ -140,5 +141,5 @@ for (let i = 0; i < 260; i++) { const a = this.rnd() * TURN, q = Math.sqrt(this.
   }
   private pearlRing(r: number, w: number) { let d = ''; for (let i = 0; i <= 90; i++) { const a = (i / 90) * TURN; d += `${i ? 'L' : 'M'}${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}` } this.pearls(d, w) }
   /** The lead that joins picture and border goes on last. */
-  finish() { const c = this.c; c.beginPath(); c.ellipse(0, 0, 81, 81, 0, 0, TURN); c.strokeStyle = LEAD; c.lineWidth = 3; c.stroke() }
+  finish() { const c = this.c; c.beginPath(); c.ellipse(0, 0, 81, 81, 0, 0, TURN); c.strokeStyle = LEAD; c.lineWidth = 3 * this.came; c.stroke() }
 }
